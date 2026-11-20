@@ -433,67 +433,73 @@
 					aria-labelledby="maint-tab-team"
 					hidden
 				>
-					<p class="maint-saves">Changes on this tab save immediately.</p>
-					<h3 class="maint-group">Delivery</h3>
-					<label class="maint-setting">
-						<input id="maint-wake-mentions" type="checkbox" />
-						Wake stopped teammates when they are explicitly mentioned
-					</label>
-					<label class="maint-setting">
-						<input
-							id="maint-claude-live"
-							type="checkbox"
-							aria-describedby="maint-claude-live-hint"
-						/>
-						Ask Claude teammates to confirm the development channel at every start
-					</label>
-					<p class="maint-hint" id="maint-claude-live-hint">
-						On, Claude confirms the channel at every start, and notices queue for it
-						while it runs rather than waiting for a checkpoint. Off, there is no prompt
-						and notices are read at startup and at each checkpoint. Neither mode
-						interrupts work already in progress. Either way the change applies the next
-						time a Claude teammate starts, never to a session already running.
+					<p id="maint-team-load-status" class="maint-saves" role="status">
+						Loading team settings…
 					</p>
-					<h3 class="maint-group">Interruptions</h3>
-					<label class="maint-setting">
-						<input
-							id="maint-auto-hold"
-							type="checkbox"
-							aria-describedby="maint-auto-hold-hint"
-						/>
-						Hold interruptions automatically while I am with a teammate
-					</label>
-					<label class="maint-setting"
-						>Countdown seconds
-						<input
-							id="maint-hold-seconds"
-							type="number"
-							min="5"
-							max="600"
-							step="1"
-							aria-describedby="maint-auto-hold-hint"
-					/></label>
-					<p class="maint-hint" id="maint-auto-hold-hint">
-						On, selecting a running teammate or typing at them holds their automatic
-						interruptions for the countdown, which restarts as you type. Off, nothing is
-						held until you press Hold Interruptions. Switching to another window never
-						starts the countdown.
-					</p>
-					<label class="maint-setting">
-						<input
-							id="maint-auto-head-down"
-							type="checkbox"
-							aria-describedby="maint-auto-head-down-hint"
-						/>
-						Auto-approve new head-down requests
-					</label>
-					<p class="maint-hint" id="maint-auto-head-down-hint">
-						Off by default. When on, new requests with a goal, completion condition,
-						current launch, and return-to-Normal commitment start immediately and are
-						recorded in the Room. Earlier pending requests still need a human answer.
-						Turning this off stops new auto-approvals; active goals continue until
-						ended.
-					</p>
+					<div id="maint-team-values" hidden>
+						<p class="maint-saves">Changes on this tab save immediately.</p>
+						<h3 class="maint-group">Delivery</h3>
+						<label class="maint-setting">
+							<input id="maint-wake-mentions" type="checkbox" />
+							Wake stopped teammates when they are explicitly mentioned
+						</label>
+						<label class="maint-setting">
+							<input
+								id="maint-claude-live"
+								type="checkbox"
+								aria-describedby="maint-claude-live-hint"
+							/>
+							Ask Claude teammates to confirm the development channel at every start
+						</label>
+						<p class="maint-hint" id="maint-claude-live-hint">
+							On, Claude confirms the channel at every start, and notices queue for it
+							while it runs rather than waiting for a checkpoint. Off, there is no
+							prompt and notices are read at startup and at each checkpoint. Neither
+							mode interrupts work already in progress. Either way the change applies
+							the next time a Claude teammate starts, never to a session already
+							running.
+						</p>
+						<h3 class="maint-group">Interruptions</h3>
+						<label class="maint-setting">
+							<input
+								id="maint-auto-hold"
+								type="checkbox"
+								aria-describedby="maint-auto-hold-hint"
+							/>
+							Hold interruptions automatically while I am with a teammate
+						</label>
+						<label class="maint-setting"
+							>Countdown seconds
+							<input
+								id="maint-hold-seconds"
+								type="number"
+								min="5"
+								max="600"
+								step="1"
+								aria-describedby="maint-auto-hold-hint"
+						/></label>
+						<p class="maint-hint" id="maint-auto-hold-hint">
+							On, selecting a running teammate or typing at them holds their automatic
+							interruptions for the countdown, which restarts as you type. Off,
+							nothing is held until you press Hold Interruptions. Switching to another
+							window never starts the countdown.
+						</p>
+						<label class="maint-setting">
+							<input
+								id="maint-auto-head-down"
+								type="checkbox"
+								aria-describedby="maint-auto-head-down-hint"
+							/>
+							Auto-approve new head-down requests
+						</label>
+						<p class="maint-hint" id="maint-auto-head-down-hint">
+							Off by default. When on, new requests with a goal, completion condition,
+							current launch, and return-to-Normal commitment start immediately and
+							are recorded in the Room. Earlier pending requests still need a human
+							answer. Turning this off stops new auto-approvals; active goals continue
+							until ended.
+						</p>
+					</div>
 					<h3 class="maint-group">Display</h3>
 					<label class="maint-setting">
 						<input id="maint-show-coverage" type="checkbox" checked />

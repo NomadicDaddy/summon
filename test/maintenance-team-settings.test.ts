@@ -1,0 +1,152 @@
+import { afterEach, expect, test } from 'bun:test';
+
+import { maintenanceBusy } from '../src/desktop/maintenance-busy.ts';
+import { setupTeamSettings } from '../src/desktop/maintenance-controls.ts';
+
+const runtime = globalThis as { window?: unknown };
+const originalWindow = runtime.window;
+afterEach(() => {
+	runtime.window = originalWindow;
+});
+
+class Control extends EventTarget {
+	checked = false;
+	disabled = false;
+	hidden = false;
+	textContent = '';
+	value = '';
+}
+
+const settings = {
+	autoHeadDown: true,
+	autoHold: true,
+	claudeDelivery: 'checkpoint',
+	holdSeconds: 30,
+	wakeOnMention: true,
+};
+
+function setup(read: () => Promise<typeof settings>) {
+	const boxes = [new Control(), new Control(), new Control(), new Control()] as const;
+	const countdown = new Control();
+	const values = new Control();
+	const status = new Control();
+	const elements = new Map([
+		['maint-wake-mentions', boxes[0]],
+		['maint-claude-live', boxes[1]],
+		['maint-auto-hold', boxes[2]],
+		['maint-auto-head-down', boxes[3]],
+		['maint-hold-seconds', countdown],
+		['maint-team-values', values],
+		['maint-team-load-status', status],
+	]);
+	const saves: unknown[] = [];
+	runtime.window = {
+		team: {
+			settings: read,
+			saveSettings: (patch: unknown) => {
+				saves.push(patch);
+				return Promise.reject(new Error('Save refused'));
+			},
+		},
+	};
+	let saving = Promise.resolve();
+	const team = setupTeamSettings(
+		(id) => {
+			const element = elements.get(id);
+			if (!element) throw new Error(`Unexpected element ${id}`);
+			return element as unknown as HTMLElement;
+		},
+		(work) => {
+			saving = work();
+		},
+	);
+	const busy = maintenanceBusy(
+		new Control() as unknown as HTMLButtonElement,
+		new Control() as unknown as HTMLSelectElement,
+		team,
+	);
+	const load = async (): Promise<void> => {
+		busy.set(true);
+		try {
+			await team.apply();
+		} finally {
+			busy.set(false);
+		}
+	};
+	return {
+		boxes,
+		countdown,
+		controls: [...boxes, countdown],
+		load,
+		saves,
+		saving: () => saving,
+		status,
+		values,
+	};
+}
+
+test('Team values are hidden and disabled until the saved settings arrive', async () => {
+	let resolve!: (value: typeof settings) => void;
+	const fixture = setup(() => new Promise((done) => (resolve = done)));
+	const loading = fixture.load();
+	expect(fixture.status.textContent).toBe('Loading team settings…');
+	expect(fixture.values.hidden).toBe(true);
+	expect(fixture.controls.every((control) => control.disabled)).toBe(true);
+	for (const control of fixture.controls) control.dispatchEvent(new Event('change'));
+	expect(fixture.saves).toEqual([]);
+	resolve(settings);
+	await loading;
+	expect(fixture.status.hidden).toBe(true);
+	expect(fixture.values.hidden).toBe(false);
+	expect(fixture.controls.every((control) => !control.disabled)).toBe(true);
+	expect(fixture.boxes.map((box) => box.checked)).toEqual([true, false, true, true]);
+	expect(fixture.countdown.value).toBe('30');
+});
+
+test('a failed reload keeps Team settings disabled until a successful retry', async () => {
+	let refuseRead = true;
+	const fixture = setup(() =>
+		refuseRead ? Promise.reject(new Error('Read refused')) : Promise.resolve(settings),
+	);
+	expect(await fixture.load().catch((error: unknown) => error)).toEqual(
+		new Error('Read refused'),
+	);
+	expect(fixture.status.textContent).toBe('Team settings could not be loaded.');
+	expect(fixture.status.hidden).toBe(false);
+	expect(fixture.values.hidden).toBe(true);
+	expect(fixture.controls.every((control) => control.disabled)).toBe(true);
+	for (const control of fixture.controls) control.dispatchEvent(new Event('change'));
+	expect(fixture.saves).toEqual([]);
+
+	refuseRead = false;
+	await fixture.load();
+	for (const box of fixture.boxes) {
+		const stored = box.checked;
+		box.checked = !stored;
+		box.dispatchEvent(new Event('change'));
+		expect(await fixture.saving().catch((error: unknown) => error)).toEqual(
+			new Error('Save refused'),
+		);
+		expect(box.checked).toBe(stored);
+	}
+	fixture.countdown.value = '90';
+	fixture.countdown.dispatchEvent(new Event('change'));
+	expect(await fixture.saving().catch((error: unknown) => error)).toEqual(
+		new Error('Save refused'),
+	);
+	expect(fixture.countdown.value).toBe('30');
+	expect(fixture.saves).toEqual([
+		{ wakeOnMention: false },
+		{ claudeDelivery: 'live' },
+		{ autoHold: false },
+		{ autoHeadDown: false },
+		{ holdSeconds: 90 },
+	]);
+
+	refuseRead = true;
+	expect(await fixture.load().catch((error: unknown) => error)).toEqual(
+		new Error('Read refused'),
+	);
+	expect(fixture.values.hidden).toBe(true);
+	expect(fixture.controls.every((control) => control.disabled)).toBe(true);
+});

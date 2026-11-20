@@ -2,6 +2,13 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [1.2.3] - 2026-11-20
+
+### Fixed
+
+- Team Maintenance shows a loading message until it has read the saved Team settings. If the read
+  fails, the dialog reports the error and keeps the switches and countdown unavailable.
+
 ## [1.2.2] - 2026-11-18
 
 ### Added

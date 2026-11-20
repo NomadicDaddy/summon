@@ -156,18 +156,8 @@ export function setupRemoval(
 }
 
 /**
- * The two team-wide switches: whether mentions wake a stopped teammate, and whether Claude stops to
- * confirm its development channel at every start.
- *
- * They live here for the reason this file exists at all - setupMaintenance was already at its line
- * limit when the second one arrived, and the comment at the top of this module records that the
- * previous several commits to that file each made it longer. Grouping them also fixes something
- * real rather than only moving lines: both now load from ONE read of the settings object, where
- * before each read it separately, which is exactly how a dialog ends up showing one of two settings
- * stale.
- *
- * Checked means live, and neither mode name reaches the interface. The operator is deciding whether
- * Claude prompts; `live` and `checkpoint` are what the setting is called underneath.
+ * Team-wide settings share one read. Keep the whole group hidden and disabled until that read
+ * supplies every value. The Claude switch displays the prompt behavior for its delivery mode.
  */
 export function setupTeamSettings(
 	get: (id: string) => HTMLElement,
@@ -178,9 +168,19 @@ export function setupTeamSettings(
 	const autoHold = get('maint-auto-hold') as HTMLInputElement;
 	const autoHeadDown = get('maint-auto-head-down') as HTMLInputElement;
 	const holdSeconds = get('maint-hold-seconds') as HTMLInputElement;
+	const values = get('maint-team-values');
+	const status = get('maint-team-load-status');
+	const controls = [wakeMentions, claudeLive, autoHold, autoHeadDown, holdSeconds];
+	let loaded = false;
+	let busy = false;
+	const updateDisabled = (): void => {
+		for (const control of controls) control.disabled = busy || !loaded;
+	};
+	updateDisabled();
 	// A refused save puts the box back, so the dialog never shows a state the file does not hold.
 	const bind = (box: HTMLInputElement, change: (checked: boolean) => Promise<unknown>): void => {
 		box.addEventListener('change', () => {
+			if (box.disabled) return;
 			const requested = box.checked;
 			run(async () => {
 				try {
@@ -202,6 +202,7 @@ export function setupTeamSettings(
 	// back to the saved one, so the dialog never shows a countdown the file does not hold.
 	let savedSeconds = holdSeconds.value;
 	holdSeconds.addEventListener('change', () => {
+		if (holdSeconds.disabled) return;
 		const requested = holdSeconds.value.trim();
 		run(async () => {
 			try {
@@ -216,20 +217,31 @@ export function setupTeamSettings(
 	});
 	return {
 		apply: async (): Promise<void> => {
-			const settings = await window.team.settings();
-			wakeMentions.checked = settings.wakeOnMention;
-			claudeLive.checked = settings.claudeDelivery === 'live';
-			autoHold.checked = settings.autoHold;
-			autoHeadDown.checked = settings.autoHeadDown;
-			savedSeconds = String(settings.holdSeconds);
-			holdSeconds.value = savedSeconds;
+			loaded = false;
+			updateDisabled();
+			values.hidden = true;
+			status.textContent = 'Loading team settings…';
+			status.hidden = false;
+			try {
+				const settings = await window.team.settings();
+				wakeMentions.checked = settings.wakeOnMention;
+				claudeLive.checked = settings.claudeDelivery === 'live';
+				autoHold.checked = settings.autoHold;
+				autoHeadDown.checked = settings.autoHeadDown;
+				savedSeconds = String(settings.holdSeconds);
+				holdSeconds.value = savedSeconds;
+			} catch (error: unknown) {
+				status.textContent = 'Team settings could not be loaded.';
+				throw error;
+			}
+			loaded = true;
+			updateDisabled();
+			values.hidden = false;
+			status.hidden = true;
 		},
-		setBusy: (busy: boolean): void => {
-			wakeMentions.disabled = busy;
-			claudeLive.disabled = busy;
-			autoHold.disabled = busy;
-			autoHeadDown.disabled = busy;
-			holdSeconds.disabled = busy;
+		setBusy: (value: boolean): void => {
+			busy = value;
+			updateDisabled();
 		},
 	};
 }
