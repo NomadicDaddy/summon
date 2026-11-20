@@ -7,6 +7,7 @@ import type { LocalEvent } from '../local-room.ts';
 import type { OperatorAwayView } from '../operator-away.ts';
 import type { RestScanCache } from '../rest.ts';
 import type { SessionTransitionInput } from '../session-history.ts';
+import type { RoomNoticeTiming } from '../wake-part.ts';
 import type { NotificationPauseView } from './notification-pause.ts';
 import type { SessionStop, StopOutcome, StopReason, StopRoot } from './owned-session-stop.ts';
 import type { TeamAgent, TeamEvent, TeamSnapshot } from './types.ts';
@@ -48,6 +49,7 @@ export type TerminalProcess = Pick<IPty, 'pid' | 'onData' | 'onExit' | 'write' |
 
 /** Owns only PTYs started by this window. Existing external sessions are never adopted. */
 export class Team {
+	onRoomNoticeSubmitted?: (timing: RoomNoticeTiming) => void;
 	notificationPause?: () => NotificationPauseView;
 	operatorAway?: () => OperatorAwayView;
 	stopRoot?: StopRoot;

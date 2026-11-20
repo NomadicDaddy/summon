@@ -1,3 +1,4 @@
+import type { RestEvidenceTiming } from '../rest-evidence.ts';
 import type { RestScanCache } from '../rest.ts';
 import type { Team } from './team.ts';
 
@@ -14,6 +15,14 @@ import { nudgeRest } from './rest-nudge.ts';
 import { stopRestSession } from './rest-stop.ts';
 import { clearWakeError, reportWakeError } from './team-wake-errors.ts';
 
+interface RestWakeTiming {
+	interruptionsMs?: number;
+	hibernationMs?: number;
+	refreshMs?: number;
+	nudgeMs?: number;
+	evidence: RestEvidenceTiming;
+}
+
 export interface RestScanDiagnostic {
 	stopRequestsMs: number;
 	listOwnersMs: number;
@@ -23,6 +32,7 @@ export interface RestScanDiagnostic {
 		name: string;
 		durationMs: number;
 		wakeMs: number;
+		wakeChecks?: RestWakeTiming;
 		cacheMs: number;
 		errorMs: number;
 		outcome: 'woken' | 'unchanged' | 'lock-busy' | 'failed';
@@ -73,6 +83,9 @@ export async function tickRest(
 		diagnostic.ownerCount = names.length;
 		for (const name of names) {
 			const ownerStarted = performance.now();
+			const wakeChecks: RestWakeTiming | undefined = onDiagnostic
+				? { evidence: {} }
+				: undefined;
 			let wakeMs = 0;
 			let cacheMs = 0;
 			let errorMs = 0;
@@ -80,7 +93,7 @@ export async function tickRest(
 			try {
 				const wakeStarted = performance.now();
 				try {
-					if (await tickRestOwner(team, name)) {
+					if (await tickRestOwner(team, name, wakeChecks)) {
 						outcome = 'woken';
 						await clearWakeError(`${name} rest wake`, name);
 					}
@@ -112,6 +125,7 @@ export async function tickRest(
 					name,
 					durationMs: Math.round(performance.now() - ownerStarted),
 					wakeMs,
+					...(wakeChecks ? { wakeChecks } : {}),
 					cacheMs,
 					errorMs,
 					outcome,
@@ -137,10 +151,22 @@ export async function tickRest(
 	}
 }
 
-async function tickRestOwner(team: Team, name: string): Promise<boolean> {
-	if (await automaticInterruptionsPaused(name)) return false;
-	if (await isHibernated(name)) return false;
-	const state = await refreshRest(name);
+async function tickRestOwner(team: Team, name: string, timing?: RestWakeTiming): Promise<boolean> {
+	let started = timing ? performance.now() : 0;
+	const mark = (stage: Exclude<keyof RestWakeTiming, 'evidence'>): void => {
+		if (!timing) return;
+		const now = performance.now();
+		timing[stage] = Math.round(now - started);
+		started = now;
+	};
+	const paused = await automaticInterruptionsPaused(name);
+	mark('interruptionsMs');
+	if (paused) return false;
+	const hibernated = await isHibernated(name);
+	mark('hibernationMs');
+	if (hibernated) return false;
+	const state = await refreshRest(name, timing?.evidence);
+	mark('refreshMs');
 	if (state?.mode === 'waking' && !processAlive(state.wakePid ?? 0)) {
 		await finishRestWake(
 			name,
@@ -151,7 +177,10 @@ async function tickRestOwner(team: Team, name: string): Promise<boolean> {
 		return false;
 	}
 	if (state?.mode !== 'wake-requested') {
-		if (!state || state.mode === 'awake') await nudgeRest(team, name);
+		if (!state || state.mode === 'awake') {
+			await nudgeRest(team, name);
+			mark('nudgeMs');
+		}
 		return false;
 	}
 	if (!state.resume && team.sessions.get(name)?.agent.status !== 'running') return false;

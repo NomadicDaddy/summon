@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { ReceiverLease } from './mail-session.ts';
-import type { WakeSend } from './wake-part.ts';
+import type { RoomNoticeTiming, WakeSend } from './wake-part.ts';
 
 import { optionalText } from './mail-files.ts';
 import {
@@ -31,6 +31,7 @@ export function wakeMailWatcher(name: string, nonce: string): void {
 }
 
 export interface WakeReceiverOptions {
+	onRoomNoticeSubmitted?: (timing: RoomNoticeTiming) => void;
 	noticeAllowed?: () => Promise<boolean>;
 	/** Expensive native observations run only after eligible ordinary work is collected. */
 	noticeCheckWhenPending?: boolean;

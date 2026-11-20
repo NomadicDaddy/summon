@@ -5,6 +5,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import type { RestEvidenceTiming } from '../src/rest-evidence.ts';
+
 import { initializeActivity } from '../src/agent-activity.ts';
 import { appendLocalEvent } from '../src/local-room.ts';
 import { LockBusyError } from '../src/mail-files.ts';
@@ -111,7 +113,13 @@ test('an unread request after covered mail still blocks rest', async () => {
 test('an empty read marker grants no read coverage', async () => {
 	const id = await readMessage();
 	await writeFile(statePath('alpha', id, 'read'), '');
-	expect((await restEvidence('alpha')).reason).toBe('Unread mail needs attention');
+	const timing: RestEvidenceTiming = {};
+	expect(
+		(await restEvidence('alpha', undefined, false, undefined, false, undefined, timing)).reason,
+	).toBe('Unread mail needs attention');
+	expect(timing.headerReads).toBe(1);
+	expect(timing.headerMs).toBeGreaterThanOrEqual(0);
+	expect(timing.mailMs ?? -1).toBeGreaterThanOrEqual(timing.headerMs ?? 0);
 });
 
 test('stable read markers are validated once and missing markers are rechecked', async () => {

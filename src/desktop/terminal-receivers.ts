@@ -205,6 +205,9 @@ async function syncOwnedReceivers(team: Team): Promise<void> {
 					},
 					{
 						controlSend: send,
+						...(team.onRoomNoticeSubmitted
+							? { onRoomNoticeSubmitted: team.onRoomNoticeSubmitted }
+							: {}),
 						noticeCheckWhenPending: session.agent.provider === 'claude',
 						readinessReminder: !['claude', 'grok', 'kilo'].includes(
 							session.agent.provider,

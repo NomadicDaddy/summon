@@ -17,6 +17,7 @@ import {
 	roomWakeDeadline,
 	roomWakeDue,
 	trackRoomWakeBatch,
+	WAKE_CAUSE_LIMIT,
 	wakeCauseText,
 } from './room-wake.ts';
 import { wakeRoomReadThrough } from './wake-read-boundary.ts';
@@ -105,7 +106,7 @@ export async function prepareLocalRoomNotice(
 			.filter((event) => event.sender.kind === 'agent' && event.sender.id === name)
 			.map((event) => event.id),
 	);
-	const causes = roomWakeCauses(name, unread, ownIds).map((event) => event.id);
+	const causes = roomWakeCauses(name, unread, ownIds);
 	if (causes.length === 0 && !(await receivesRoutineRoom(name))) return;
 	const batch = trackRoomWakeBatch(batches, path, through);
 	if (!roomWakeDue(batch)) return;
@@ -113,8 +114,23 @@ export async function prepareLocalRoomNotice(
 	const acknowledged = async (): Promise<boolean> => (await wakeRoomReadThrough(name)) >= through;
 	return {
 		target: { source: 'room', key: 'local', through, ids: [] },
+		...(causes.length
+			? {
+					roomCauses: {
+						causes: causes.slice(0, WAKE_CAUSE_LIMIT).map(({ id, at }) => ({
+							eventId: id,
+							eventAt: at,
+						})),
+						omittedCauses: Math.max(0, causes.length - WAKE_CAUSE_LIMIT),
+					},
+				}
+			: {}),
 		text:
-			wakeCauseText('room', through, causes) +
+			wakeCauseText(
+				'room',
+				through,
+				causes.map((event) => event.id),
+			) +
 			CHECKPOINT_NOTICE_INSTRUCTION +
 			(await currentRoomRequest(name)),
 		needed: async () => !(await acknowledged()),

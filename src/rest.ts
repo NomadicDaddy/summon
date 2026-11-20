@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 
+import type { RestEvidenceTiming } from './rest-evidence.ts';
 import type { Provider } from './store.ts';
 
 import { readActivity, setOwnActivity } from './agent-activity.ts';
@@ -44,7 +45,10 @@ export async function readRest(name: string): Promise<RestState | undefined> {
 }
 const save = (name: string, state: RestState) => atomicWrite(path(name), JSON.stringify(state));
 
-export async function refreshRest(name: string): Promise<RestState | undefined> {
+export async function refreshRest(
+	name: string,
+	timing?: RestEvidenceTiming,
+): Promise<RestState | undefined> {
 	ownMailbox(name);
 	// Polling may skip writes, but must observe an existing confirmation lock before state.
 	const held = await optionalText(`${path(name)}.lock`).catch((error: unknown) => {
@@ -63,7 +67,7 @@ export async function refreshRest(name: string): Promise<RestState | undefined> 
 	}));
 	const state = observed.state;
 	if (!state || !['ready', 'stopped'].includes(state.mode)) return state;
-	const next = await refreshedState(name, state);
+	const next = await refreshedState(name, state, timing);
 	return locked(`${path(name)}.lock`, async () => {
 		const current = await readRest(name);
 		if (
@@ -111,7 +115,11 @@ async function refreshLockedRest(
 	return result;
 }
 
-async function refreshedState(name: string, state: RestState): Promise<RestState> {
+async function refreshedState(
+	name: string,
+	state: RestState,
+	timing?: RestEvidenceTiming,
+): Promise<RestState> {
 	if (await isHibernated(name))
 		return { ...state, mode: 'awake', resume: false, reason: 'Hibernated by operator' };
 	const evidence = await restEvidence(
@@ -121,6 +129,7 @@ async function refreshedState(name: string, state: RestState): Promise<RestState
 		state.waitingActivity,
 		state.mode === 'stopped',
 		state.waitingScheduleIds,
+		timing,
 	);
 	if (evidence.nonce !== state.nonce)
 		return {

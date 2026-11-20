@@ -66,9 +66,11 @@ test('roster observes a committed confirmation during contention; wakes wait wit
 		expect(await readRest('alpha')).toEqual(saved);
 	});
 	expect(diagnostic?.ownerCount).toBe(2);
-	expect(diagnostic?.slowestOwners.find((owner) => owner.name === 'alpha')?.outcome).toBe(
-		'lock-busy',
-	);
+	const alpha = diagnostic?.slowestOwners.find((owner) => owner.name === 'alpha');
+	expect(alpha?.outcome).toBe('lock-busy');
+	expect(alpha?.wakeChecks?.hibernationMs).toBeGreaterThanOrEqual(0);
+	expect(alpha?.wakeChecks?.refreshMs).toBeUndefined();
+	expect(alpha?.wakeChecks?.evidence).toEqual({});
 	expect((await refreshRest('alpha'))?.id).toBe(saved?.id);
 }, 15000);
 

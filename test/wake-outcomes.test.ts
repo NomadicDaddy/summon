@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
 
+import type { RoomNoticeTiming } from '../src/wake-part.ts';
+
 import { checkpointHash } from '../src/checkpoint-package-model.ts';
 import { prepareLocalRoomNotice } from '../src/local-room-live.ts';
 import { appendLocalEvent } from '../src/local-room.ts';
@@ -21,12 +23,14 @@ const previous = {
 	home: process.env.SUMMON_HOME,
 	agent: process.env.SUMMON_AGENT,
 	nonce: process.env.SUMMON_NONCE,
+	quiet: process.env.SUMMON_ROOM_WAKE_QUIET_MS,
 };
 beforeEach(async () => {
 	fixture = await mailHarness();
 	process.env.SUMMON_HOME = fixture.records;
 	process.env.SUMMON_AGENT = 'alpha';
 	process.env.SUMMON_NONCE = 'outcome-fixture';
+	process.env.SUMMON_ROOM_WAKE_QUIET_MS = '0';
 });
 afterEach(async () => {
 	if (previous.home === undefined) delete process.env.SUMMON_HOME;
@@ -35,18 +39,25 @@ afterEach(async () => {
 	else process.env.SUMMON_AGENT = previous.agent;
 	if (previous.nonce === undefined) delete process.env.SUMMON_NONCE;
 	else process.env.SUMMON_NONCE = previous.nonce;
+	if (previous.quiet === undefined) delete process.env.SUMMON_ROOM_WAKE_QUIET_MS;
+	else process.env.SUMMON_ROOM_WAKE_QUIET_MS = previous.quiet;
 	await fixture.dispose();
 });
 
-async function send(nonce: string, input: (text: string) => Promise<void>) {
-	const part = await prepareLocalRoomNotice('alpha', nonce);
+async function send(
+	nonce: string,
+	input: (text: string) => Promise<void>,
+	onSubmitted?: (timing: RoomNoticeTiming) => void,
+	name = 'alpha',
+) {
+	const part = await prepareLocalRoomNotice(name, nonce);
 	return part
-		? deliverWakeParts('alpha', nonce, [part], input, () => Promise.resolve(true))
+		? deliverWakeParts(name, nonce, [part], input, () => Promise.resolve(true), onSubmitted)
 		: 'none';
 }
 
-async function sendHuman(text: string): Promise<void> {
-	await appendLocalEvent({
+async function sendHuman(text: string) {
+	return appendLocalEvent({
 		sender: { kind: 'user', id: 'operator' },
 		text,
 		replyTo: null,
@@ -93,6 +104,71 @@ test('new successful work preserves an older uncertain delivery and own status e
 	if (!oldId) throw new Error('Missing retained uncertain outcome.');
 	const retained: unknown = JSON.parse(await Bun.file(outcomePath('alpha', oldId)).text());
 	expect(retained).toHaveProperty('state', 'acknowledged');
+});
+
+test('submission retains the oldest addressed causes, overflow and receiver', async () => {
+	const causes = [];
+	for (let index = 0; index < 7; index++) causes.push(await sendHuman('PRIVATE_CAUSE'));
+	delete process.env.SUMMON_AGENT;
+	const tail = await appendLocalEvent({
+		sender: { kind: 'agent', id: 'beta' },
+		text: 'PRIVATE_ROUTINE',
+		replyTo: null,
+		source: 'local',
+	}).finally(() => {
+		process.env.SUMMON_AGENT = 'alpha';
+	});
+	const observations: RoomNoticeTiming[] = [];
+	const observe = (value: RoomNoticeTiming): void => {
+		observations.push(value);
+		throw new Error('An observer failure must be isolated');
+	};
+
+	expect(await send('outcome-fixture', () => Promise.resolve(), observe)).toBe('submitted');
+	const latest = (await wakeDeliveryStatus('alpha', 'outcome-fixture')).latest;
+	if (!latest) throw new Error('Missing submitted outcome');
+	expect(latest.sources[0]?.through).toBe(tail.id);
+	expect(observations).toEqual([
+		{
+			causes: causes.slice(0, 5).map((cause) => ({ eventId: cause.id, eventAt: cause.at })),
+			omittedCauses: 2,
+			receiver: 'alpha',
+			submittedAt: latest.updatedAt,
+		},
+	]);
+	expect(JSON.stringify(observations)).not.toContain('PRIVATE_');
+
+	await sendHuman('uncertain successor');
+	expect(
+		await send(
+			'outcome-fixture',
+			() => {
+				throw new Error('input uncertain');
+			},
+			observe,
+		),
+	).toBe('uncertain');
+	expect(observations).toHaveLength(1);
+});
+
+test('one addressed event retains separate submissions to two receivers', async () => {
+	const event = await sendHuman('One operator post for both seats');
+	const observations: RoomNoticeTiming[] = [];
+	const observe = (value: RoomNoticeTiming): void => {
+		observations.push(value);
+	};
+	delete process.env.SUMMON_AGENT;
+	expect(await send('alpha-fixture', () => Promise.resolve(), observe, 'alpha')).toBe(
+		'submitted',
+	);
+	expect(await send('beta-fixture', () => Promise.resolve(), observe, 'beta')).toBe('submitted');
+	expect(observations).toMatchObject(
+		['alpha', 'beta'].map((receiver) => ({
+			causes: [{ eventId: event.id, eventAt: event.at }],
+			omittedCauses: 0,
+			receiver,
+		})),
+	);
 });
 
 test('definitely unsent input retries with backoff and keeps source reading unconfirmed', async () => {

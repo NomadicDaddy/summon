@@ -74,6 +74,8 @@ if (!app.requestSingleInstanceLock()) {
 				teamWindowRuntime('mention-scan-timings.json'),
 				(error) => team.error(error),
 			);
+			team.onRoomNoticeSubmitted = (timing) =>
+				mentionMetrics.record({ kind: 'room-notice-submitted', ...timing });
 			// Each launch's root identity, so an unverified Stop can tell its root from a reused PID.
 			team.stopRoot = defaultStopRoot;
 			const mentionCursor = await initialMentionCursor();

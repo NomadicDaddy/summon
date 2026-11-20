@@ -12,8 +12,24 @@ export interface WakeTarget {
 	ids: string[];
 }
 
+export interface RoomNoticeCause {
+	eventId: number;
+	eventAt: string;
+}
+
+interface RoomNoticeCauses {
+	causes: RoomNoticeCause[];
+	omittedCauses: number;
+}
+
+export interface RoomNoticeTiming extends RoomNoticeCauses {
+	receiver: string;
+	submittedAt: string;
+}
+
 export interface WakePart {
 	target: WakeTarget;
+	roomCauses?: RoomNoticeCauses;
 	text: string;
 	needed: () => Promise<boolean>;
 	acknowledged: () => Promise<boolean>;

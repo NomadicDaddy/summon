@@ -1,6 +1,6 @@
 import type { WakeOutcome } from './wake-delivery-store.ts';
 import type { WakeBoundary } from './wake-failure.ts';
-import type { WakePart, WakeSend } from './wake-part.ts';
+import type { RoomNoticeTiming, WakePart, WakeSend } from './wake-part.ts';
 
 import { assertAutomaticNoticeAllowed } from './automatic-notice.ts';
 import { checkpointHash } from './checkpoint-package-model.ts';
@@ -24,6 +24,7 @@ export async function deliverWakeParts(
 	parts: WakePart[],
 	send: WakeSend,
 	allowed: () => Promise<boolean>,
+	onRoomNoticeSubmitted?: (timing: RoomNoticeTiming) => void,
 ): Promise<'none' | 'submitted' | 'uncertain'> {
 	ownMailbox(name);
 	const selected: WakePart[] = [];
@@ -99,6 +100,18 @@ export async function deliverWakeParts(
 			await saveWakeOutcome(value);
 			for (const part of selected) await part.mark('queued');
 			await track('awaiting-read');
+			const roomCauses = selected.find((part) => part.target.source === 'room')?.roomCauses;
+			if (roomCauses && onRoomNoticeSubmitted) {
+				try {
+					onRoomNoticeSubmitted({
+						...roomCauses,
+						receiver: name,
+						submittedAt: value.updatedAt,
+					});
+				} catch {
+					// Diagnostic errors have no effect on delivery outcome.
+				}
+			}
 			return 'submitted';
 		} catch (error: unknown) {
 			const unsent = !inputStarted || error instanceof NotificationNotSentError;

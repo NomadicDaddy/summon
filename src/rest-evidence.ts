@@ -14,6 +14,17 @@ import { addressedTo, addressedToStopped } from './room-wake.ts';
 import { scheduledRestReason } from './schedule-summary.ts';
 import { restSchedules } from './schedules.ts';
 
+export interface RestEvidenceTiming {
+	boardMs?: number;
+	roomMs?: number;
+	mailMs?: number;
+	headerMs?: number;
+	headerReads?: number;
+	activityMs?: number;
+	scheduleMs?: number;
+	catchUpMs?: number;
+}
+
 const READ_MARKER_BATCH = 32;
 const validatedReadMarkers = new Map<string, Set<string>>();
 
@@ -46,12 +57,21 @@ export async function restEvidence(
 	waitingActivity?: string,
 	stopped = false,
 	waitingScheduleIds?: string[],
+	timing?: RestEvidenceTiming,
 ) {
+	let started = timing ? performance.now() : 0;
+	const mark = (stage: Exclude<keyof RestEvidenceTiming, 'headerReads' | 'headerMs'>): void => {
+		if (!timing) return;
+		const now = performance.now();
+		timing[stage] = Math.round(now - started);
+		started = now;
+	};
 	const cards = (await readBoard()).items.filter((item) => item.owner === name && !item.archived);
 	const board = JSON.stringify({
 		cards: cards.map((item) => [item.id, item.revision]),
 		decisions: (await ownHolds(name)).map((hold) => [hold.id, hold.decision]),
 	});
+	mark('boardMs');
 	const history = await cachedLocalEvents();
 	const own = new Set(
 		history
@@ -66,6 +86,9 @@ export async function restEvidence(
 			((stopped ? addressedToStopped(event, name) : addressedTo(event, name)) ||
 				(event.replyTo !== null && own.has(event.replyTo))),
 	);
+	mark('roomMs');
+	let headerMs = 0;
+	let headerReads = 0;
 	let mail = false;
 	const pending = await pendingMessages(name);
 	const markers = await readMarkers(name);
@@ -85,7 +108,12 @@ export async function restEvidence(
 		for (const { id, read } of coverage) {
 			if (read) continue;
 			// These are protocol bookkeeping, retained for the next ordinary read, not new work.
+			const headerStarted = timing ? performance.now() : 0;
 			const item = await header(name, id);
+			if (timing) {
+				headerMs += performance.now() - headerStarted;
+				headerReads++;
+			}
 			if (
 				['receipt', 'confirmation', 'rest-ready'].includes(item.kind) ||
 				item.noticeStatus === 'obsolete'
@@ -95,7 +123,13 @@ export async function restEvidence(
 			break;
 		}
 	}
+	mark('mailMs');
+	if (timing) {
+		timing.headerMs = Math.round(headerMs);
+		timing.headerReads = headerReads;
+	}
 	const activity = await readActivity(name);
+	mark('activityMs');
 	const activityPermitsRest =
 		waitingActivity === undefined
 			? activity?.state === 'idle'
@@ -119,7 +153,9 @@ export async function restEvidence(
 						: (waitingScheduleIds?.includes(item.id) ?? false)
 			: undefined,
 	);
+	mark('scheduleMs');
 	const catchUp = await catchUpPending(name);
+	mark('catchUpMs');
 	const reason = catchUp
 		? 'An explicit checkpoint catch-up is incomplete; resume it before confirming rest'
 		: !activityPermitsRest && !idleIsSetNext

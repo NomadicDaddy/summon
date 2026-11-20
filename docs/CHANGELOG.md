@@ -2,6 +2,14 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [1.2.4] - 2026-11-20
+
+### Changed
+
+- Team Window mention diagnostics break down rest checks and measure mailbox header reads. For
+  notices submitted through the Window's terminal receivers, the trace links up to five addressed
+  Room events, starting with the oldest, to the receiver and provider submission time.
+
 ## [1.2.3] - 2026-11-20
 
 ### Fixed

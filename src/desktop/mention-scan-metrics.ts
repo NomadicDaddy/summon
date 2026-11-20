@@ -1,3 +1,4 @@
+import type { RoomNoticeTiming } from '../wake-part.ts';
 import type { RestScanDiagnostic } from './rest.ts';
 
 import { atomicWrite } from '../mail-files.ts';
@@ -31,6 +32,7 @@ export type MentionScanDiagnostic =
 			elapsedMs: number;
 			skippedTicks: number;
 	  }
+	| ({ kind: 'room-notice-submitted' } & RoomNoticeTiming)
 	| PaneSwitchDiagnostic;
 
 /**

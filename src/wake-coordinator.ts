@@ -282,16 +282,23 @@ export function createWakeCoordinator(
 		}
 		let result: 'none' | 'submitted' | 'uncertain' = 'none';
 		try {
-			result = await deliverWakeParts(name, nonce, parts, send, async () => {
-				if (
-					!active() ||
-					!(await owns()) ||
-					(options.noticeAllowed && !(await options.noticeAllowed()))
-				)
-					return false;
-				const current = await activeWakeReadBoundary(name, startedAt);
-				return !current || !parts.some((part) => wakePartCovered(part, current));
-			});
+			result = await deliverWakeParts(
+				name,
+				nonce,
+				parts,
+				send,
+				async () => {
+					if (
+						!active() ||
+						!(await owns()) ||
+						(options.noticeAllowed && !(await options.noticeAllowed()))
+					)
+						return false;
+					const current = await activeWakeReadBoundary(name, startedAt);
+					return !current || !parts.some((part) => wakePartCovered(part, current));
+				},
+				options.onRoomNoticeSubmitted,
+			);
 		} catch (error: unknown) {
 			if (!(error instanceof NotificationNotSentError)) throw error;
 			failed = true;
