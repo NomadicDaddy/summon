@@ -19,6 +19,7 @@ test('one status snapshot handles unborn, tracking, renames, missing upstream an
 		await git('config', 'user.email', 'fixture@example.invalid');
 		expect(await repositoryStatus(root)).toEqual({
 			branch: 'main',
+			head: null,
 			changed: 0,
 			ahead: null,
 			behind: null,
@@ -26,6 +27,7 @@ test('one status snapshot handles unborn, tracking, renames, missing upstream an
 		await writeFile(join(root, '# branch.head misleading'), 'original');
 		await git('add', '.');
 		await git('commit', '-m', 'baseline');
+		const before = (await git('rev-parse', 'HEAD')).stdout.trim();
 		await git('branch', 'upstream');
 		await git('config', 'branch.main.remote', '.');
 		await git('config', 'branch.main.merge', 'refs/heads/upstream');
@@ -33,13 +35,16 @@ test('one status snapshot handles unborn, tracking, renames, missing upstream an
 		await writeFile(join(root, '! misleading'), 'untracked');
 		expect(await repositoryStatus(root)).toEqual({
 			branch: 'main',
+			head: before,
 			changed: 2,
 			ahead: 0,
 			behind: 0,
 		});
 		await git('commit', '-m', 'rename');
+		const after = (await git('rev-parse', 'HEAD')).stdout.trim();
 		expect(await repositoryStatus(root)).toEqual({
 			branch: 'main',
+			head: after,
 			changed: 1,
 			ahead: 1,
 			behind: 0,
@@ -47,6 +52,7 @@ test('one status snapshot handles unborn, tracking, renames, missing upstream an
 		await git('branch', '-D', 'upstream');
 		expect(await repositoryStatus(root)).toEqual({
 			branch: 'main',
+			head: after,
 			changed: 1,
 			ahead: null,
 			behind: null,
@@ -54,6 +60,7 @@ test('one status snapshot handles unborn, tracking, renames, missing upstream an
 		await git('checkout', '--detach');
 		expect(await repositoryStatus(root)).toEqual({
 			branch: 'detached',
+			head: after,
 			changed: 1,
 			ahead: null,
 			behind: null,

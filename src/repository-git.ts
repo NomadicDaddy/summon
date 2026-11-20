@@ -3,7 +3,7 @@ import { lstat, open, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
-import type { RepositoryCommit, RepositoryFile } from './repository-model.ts';
+import type { RepositoryCommit, RepositoryFile, RepositoryLineCounts } from './repository-model.ts';
 
 import { requireExecutable } from './executable.ts';
 import { missing } from './mail-files.ts';
@@ -29,9 +29,14 @@ async function runGit(path: string, args: string[], overrides: string[] = []): P
 			...args,
 		],
 		{
-			env: Object.fromEntries(
-				Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')),
-			),
+			env: {
+				...Object.fromEntries(
+					Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')),
+				),
+				GIT_NO_LAZY_FETCH: '1',
+				// Also deny every transport on Git versions without the lazy-fetch switch.
+				GIT_ALLOW_PROTOCOL: '',
+			},
 			windowsHide: true,
 			timeout: 20000,
 			maxBuffer: 2 * 1024 * 1024,
@@ -106,6 +111,65 @@ export async function repositoryFiles(path: string): Promise<RepositoryFile[]> {
 	);
 }
 
+export function parseRepositoryNumstat(raw: string): Map<string, RepositoryLineCounts | null> {
+	const counts = new Map<string, RepositoryLineCounts | null>();
+	const fields = raw.split('\0');
+	for (let index = 0; index < fields.length; index++) {
+		const field = fields[index];
+		if (!field) continue;
+		const match = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/.exec(field);
+		if (!match) throw new Error('Invalid Git line counts.');
+		// With -z a rename or copy has an empty path field, then source and destination.
+		const path = match[3] || (fields[index + 1] ? fields[index + 2] : undefined);
+		if (!match[3]) index += 2;
+		if (!path) throw new Error('Missing Git line count path.');
+		if (match[1] === '-' && match[2] === '-') {
+			counts.set(path, null);
+			continue;
+		}
+		const added = Number(match[1]);
+		const deleted = Number(match[2]);
+		if (!Number.isSafeInteger(added) || !Number.isSafeInteger(deleted))
+			throw new Error('Invalid Git line counts.');
+		counts.set(path, { added, deleted });
+	}
+	return counts;
+}
+
+export async function repositoryFileDetails(path: string): Promise<RepositoryFile[]> {
+	const files = await repositoryFiles(path);
+	const eligible = (file: RepositoryFile, kind: 'staged' | 'unstaged'): boolean =>
+		!['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'].includes(file.staged + file.unstaged) &&
+		'ACDMRT'.includes(file[kind]);
+	const kinds = ['staged', 'unstaged'] as const;
+	const results = await Promise.allSettled(
+		kinds.map(async (kind) => {
+			if (!files.some((file) => eligible(file, kind))) return;
+			const raw = await repositoryGit(path, [
+				'diff',
+				'--no-ext-diff',
+				'--no-textconv',
+				'--no-color',
+				'--ignore-submodules=all',
+				'--numstat',
+				'-z',
+				...(kind === 'staged' ? ['--cached'] : []),
+				'--',
+			]);
+			return parseRepositoryNumstat(raw);
+		}),
+	);
+	for (const [index, result] of results.entries()) {
+		const kind = kinds[index];
+		if (!kind || result.status !== 'fulfilled' || !result.value) continue;
+		for (const file of files) {
+			const stats = result.value.get(file.path);
+			if (stats !== undefined && eligible(file, kind)) file[`${kind}Stats`] = stats;
+		}
+	}
+	return files;
+}
+
 export async function repositoryFetchRecord(path: string): Promise<string | null> {
 	const location = (await repositoryGit(path, ['rev-parse', '--git-path', 'FETCH_HEAD'])).trim();
 	const info = await stat(resolve(path, location)).catch((error: unknown) => {
@@ -127,16 +191,16 @@ export async function repositoryCommits(path: string): Promise<RepositoryCommit[
 		'log',
 		'--no-show-signature',
 		'-20',
-		'--format=%H%x00%h%x00%aI%x00%s',
+		'--format=%H%x00%h%x00%aI%x00%an%x00%s',
 	]);
 	return raw
 		.trimEnd()
 		.split('\n')
 		.map((line) => {
-			const [id, short, at, subject] = line.split('\0');
-			if (!id || !short || !at || subject === undefined)
+			const [id, short, at, author, subject] = line.split('\0');
+			if (!id || !short || !at || author === undefined || subject === undefined)
 				throw new Error('Invalid Git history.');
-			return { id, short, at, subject };
+			return { id, short, at, author, subject };
 		});
 }
 

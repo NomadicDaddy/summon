@@ -2,6 +2,16 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [1.2.5] - 2026-11-20
+
+### Changed
+
+- The Repos view is denser and easier to scan. Every repository row shows its branch and short
+  commit hash, `main` included. Recent commits run the full width of the detail, with author and
+  time. Staged and unstaged files show their added and removed line counts. Unstaged and untracked
+  files, the diff reader, and Open folder, Open in VS Code and Switch to are unchanged. All reads
+  stay local and read-only.
+
 ## [1.2.4] - 2026-11-20
 
 ### Changed

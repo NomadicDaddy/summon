@@ -64,12 +64,11 @@ export function setupRepos(
 			button.dataset.repoId = repo.id;
 			button.append(
 				span('repo-name', repo.name),
-				// The branch only when it is not the one you expected. Sixty rows reading "main" cost
-				// the name its last forty pixels to tell you nothing; a branch that is NOT main is
-				// worth seeing from the list. The full branch is in the row's tooltip either way.
-				...(repo.branch === 'main' || repo.branch === 'master'
-					? []
-					: [span('repo-branch', repo.branch)]),
+				// Branch and tip on every row, main included (#30477, from the Bolt list): a row with no
+				// branch read as "unknown", not "main". The branch gives way before the name does, and
+				// the hash never does - it is short, and it is what tells two clones apart.
+				span('repo-branch', repo.branch),
+				...(repo.head ? [span('repo-head', repo.head.slice(0, 7))] : []),
 				// A count only where there is one to give. "0 changed" and "No tracking comparison"
 				// cost a line each on 56 rows to say that nothing happened.
 				...(repo.error ? [span('repo-flag repo-error', '!')] : []),
@@ -92,7 +91,7 @@ export function setupRepos(
 					: []),
 			);
 			// Everything the row no longer spells out stays reachable on hover.
-			button.title = `${repo.path}\nBranch ${repo.branch}\nChecked ${new Date(repo.checkedAt).toLocaleString()}\n${repo.error ? 'Status unavailable' : `${repo.changed} changed`} · ${repo.ahead === null ? 'No tracking comparison' : `↑${repo.ahead} ↓${repo.behind ?? 0} from saved refs`}\n${repo.fetchRecordedAt ? `Fetch record updated ${new Date(repo.fetchRecordedAt).toLocaleString()}` : 'No recorded fetch'}${repo.error ? `\n${repo.error}` : ''}`;
+			button.title = `${repo.path}\nBranch ${repo.branch}${repo.head ? ` at ${repo.head}` : ''}\nChecked ${new Date(repo.checkedAt).toLocaleString()}\n${repo.error ? 'Status unavailable' : `${repo.changed} changed`} · ${repo.ahead === null ? 'No tracking comparison' : `↑${repo.ahead} ↓${repo.behind ?? 0} from saved refs`}\n${repo.fetchRecordedAt ? `Fetch record updated ${new Date(repo.fetchRecordedAt).toLocaleString()}` : 'No recorded fetch'}${repo.error ? `\n${repo.error}` : ''}`;
 			button.addEventListener('click', () => {
 				selected = repo.id;
 				draw();

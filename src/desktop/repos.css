@@ -61,18 +61,28 @@
 	background: var(--accent-bg-3);
 	border: 0;
 }
-/* The name is the row; everything after it is annotation and sits to the right. */
-.repo-name {
-	flex: 1 1 auto;
+/* The name keeps a floor of about twelve characters; a long branch gives way first; the hash never. */
+.repo-name,
+.repo-branch {
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
+.repo-name {
+	flex: 1 0 min(12ch, 45%);
+}
 .repo-branch,
+.repo-head,
 .repo-sync {
 	flex: 0 0 auto;
 	color: var(--muted);
 	font-size: 11px;
+}
+.repo-branch {
+	flex-shrink: 1;
+}
+.repo-head {
+	font-family: Consolas, monospace;
 }
 /* A changed-file count, or ! when the status could not be read. Present only when it means something. */
 .repo-flag {
@@ -126,9 +136,20 @@
 	overflow: auto;
 	min-width: 0;
 }
-.repos-changes h4 {
+.repos-changes h4,
+.repos-commits h4 {
 	margin: 8px 0 4px;
 	font-size: 12px;
+}
+/* Commits run full width above files and diff (#30477), capped so the diff reader keeps its room. */
+.repos-commits {
+	flex: 0 1 auto;
+	max-height: 38%;
+	min-height: 0;
+	overflow-y: auto;
+	margin-bottom: 6px;
+	border-bottom: 1px solid var(--line);
+	padding-bottom: 6px;
 }
 /*
  * Changes and commits as rows, for the reason the repository list is rows.
@@ -138,7 +159,7 @@
  * row keeps its lead - a filename, a short sha - at the left edge and lets the dimmed trail be the
  * part that gives way.
  */
-.repos-changes button.detail-row {
+.repos-detail button.detail-row {
 	display: flex;
 	gap: 7px;
 	align-items: baseline;
@@ -152,7 +173,7 @@
 	border-radius: 4px;
 	font-size: 12px;
 }
-.repos-changes button.detail-row:hover {
+.repos-detail button.detail-row:hover {
 	background: var(--bg-raised-3);
 }
 .detail-lead {
@@ -169,6 +190,28 @@
 	color: var(--muted);
 	text-overflow: ellipsis;
 	font-size: 11px;
+}
+/* +/- counts, author and time: pinned right, never truncated, so the subject or path gives way. */
+.detail-end {
+	flex: 0 0 auto;
+	margin-left: auto;
+	display: flex;
+	gap: 6px;
+	color: var(--muted);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+/* Bounded so a long name cannot push the time out or erase the subject; the tooltip has it whole. */
+.detail-author {
+	max-width: 16ch;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.detail-added {
+	color: var(--accent-text);
+}
+.detail-deleted {
+	color: var(--danger-text);
 }
 .repos-clean {
 	margin: 6px 0 0;
@@ -246,13 +289,11 @@
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
-/*
- * The selected row. Without this the panel showed a diff and nothing said which row produced it.
- */
-.repos-changes button.detail-row.is-selected {
+/* The selected row. Without this the panel showed a diff and nothing said which row produced it. */
+.repos-detail button.detail-row.is-selected {
 	background: var(--accent-bg);
 	color: var(--accent-text);
 }
-.repos-changes button.detail-row.is-selected .detail-trail {
+.repos-detail button.detail-row.is-selected :is(.detail-trail, .detail-end) {
 	color: var(--accent-text-3);
 }

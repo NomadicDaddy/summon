@@ -15,6 +15,7 @@ import { missing } from './mail-files.ts';
 import {
 	repositoryCommits,
 	repositoryFetchRecord,
+	repositoryFileDetails,
 	repositoryFiles,
 	repositoryGit,
 	untrackedPreview,
@@ -116,6 +117,7 @@ export class RepositoryService {
 			path,
 			name: basename(path),
 			branch: '',
+			head: null,
 			changed: 0,
 			ahead: null,
 			behind: null,
@@ -138,7 +140,7 @@ export class RepositoryService {
 	async detail(id: unknown): Promise<RepositoryDetail> {
 		const path = this.path(id);
 		const [files, commits] = await Promise.all([
-			repositoryFiles(path),
+			repositoryFileDetails(path),
 			repositoryCommits(path),
 		]);
 		return { files, commits, checkedAt: new Date().toISOString() };

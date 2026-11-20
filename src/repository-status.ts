@@ -12,6 +12,7 @@ export async function repositoryStatus(path: string) {
 		])
 	).split('\0');
 	let branch = '';
+	let head: string | null = null;
 	let changed = 0;
 	let ahead: number | null = null;
 	let behind: number | null = null;
@@ -21,6 +22,12 @@ export async function repositoryStatus(path: string) {
 		if (record.startsWith('# branch.head ')) {
 			branch = record.slice('# branch.head '.length);
 			if (branch === '(detached)') branch = 'detached';
+		} else if (record.startsWith('# branch.oid ')) {
+			const oid = record.slice('# branch.oid '.length);
+			if (oid === '(initial)') continue;
+			if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid))
+				throw new Error('Invalid Git head identity.');
+			head = oid;
 		} else if (record.startsWith('# branch.ab ')) {
 			const match = /^# branch.ab \+(\d+) -(\d+)$/.exec(record);
 			if (!match) throw new Error('Invalid Git tracking counts.');
@@ -37,5 +44,5 @@ export async function repositoryStatus(path: string) {
 		}
 	}
 	if (!branch) throw new Error('Missing Git branch status.');
-	return { branch, changed, ahead, behind };
+	return { branch, head, changed, ahead, behind };
 }

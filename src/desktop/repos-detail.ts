@@ -1,4 +1,8 @@
-import type { RepositoryDiff, RepositorySummary } from '../repository-model.ts';
+import type {
+	RepositoryDiff,
+	RepositoryLineCounts,
+	RepositorySummary,
+} from '../repository-model.ts';
 
 import { splitCommit } from './commit-message.ts';
 import { faultText, reportFault } from './fault-report.ts';
@@ -31,12 +35,20 @@ function detailRow(
 	trail: string,
 	title: string,
 	action: () => void,
+	end: HTMLElement[] = [],
 ): HTMLButtonElement {
 	const node = document.createElement('button');
 	node.className = 'detail-row';
 	node.title = title;
 	node.append(span('detail-lead', lead));
 	if (trail) node.append(span('detail-trail', trail));
+	// Right-aligned facts that are read across rows rather than along one: +/- counts, author and time.
+	if (end.length > 0) {
+		const tail = document.createElement('span');
+		tail.className = 'detail-end';
+		tail.append(...end);
+		node.append(tail);
+	}
 	// The row marks itself. Without it the panel showed a diff with nothing saying which of twenty
 	// rows produced it - Phillip's words were that he could not tell the 4th from the 18th.
 	node.addEventListener('click', () => {
@@ -47,6 +59,26 @@ function detailRow(
 		action();
 	});
 	return node;
+}
+
+/**
+ * A file's +/- counts for the group it is listed under. Null is a binary file; absent means no
+ * counts apply (untracked) or the optional read failed, and then the row simply has no counts.
+ */
+function lineCounts(stats: RepositoryLineCounts | null | undefined): HTMLElement[] {
+	if (stats === undefined) return [];
+	if (stats === null) return [span('detail-bin', 'bin')];
+	return [span('detail-added', `+${stats.added}`), span('detail-deleted', `−${stats.deleted}`)];
+}
+
+/** Short enough to sit at the end of a row; the full local time is in the tooltip. */
+function commitWhen(at: string): string {
+	return new Date(at).toLocaleString(undefined, {
+		month: 'short',
+		day: 'numeric',
+		hour: '2-digit',
+		minute: '2-digit',
+	});
 }
 
 /** Separate request tokens prevent a late diff or history response replacing another repository. */
@@ -157,6 +189,11 @@ export function repositoryDetail(
 							cut === -1 ? '' : file.path.slice(0, cut),
 							file.path,
 							() => select(`${label}: ${file.path}`, { kind, path: file.path }),
+							kind === 'staged'
+								? lineCounts(file.stagedStats)
+								: kind === 'unstaged'
+									? lineCounts(file.unstagedStats)
+									: [],
 						),
 					);
 				}
@@ -167,16 +204,25 @@ export function repositoryDetail(
 				clean.textContent = 'No local changes.';
 				changes.append(clean);
 			}
+			// Commits run the full width of the detail (#30477, from the Bolt rows): in the narrow
+			// column a subject was cut at about four words and author and time had no room at all.
+			const commits = document.createElement('section');
+			commits.className = 'repos-commits';
+			commits.setAttribute('aria-label', 'Recent commits');
 			const history = document.createElement('h4');
 			history.textContent = `Recent commits (${detail.commits.length})`;
-			changes.append(history);
+			commits.append(history);
 			for (const commit of detail.commits)
-				changes.append(
+				commits.append(
 					detailRow(
 						commit.short,
 						commit.subject,
-						`${commit.subject}\n${new Date(commit.at).toLocaleString()}`,
+						`${commit.subject}\n${commit.author} · ${new Date(commit.at).toLocaleString()}`,
 						() => select(commit.subject, { kind: 'commit', id: commit.id }),
+						[
+							span('detail-author', commit.author),
+							span('detail-when', commitWhen(commit.at)),
+						],
 					),
 				);
 			// The message and the diff share the reading column: one scrolls, the other does not, so
@@ -185,7 +231,7 @@ export function repositoryDetail(
 			reading.className = 'repos-reading';
 			reading.append(message, preview);
 			columns.append(changes, reading);
-			root.replaceChildren(title, meta, actions, columns);
+			root.replaceChildren(title, meta, actions, commits, columns);
 		} catch (error: unknown) {
 			if (request === current) {
 				root.textContent = readableError(error);

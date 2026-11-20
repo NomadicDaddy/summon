@@ -7,11 +7,18 @@ export interface RepositoryFile {
 	path: string;
 	staged: string;
 	unstaged: string;
+	stagedStats?: RepositoryLineCounts | null;
+	unstagedStats?: RepositoryLineCounts | null;
+}
+export interface RepositoryLineCounts {
+	added: number;
+	deleted: number;
 }
 export interface RepositoryCommit {
 	id: string;
 	short: string;
 	at: string;
+	author: string;
 	subject: string;
 }
 export interface RepositorySummary {
@@ -19,6 +26,7 @@ export interface RepositorySummary {
 	name: string;
 	path: string;
 	branch: string;
+	head: string | null;
 	changed: number;
 	ahead: number | null;
 	behind: number | null;

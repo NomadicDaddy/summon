@@ -3,11 +3,14 @@ import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 import {
 	parseRepositoryFiles,
+	parseRepositoryNumstat,
 	repositoryCommits,
+	repositoryFileDetails,
 	repositoryGit,
 	untrackedPreview,
 } from '../src/repository-git.ts';
@@ -67,6 +70,12 @@ test('repository discovery includes root and children; read-only staged/worktree
 			),
 		).toBe(true);
 		expect(detail.commits[0]?.subject).toBe('Fixture baseline');
+		expect(detail.commits[0]?.author).toBe('Fixture');
+		expect(detail.files.find((file) => file.path === 'tracked name.txt')).toMatchObject({
+			stagedStats: { added: 1, deleted: 1 },
+			unstagedStats: { added: 1, deleted: 1 },
+		});
+		expect(detail.files.find((file) => file.path === 'new.txt')?.unstagedStats).toBeUndefined();
 		expect(await service.diff(repo.id, { kind: 'staged', path: 'tracked name.txt' })).toContain(
 			'+staged',
 		);
@@ -78,6 +87,7 @@ test('repository discovery includes root and children; read-only staged/worktree
 		);
 		const commit = detail.commits[0];
 		if (!commit) throw new Error('No fixture commit.');
+		expect(repo.head).toBe(commit.id);
 		expect(await service.diff(repo.id, { kind: 'commit', id: commit.id })).toContain(
 			'+original',
 		);
@@ -135,6 +145,64 @@ test('status preserves rename/newline filenames and untracked previews reject tr
 		await rm(outside, { recursive: true, force: true });
 	}
 });
+
+test('numstat keeps literal whitespace, matches the new rename path, and marks binary counts', () => {
+	expect(
+		parseRepositoryNumstat(
+			'1\t2\ttext\twith\nwhitespace\0' + '0\t0\t\0old path\0new path\0' + '-\t-\tbinary\0',
+		),
+	).toEqual(
+		new Map([
+			['text\twith\nwhitespace', { added: 1, deleted: 2 }],
+			['new path', { added: 0, deleted: 0 }],
+			['binary', null],
+		]),
+	);
+	expect(() => parseRepositoryNumstat('0\t0\t\0old path\0')).toThrow('path');
+});
+
+test('missing promisor blobs stay missing when reading optional line counts', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'summon-repos-partial-'));
+	const origin = join(root, 'origin');
+	const partial = join(root, 'partial');
+	try {
+		await mkdir(origin);
+		await git(origin, ['init', '-b', 'main']);
+		await git(origin, ['config', 'user.name', 'Fixture']);
+		await git(origin, ['config', 'user.email', 'fixture@example.invalid']);
+		await git(origin, ['config', 'uploadpack.allowFilter', 'true']);
+		await git(origin, ['config', 'uploadpack.allowAnySHA1InWant', 'true']);
+		await writeFile(join(origin, 'missing.txt'), 'Fixture blob\n');
+		await git(origin, ['add', '.']);
+		await git(origin, ['commit', '-m', 'Fixture baseline']);
+		const blob = (
+			await exec('git', ['-C', origin, 'rev-parse', 'HEAD:missing.txt'], {
+				windowsHide: true,
+			})
+		).stdout.trim();
+		await git(root, [
+			'clone',
+			'--filter=blob:none',
+			'--no-checkout',
+			pathToFileURL(origin).href,
+			partial,
+		]);
+		const missing = async () =>
+			(await repositoryGit(partial, ['rev-list', '--objects', '--all', '--missing=print']))
+				.split('\n')
+				.includes(`?${blob}`);
+		expect(await missing()).toBe(true);
+		const files = await repositoryFileDetails(partial);
+		expect(files.find((file) => file.path === 'missing.txt')?.staged).toBe('D');
+		expect(files.find((file) => file.path === 'missing.txt')?.stagedStats).toBeUndefined();
+		expect(await missing()).toBe(true);
+		// The local promisor is functional: a direct Git object read can hydrate this same blob.
+		await git(partial, ['cat-file', '-p', blob]);
+		expect(await missing()).toBe(false);
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+}, 15_000);
 
 /*
  * A second working tree must not make a repository unreadable (#4504).
