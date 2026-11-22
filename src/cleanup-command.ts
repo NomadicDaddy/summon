@@ -55,7 +55,13 @@ export async function cleanupCommand(args: string[]): Promise<void> {
 	const phase = { authorized: false };
 	try {
 		// Force ASCII for the worker's Windows console pipe while preserving UTF-16 code units.
-		const request = JSON.stringify({ target: location.target, manifestDirectory, runId, seat });
+		const request = JSON.stringify({
+			target: location.target,
+			ownedRoot: location.ownedRoot,
+			manifestDirectory,
+			runId,
+			seat,
+		});
 		const ascii = request.replace(
 			/[^ -~]/g,
 			(unit) => '\\u' + unit.charCodeAt(0).toString(16).padStart(4, '0'),

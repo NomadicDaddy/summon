@@ -12,6 +12,7 @@ public sealed partial class ScratchExpiry
     {
         public string Path, Name;
         public SafeFileHandle Handle, Parent;
+        public CleanupEntry ParentEntry;
         public Snapshot Expected;
     }
 
@@ -27,7 +28,7 @@ public sealed partial class ScratchExpiry
             {
                 ValidateCleanupInventory();
                 string targetName = cleanupTarget.Substring(cleanupTarget.LastIndexOf('\\') + 1);
-                HoldCleanupEntries(root, chain[chain.Count - 2], targetName, "", entries);
+                HoldCleanupEntries(root, chain[chain.Count - 2], targetName, "", null, entries);
                 if (entries.Count != cleanupInventory.Count)
                     throw new IOException("The cleanup inventory changed before removal.");
                 CheckCleanupChain(cleanupTarget);
@@ -64,9 +65,12 @@ public sealed partial class ScratchExpiry
     }
 
     private void HoldCleanupEntries(SafeFileHandle handle, SafeFileHandle parent, string name,
-        string relative, List<CleanupEntry> entries)
+        string relative, CleanupEntry parentEntry, List<CleanupEntry> entries)
     {
-        var item = new CleanupEntry { Handle = handle, Parent = parent, Name = name, Path = relative };
+        var item = new CleanupEntry
+        {
+            Handle = handle, Parent = parent, Name = name, Path = relative, ParentEntry = parentEntry
+        };
         entries.Add(item);
         var snapshot = Read(handle);
         CheckCleanupEntry(handle, ref snapshot);
@@ -80,8 +84,8 @@ public sealed partial class ScratchExpiry
                 throw new IOException("The cleanup inventory contains Git metadata.");
             string childPath = relative.Length == 0 ? childName : relative + "\\" + childName;
             int status = OpenChild(handle, childName, GenericRead | Delete, 0, OpenOptions, out var child);
-            if (status < 0) throw new Win32Exception(status);
-            HoldCleanupEntries(child, handle, childName, childPath, entries);
+            if (status < 0) throw new IOException("Cleanup entry could not be held (NTSTATUS 0x" + status.ToString("X8") + ").");
+            HoldCleanupEntries(child, handle, childName, childPath, item, entries);
         }
     }
 
@@ -89,8 +93,10 @@ public sealed partial class ScratchExpiry
     {
         try
         {
+            Stop("cleanup-dispose", entry.Path);
             CheckCleanupChain(cleanupTarget);
-            RefuseCleanupGitMarker(entry.Parent);
+            for (var ancestor = entry.ParentEntry; ancestor?.ParentEntry != null; ancestor = ancestor.ParentEntry)
+                RefuseCleanupGitMarker(ancestor.Handle);
             var current = Read(entry.Handle);
             CheckCleanupEntry(entry.Handle, ref current);
             if (current.Directory && !current.Reparse)

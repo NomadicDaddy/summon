@@ -16,7 +16,7 @@ try {
     }
     $removal = $request.Count -ne 1
     $id = [Guid]::Empty
-    if ($removal -and ($request.Count -ne 4 -or $request['manifestDirectory'] -isnot [string] -or
+    if ($removal -and ($request.Count -ne 5 -or $request['ownedRoot'] -isnot [string] -or $request['manifestDirectory'] -isnot [string] -or
         $request['seat'] -isnot [string] -or $request['runId'] -isnot [string] -or
         -not [Guid]::TryParseExact($request['runId'], 'D', [ref]$id) -or $id -eq [Guid]::Empty)) {
         throw 'Invalid cleanup manifest request.'
@@ -27,8 +27,11 @@ try {
         (Join-Path $PSScriptRoot 'scratch-cleanup-dispose.cs')
     )
     $worker = [ScratchExpiry]::new(0)
-    $count = if ($removal) { $worker.HoldCleanupInventoryForRemoval($request['target']) }
+    $count = if ($removal) { $worker.HoldCleanupInventoryForRemoval($request['target'], $request['ownedRoot']) }
     else { $worker.HoldCleanupInventory($request['target']) }
+    if ($removal -and $count -ne 0) {
+        throw 'Cleanup requires positive disposable provenance for a populated directory.'
+    }
     $digest = $worker.CleanupInventoryDigest()
     [Console]::WriteLine((@{ state = 'held'; entries = $count; digest = $digest } | ConvertTo-Json -Compress))
 

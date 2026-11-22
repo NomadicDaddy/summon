@@ -56,7 +56,8 @@ to detect every open handle. macOS and Linux skip expiry and remove nothing.
 
 On Windows, `summon --cleanup <path>` accepts one absolute path beneath
 `D:/applications.worktrees/<project>/<seat>/` for the current registered launch. Pass the
-leftover directory itself. Summon checks the canonical project's Git worktree registry and
+empty leftover directory itself. Populated directories require a separate way to establish
+that their contents are disposable. Summon checks the canonical project's Git worktree registry and
 looks for Git metadata before removal. Use `git worktree remove` for a registered checkout
 or `git worktree prune` for a stale registration. Cleanup of a seat's scratch descendants
 currently refuses because their Git registry coverage is unknown.

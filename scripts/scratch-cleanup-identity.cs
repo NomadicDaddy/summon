@@ -27,25 +27,49 @@ public sealed partial class ScratchExpiry
 
     private SortedDictionary<string, Snapshot> cleanupInventory;
     private string cleanupTarget;
+    private string cleanupOwnedRoot;
     private bool cleanupCanRemove;
 
-    public int HoldCleanupInventory(string target) => HoldCleanupInventory(target, removeTarget: false);
+    public int HoldCleanupInventory(string target) => HoldCleanupInventory(target, null);
 
-    public int HoldCleanupInventoryForRemoval(string target) => HoldCleanupInventory(target, removeTarget: true);
+    public int HoldCleanupInventoryForRemoval(string target, string ownedRoot)
+    {
+        ArgumentNullException.ThrowIfNull(ownedRoot);
+        return HoldCleanupInventory(target, ownedRoot);
+    }
 
-    private int HoldCleanupInventory(string target, bool removeTarget)
+    private int HoldCleanupInventory(string target, string ownedRoot)
     {
         if (chain.Count != 0) throw new InvalidOperationException("A path is already held.");
         if (target.Length < 4 || target.Length > 32000 || target.Contains('/') ||
             !String.Equals(Path.GetFullPath(target), target, StringComparison.Ordinal))
             throw new IOException("Cleanup requires a canonical literal candidate path.");
+        bool removeTarget = ownedRoot != null;
+        if (removeTarget && (ownedRoot.Length < 4 || ownedRoot.Contains('/') ||
+            !String.Equals(Path.GetFullPath(ownedRoot), ownedRoot, StringComparison.Ordinal) ||
+            Char.ToUpperInvariant(target[0]) != Char.ToUpperInvariant(ownedRoot[0]) ||
+            !target.Substring(1).StartsWith(ownedRoot.Substring(1) + "\\", StringComparison.Ordinal)))
+            throw new IOException("Cleanup target is outside the exact seat-owned root.");
         if (HoldPath(target, removeTarget) != "present") throw new IOException("Cleanup target is not an ordinary directory.");
         CheckCleanupChain(target);
+        if (removeTarget) CheckCleanupOwnedRoot(ownedRoot);
         cleanupInventory = ReadCleanupInventory();
         CheckCleanupChain(target);
         cleanupTarget = target;
+        cleanupOwnedRoot = ownedRoot;
         cleanupCanRemove = removeTarget;
         return cleanupInventory.Count - 1; // The root is included in comparisons, not the entry count.
+    }
+
+    private void CheckCleanupOwnedRoot(string ownedRoot)
+    {
+        using var owned = new ScratchExpiry(0);
+        if (owned.Hold(ownedRoot) != "present")
+            throw new IOException("Cleanup seat-owned root is not an ordinary directory.");
+        owned.CheckCleanupChain(ownedRoot, checkGit: false);
+        int index = owned.chain.Count - 1;
+        if (index >= chain.Count - 1 || !Read(chain[index]).Same(Read(owned.root)))
+            throw new IOException("Cleanup target does not descend from the opened seat-owned root.");
     }
 
     private void CheckCleanupChain(string target, bool checkGit = true)
@@ -196,6 +220,7 @@ public sealed partial class ScratchExpiry
         using var writer = new BinaryWriter(stream);
         writer.Write("summon-cleanup-inventory-v1");
         WriteCleanupPath(writer, cleanupTarget);
+        WriteCleanupPath(writer, cleanupOwnedRoot ?? "");
         writer.Write(cleanupInventory.Count);
         foreach (var entry in cleanupInventory)
         {
