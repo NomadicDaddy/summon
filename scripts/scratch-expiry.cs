@@ -67,7 +67,8 @@ public sealed partial class ScratchExpiry : IDisposable
     // What one handle says about its object; the whole record must match before a delete.
     private struct Snapshot
     {
-        public uint Volume, IndexHigh, IndexLow, Attributes, Links, CleanupTag;
+        public uint Volume, IndexHigh, IndexLow, Attributes, Links;
+        public uint CleanupTag { get; set; }
         public long Size, Write, Change;
         public bool Directory => (Attributes & 0x10) != 0;
         public bool Reparse => (Attributes & 0x400) != 0;
