@@ -2,6 +2,19 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [1.2.6] - 2026-11-22
+
+### Added
+
+- On Windows, a registered seat can run `summon --cleanup <path>` to remove a verified empty
+  leftover directory under its assigned worktree area. The command checks the opened directory and
+  Git registrations, then writes the outcome to a manifest in the seat's runtime directory.
+  Populated folders and scratch paths are refused.
+
+### Fixed
+
+- Scratch expiry reports when an old directory was kept because it still contains files.
+
 ## [1.2.5] - 2026-11-20
 
 ### Changed
