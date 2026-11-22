@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
@@ -78,6 +79,39 @@ public sealed partial class ScratchExpiry
             if (!current.TryGetValue(entry.Key, out var next) || !SameCleanupEntry(entry.Value, next))
                 throw new IOException("The cleanup inventory changed.");
         }
+    }
+
+    public string CleanupInventoryDigest()
+    {
+        if (cleanupInventory == null) throw new InvalidOperationException("No cleanup inventory is held.");
+        using var hash = SHA256.Create();
+        using var stream = new CryptoStream(Stream.Null, hash, CryptoStreamMode.Write);
+        using var writer = new BinaryWriter(stream);
+        writer.Write("summon-cleanup-inventory-v1");
+        WriteCleanupPath(writer, cleanupTarget);
+        writer.Write(cleanupInventory.Count);
+        foreach (var entry in cleanupInventory)
+        {
+            WriteCleanupPath(writer, entry.Key);
+            var snapshot = entry.Value;
+            writer.Write(snapshot.Volume);
+            writer.Write(snapshot.IndexHigh);
+            writer.Write(snapshot.IndexLow);
+            writer.Write(snapshot.Attributes);
+            writer.Write(snapshot.Links);
+            writer.Write(snapshot.Size);
+            writer.Write(snapshot.Write);
+            writer.Write(snapshot.Change);
+        }
+        writer.Flush();
+        stream.FlushFinalBlock();
+        return Convert.ToHexString(hash.Hash).ToLowerInvariant();
+    }
+
+    private static void WriteCleanupPath(BinaryWriter writer, string path)
+    {
+        writer.Write(path.Length);
+        foreach (char unit in path) writer.Write((ushort)unit);
     }
 
     private static bool SameCleanupEntry(Snapshot previous, Snapshot current) =>
