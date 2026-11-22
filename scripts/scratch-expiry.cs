@@ -9,7 +9,7 @@ using Microsoft.Win32.SafeHandles;
 // every folder it lists, opens each child relative to its held parent without following reparse
 // points, lists folders through their held handles, and deletes only through a handle it has
 // checked. No path is resolved by name a second time, so nothing outside scratch is reachable.
-public sealed class ScratchExpiry : IDisposable
+public sealed partial class ScratchExpiry : IDisposable
 {
     public string Stage { get; private set; } = "initializing";
     // Test seam only: called with (point, relative path); returning false stops the run.
