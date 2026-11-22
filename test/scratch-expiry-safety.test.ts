@@ -165,6 +165,26 @@ winTest(
 );
 
 winTest(
+	'an old directory containing a fresh file is reported as nonempty',
+	async () => {
+		const kept = scratch('ada', 'nonempty');
+		const freshPath = join(kept, 'fresh.txt');
+		await file(freshPath, fresh);
+		await folder(kept, old);
+
+		const report = await expireScratch(at.store, startedAt);
+
+		expect(await readFile(freshPath, 'utf8')).toBe('x');
+		expect(report.removedDirectories).toBe(0);
+		expect(report.skippedSample).toContainEqual({
+			path: join('ada', 'nonempty'),
+			reason: 'directory is not empty',
+		});
+	},
+	SLOW,
+);
+
+winTest(
 	'a folder that cannot be listed is reported, the rest continue, and no handle is left',
 	async () => {
 		const closed = scratch('ada', 'closed');

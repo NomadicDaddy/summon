@@ -270,6 +270,7 @@ public sealed partial class ScratchExpiry : IDisposable
         else if (result == "in-use") Skipped(path, "in use or not permitted");
         else if (result == "reparse") Skipped(path, "reparse point, not followed or removed");
         else if (result == "changed") Skipped(path, "changed during expiry");
+        else if (result == "not-empty") Skipped(path, "directory is not empty");
         else if (result == "failed") Skipped(path, "could not be removed");
     }
 
