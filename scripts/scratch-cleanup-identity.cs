@@ -27,18 +27,24 @@ public sealed partial class ScratchExpiry
 
     private SortedDictionary<string, Snapshot> cleanupInventory;
     private string cleanupTarget;
+    private bool cleanupCanRemove;
 
-    public int HoldCleanupInventory(string target)
+    public int HoldCleanupInventory(string target) => HoldCleanupInventory(target, removeTarget: false);
+
+    public int HoldCleanupInventoryForRemoval(string target) => HoldCleanupInventory(target, removeTarget: true);
+
+    private int HoldCleanupInventory(string target, bool removeTarget)
     {
         if (chain.Count != 0) throw new InvalidOperationException("A path is already held.");
         if (target.Length < 4 || target.Length > 32000 || target.Contains('/') ||
             !String.Equals(Path.GetFullPath(target), target, StringComparison.Ordinal))
             throw new IOException("Cleanup requires a canonical literal candidate path.");
-        if (Hold(target) != "present") throw new IOException("Cleanup target is not an ordinary directory.");
+        if (HoldPath(target, removeTarget) != "present") throw new IOException("Cleanup target is not an ordinary directory.");
         CheckCleanupChain(target);
         cleanupInventory = ReadCleanupInventory();
         CheckCleanupChain(target);
         cleanupTarget = target;
+        cleanupCanRemove = removeTarget;
         return cleanupInventory.Count - 1; // The root is included in comparisons, not the entry count.
     }
 

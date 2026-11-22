@@ -149,7 +149,9 @@ public sealed partial class ScratchExpiry : IDisposable
     /// Opens the drive root and then every component down to scratch, holding each with read and
     /// write sharing but no delete sharing, so none can be renamed, replaced or redirected while
     /// this worker runs. Returns "present", "absent" or "redirected" (also not a folder).
-    public string Hold(string input)
+    public string Hold(string input) => HoldPath(input, removeTarget: false);
+
+    private string HoldPath(string input, bool removeTarget)
     {
         Stage = "hold";
         if (input.IndexOf('\0') >= 0 || input.Length > 32000) return "redirected";
@@ -169,9 +171,12 @@ public sealed partial class ScratchExpiry : IDisposable
             throw new Win32Exception(error);
         }
         chain.Add(drive);
-        foreach (string part in parts)
+        for (int index = 0; index < parts.Length; index++)
         {
-            int status = OpenChild(chain[chain.Count - 1], part, GenericRead, ShareReadWrite,
+            bool removeHere = removeTarget && index == parts.Length - 1;
+            uint access = removeHere ? GenericRead | Delete : GenericRead;
+            uint share = removeHere ? 1u : ShareReadWrite;
+            int status = OpenChild(chain[chain.Count - 1], parts[index], access, share,
                 OpenOptions, out var handle);
             if (Missing(status)) return "absent";
             if (Redirected(status) || status == unchecked((int)0xC0000103)) return "redirected";
