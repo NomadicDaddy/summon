@@ -12,7 +12,7 @@ import { setupRoomAutoRead } from './room-auto-read.ts';
 import { copyButton } from './room-copy.ts';
 import { highlightRoomMessage } from './room-highlight.ts';
 import { setupRoomHistory } from './room-history-place.ts';
-import { renderRoomLinks } from './room-links.ts';
+import { renderRoomLinks, roomLinkOpeners } from './room-links.ts';
 import { roomNames } from './room-names.ts';
 import { renderRoomQuestion } from './room-questions.ts';
 import { attachReaction, isHumanReaction } from './room-reactions.ts';
@@ -55,13 +55,12 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 		error.hidden = false;
 	});
 	const input = get('room-text') as HTMLTextAreaElement;
+	const openers = roomLinkOpeners((cause) => {
+		error.textContent = readableError(cause);
+		reportFault({ level: 'error', source: 'room.link', text: faultText(cause) });
+	});
 	const renderText = (node: HTMLElement, text: string): void => {
-		renderRoomLinks(node, text, names.text, (url) => {
-			void window.team.openRoomUrl(url).catch((cause: unknown) => {
-				error.textContent = readableError(cause);
-				reportFault({ level: 'error', source: 'room.link', text: faultText(cause) });
-			});
-		});
+		renderRoomLinks(node, text, names.text, openers);
 		linkReferences(node);
 	};
 	setupRoomReferences(messages, renderText);

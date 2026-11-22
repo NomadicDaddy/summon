@@ -54,6 +54,7 @@ const bridge: TeamBridge = {
 		ipcRenderer.invoke('team:runtime-prerequisites') as Promise<RuntimePrerequisiteStatus[]>,
 	installedProviders: () => ipcRenderer.invoke('team:installed-providers') as Promise<Provider[]>,
 	openRoomUrl: (url) => ipcRenderer.invoke('team:open-room-url', url) as Promise<void>,
+	openRoomFile: (path) => ipcRenderer.invoke('team:open-room-file', path) as Promise<void>,
 	chooseFolder: () => ipcRenderer.invoke('team:choose-folder') as Promise<string | null>,
 	settings: () => ipcRenderer.invoke('team:settings') as Promise<TeamSettings>,
 	saveSettings: (value) =>

@@ -156,6 +156,8 @@ export interface TeamBridge {
 	runtimePrerequisites: () => Promise<RuntimePrerequisiteStatus[]>;
 	installedProviders: () => Promise<Provider[]>;
 	openRoomUrl: (url: string) => Promise<void>;
+	/** Open an absolute local drive path from a Room post in the system Notepad. */
+	openRoomFile: (path: string) => Promise<void>;
 	chooseFolder: () => Promise<string | null>;
 	settings: () => Promise<TeamSettings>;
 	saveSettings: (value: Partial<TeamSettings>) => Promise<TeamSettings>;
