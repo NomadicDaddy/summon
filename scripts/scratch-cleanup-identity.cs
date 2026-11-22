@@ -14,6 +14,16 @@ public sealed partial class ScratchExpiry
     private static extern uint GetFinalPathNameByHandleW(SafeFileHandle file, StringBuilder path,
         uint capacity, uint flags);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct AttributeTagInformation { public uint Attributes, ReparseTag; }
+
+    [DllImport("kernel32.dll", EntryPoint = "GetFileInformationByHandleEx", SetLastError = true)]
+    private static extern bool GetCleanupFileInformationByHandleEx(SafeFileHandle file,
+        int informationClass, out AttributeTagInformation buffer, uint size);
+
+    private const uint MountPointTag = 0xA0000003, SymbolicLinkTag = 0xA000000C;
+    private const uint ReadOnlyAttribute = 1;
+
     private SortedDictionary<string, Snapshot> cleanupInventory;
     private string cleanupTarget;
 
@@ -99,6 +109,7 @@ public sealed partial class ScratchExpiry
             writer.Write(snapshot.IndexLow);
             writer.Write(snapshot.Attributes);
             writer.Write(snapshot.Links);
+            writer.Write(snapshot.CleanupTag);
             writer.Write(snapshot.Size);
             writer.Write(snapshot.Write);
             writer.Write(snapshot.Change);
@@ -115,7 +126,8 @@ public sealed partial class ScratchExpiry
     }
 
     private static bool SameCleanupEntry(Snapshot previous, Snapshot current) =>
-        current.Unchanged(previous) && current.Links == previous.Links;
+        current.Unchanged(previous) && current.Links == previous.Links &&
+            current.CleanupTag == previous.CleanupTag;
 
     private SortedDictionary<string, Snapshot> ReadCleanupInventory()
     {
@@ -125,12 +137,30 @@ public sealed partial class ScratchExpiry
         return entries;
     }
 
+    private static void CheckCleanupEntry(SafeFileHandle handle, ref Snapshot entry)
+    {
+        if ((entry.Attributes & ReadOnlyAttribute) != 0)
+            throw new IOException("Cleanup inventory contains a read-only entry.");
+        if (!entry.Directory && entry.Links != 1)
+            throw new IOException("Cleanup inventory contains a multiply linked file.");
+        if (!entry.Reparse) return;
+        const int fileAttributeTagInfo = 9;
+        if (!GetCleanupFileInformationByHandleEx(handle, fileAttributeTagInfo, out AttributeTagInformation tag,
+            (uint)Marshal.SizeOf<AttributeTagInformation>()))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        if (tag.Attributes != entry.Attributes ||
+            (tag.ReparseTag != MountPointTag && tag.ReparseTag != SymbolicLinkTag))
+            throw new IOException("Cleanup inventory contains an unknown or changed reparse tag.");
+        entry.CleanupTag = tag.ReparseTag;
+    }
+
     private static void ReadCleanupFolder(SafeFileHandle directory, string relative, int depth,
         SortedDictionary<string, Snapshot> entries)
     {
         if (depth >= DepthLimit) throw new IOException("Cleanup inventory exceeds the directory depth limit.");
         var before = Read(directory);
         if (!before.Directory || before.Reparse) throw new IOException("Cleanup inventory folder is redirected.");
+        CheckCleanupEntry(directory, ref before);
         entries.Add(relative, before);
         foreach (string name in Names(directory))
         {
@@ -143,7 +173,11 @@ public sealed partial class ScratchExpiry
             {
                 var seen = Read(child);
                 if (seen.Directory && !seen.Reparse) ReadCleanupFolder(child, path, depth + 1, entries);
-                else entries.Add(path, seen);
+                else
+                {
+                    CheckCleanupEntry(child, ref seen);
+                    entries.Add(path, seen);
+                }
             }
         }
         if (!SameCleanupEntry(before, Read(directory)))
