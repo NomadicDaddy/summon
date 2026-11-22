@@ -8,7 +8,7 @@ type CleanupLocation =
 	| { kind: 'scratch'; target: string; ownedRoot: string }
 	| { kind: 'worktree'; target: string; ownedRoot: string; canonicalRepository: string };
 
-function literalWindowsPath(raw: string): string {
+export function literalWindowsPath(raw: string): string {
 	if (!/^[a-z]:[\\/]/i.test(raw))
 		throw new Error('Cleanup requires a literal drive-absolute Windows directory path.');
 
