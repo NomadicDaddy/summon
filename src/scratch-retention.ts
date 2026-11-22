@@ -72,7 +72,7 @@ const doneSchema = z.object({
 	}),
 });
 
-function lineReader(stream: ReadableStream<Uint8Array>) {
+export function workerJsonLines(stream: ReadableStream<Uint8Array>) {
 	const reader = stream.getReader();
 	const decoder = new TextDecoder('utf-8', { fatal: true });
 	let buffered = '';
@@ -85,7 +85,8 @@ function lineReader(stream: ReadableStream<Uint8Array>) {
 					buffered = buffered.slice(end + 1);
 					return JSON.parse(line) as unknown;
 				}
-				if (buffered.length > 1_000_000) throw new Error('Oversized expiry response.');
+				if (buffered.length > 1_000_000)
+					throw new Error('Oversized scratch worker response.');
 				const chunk = await reader.read();
 				if (chunk.done) return undefined;
 				buffered += decoder.decode(chunk.value, { stream: true });
@@ -142,7 +143,7 @@ export async function expireScratch(
 		return { ...report, refused: 'the scratch expiry helper could not start (pwsh)' };
 	}
 	const stderr = new Response(child.stderr).text();
-	const lines = lineReader(child.stdout);
+	const lines = workerJsonLines(child.stdout);
 	const skippedDetails: { path: string; reason: string }[] = [];
 	let started = false;
 	// Only this worker, never a session, provider or other process.

@@ -51,3 +51,18 @@ rules: any open reader, writer or deleter keeps the file, whatever sharing it al
 opened only to read attributes or other metadata is not sharing-governed, so the exclusive open
 can't see it, and such an observer does not keep an otherwise expired file. Summon does not claim
 to detect every open handle. macOS and Linux skip expiry and remove nothing.
+
+### Guarded cleanup by a named seat
+
+On Windows, `summon --cleanup <path>` accepts one absolute path beneath
+`D:/applications.worktrees/<project>/<seat>/` for the current registered launch. Pass the
+leftover directory itself. Summon checks the canonical project's Git worktree registry and
+looks for Git metadata before removal. Use `git worktree remove` for a registered checkout
+or `git worktree prune` for a stale registration. Cleanup of a seat's scratch descendants
+currently refuses because their Git registry coverage is unknown.
+
+The worker keeps a JSON Lines manifest in `runtime/<seat>/cleanup-<id>.jsonl` in the selected
+team store. If an operation stops after it starts, use the manifest to see which entries were
+removed and whether an operation is still unresolved. Junction and symbolic link targets are
+outside the operation. This guard prevents accidental cross-seat cleanup. Windows account
+permissions still apply.

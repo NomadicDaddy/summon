@@ -1,5 +1,5 @@
 #Requires -Version 7.6
-# Private, read-only worker for the guarded cleanup command.
+# Private worker for the guarded cleanup command.
 [CmdletBinding()]
 param()
 
@@ -9,27 +9,43 @@ $worker = $null
 try {
     if (-not $IsWindows) { throw 'Windows is required.' }
     $line = [Console]::ReadLine()
-    if ($null -eq $line -or $line.Length -gt 65536) { throw 'Invalid cleanup input.' }
+    if ($null -eq $line -or $line.Length -gt 400000) { throw 'Invalid cleanup input.' }
     $request = $line | ConvertFrom-Json -AsHashtable
-    if ($request -isnot [System.Collections.IDictionary] -or $request.Count -ne 1 -or
-        $request['target'] -isnot [string]) { throw 'Invalid cleanup target.' }
+    if ($request -isnot [System.Collections.IDictionary] -or $request['target'] -isnot [string]) {
+        throw 'Invalid cleanup target.'
+    }
+    $removal = $request.Count -ne 1
+    $id = [Guid]::Empty
+    if ($removal -and ($request.Count -ne 4 -or $request['manifestDirectory'] -isnot [string] -or
+        $request['seat'] -isnot [string] -or $request['runId'] -isnot [string] -or
+        -not [Guid]::TryParseExact($request['runId'], 'D', [ref]$id) -or $id -eq [Guid]::Empty)) {
+        throw 'Invalid cleanup manifest request.'
+    }
     Add-Type -Path @(
         (Join-Path $PSScriptRoot 'scratch-expiry.cs')
         (Join-Path $PSScriptRoot 'scratch-cleanup-identity.cs')
+        (Join-Path $PSScriptRoot 'scratch-cleanup-dispose.cs')
     )
     $worker = [ScratchExpiry]::new(0)
-    $count = $worker.HoldCleanupInventory($request['target'])
+    $count = if ($removal) { $worker.HoldCleanupInventoryForRemoval($request['target']) }
+    else { $worker.HoldCleanupInventory($request['target']) }
     $digest = $worker.CleanupInventoryDigest()
     [Console]::WriteLine((@{ state = 'held'; entries = $count; digest = $digest } | ConvertTo-Json -Compress))
 
     # Accept exactly the inventory the parent saw. EOF and mismatches release the handles.
     if ([Console]::ReadLine() -cne "validate $digest") { throw 'Cleanup inventory was not acknowledged.' }
+    if ($removal) {
+        $success = $worker.RemoveCleanupInventory($request['manifestDirectory'], $id, $request['seat'])
+        [Console]::WriteLine((@{ state = 'finished'; digest = $digest; success = $success } | ConvertTo-Json -Compress))
+        if (-not $success) { exit 2 }
+        return
+    }
     $worker.ValidateCleanupInventory()
     [Console]::WriteLine((@{ state = 'validated'; digest = $digest } | ConvertTo-Json -Compress))
 }
 catch {
-    $type = $_.Exception.GetBaseException().GetType().Name
-    [Console]::Error.WriteLine("Scratch cleanup preflight stopped ($type).")
+    $failure = $_.Exception.GetBaseException()
+    [Console]::Error.WriteLine("Scratch cleanup stopped ($($failure.GetType().Name)): $($failure.Message)")
     exit 1
 }
 finally {

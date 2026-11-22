@@ -109,6 +109,7 @@ Options:
   --notes read|write      Own notes only; write reads JSON with revision and text from stdin
 
 Mailbox (does not launch a session):
+  summon --cleanup <path>        Remove guarded Windows leftovers owned by the current seat.
   summon --mail-retention preview [--pins-file <path>] [--cursor <token>]
                           Own-only read-only metadata; all rows KEEP, apply unavailable.
   summon --store-retention preview [--family schedule-run|mail] [--cursor <token>]

@@ -10,6 +10,7 @@ import { boardCommand } from './board-command.ts';
 import { checkpointCommand } from './checkpoint-command.ts';
 import { claimsCommand } from './claims.ts';
 import { claudeDeliveryCommand } from './claude-delivery.ts';
+import { cleanupCommand } from './cleanup-command.ts';
 import { HELP, parseOptions } from './cli-options.ts';
 import { cloneCommand } from './clone.ts';
 import { communicationCommand } from './communication-state.ts';
@@ -102,6 +103,10 @@ async function main(args: string[]): Promise<void> {
 		await setHibernation(args[1], args[0] === '--hibernate');
 		console.log(`${args[1]} ${args[0] === '--hibernate' ? 'hibernated' : 'unhibernated'}.`);
 		if (args[0] === '--unhibernate') await main([args[1]]);
+		return;
+	}
+	if (args[0] === '--cleanup') {
+		await cleanupCommand(args.slice(1));
 		return;
 	}
 	if (args[0] === '--board') {
