@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Win32.SafeHandles;
 
 // Read-only cleanup preflight. Inventory checks must use this same instance and held root.
@@ -57,7 +58,7 @@ public sealed partial class ScratchExpiry
 
     // Open an exclusively created log through its verified directory. The returned stream owns
     // the file handle. Use Flush(true) after recording the start and each observed outcome.
-    public FileStream CreateCleanupManifest(string directory, Guid runId)
+    private FileStream CreateCleanupManifest(string directory, Guid runId)
     {
         if (cleanupInventory == null) throw new InvalidOperationException("No cleanup inventory is held.");
         if (runId == Guid.Empty || directory.Length < 4 || directory.Contains('/') ||
@@ -80,6 +81,69 @@ public sealed partial class ScratchExpiry
         if (status < 0) throw new Win32Exception(status);
         try { return new FileStream(handle, FileAccess.Write); }
         catch { handle.Dispose(); throw; }
+    }
+
+    public CleanupManifest BeginCleanupManifest(string directory, Guid runId, string seat)
+    {
+        if (String.IsNullOrWhiteSpace(seat)) throw new ArgumentException("Cleanup requires a seat.");
+        string digest = CleanupInventoryDigest();
+        var file = CreateCleanupManifest(directory, runId);
+        try
+        {
+            return new CleanupManifest(file, runId, seat, cleanupTarget, digest, cleanupInventory.Count - 1);
+        }
+        catch { file.Dispose(); throw; }
+    }
+
+    public sealed class CleanupManifest : IDisposable
+    {
+        private readonly FileStream file;
+        private readonly StreamWriter writer;
+        private string pendingPath;
+        private bool finished;
+
+        internal CleanupManifest(FileStream file, Guid runId, string seat, string target, string digest, int entries)
+        {
+            this.file = file;
+            writer = new StreamWriter(file, new UTF8Encoding(false), 4096, leaveOpen: true);
+            Write(new { state = "started", version = 1, runId, seat, target, digest, entries, at = DateTimeOffset.UtcNow });
+        }
+
+        // Flush before the native call. A process interruption leaves a visible unresolved intent.
+        public void Intent(string path)
+        {
+            ArgumentNullException.ThrowIfNull(path);
+            if (finished || pendingPath != null) throw new InvalidOperationException("Cleanup manifest has an unfinished step.");
+            Write(new { state = "intent", path });
+            pendingPath = path;
+        }
+
+        public void Outcome(string result)
+        {
+            if (pendingPath == null) throw new InvalidOperationException("No cleanup operation is pending.");
+            Write(new { state = "outcome", path = pendingPath, result });
+            pendingPath = null;
+        }
+
+        public void Finish(bool success, string reason)
+        {
+            if (finished || pendingPath != null) throw new InvalidOperationException("Cleanup manifest cannot finish.");
+            Write(new { state = "finished", success, reason, at = DateTimeOffset.UtcNow });
+            finished = true;
+        }
+
+        private void Write(object record)
+        {
+            writer.WriteLine(JsonSerializer.Serialize(record));
+            writer.Flush();
+            file.Flush(flushToDisk: true);
+        }
+
+        public void Dispose()
+        {
+            try { writer.Dispose(); }
+            finally { file.Dispose(); }
+        }
     }
 
     private static void RefuseCleanupGitMarker(SafeFileHandle directory)
