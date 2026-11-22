@@ -38,7 +38,7 @@ try {
     # Accept exactly the inventory the parent saw. EOF and mismatches release the handles.
     if ([Console]::ReadLine() -cne "validate $digest") { throw 'Cleanup inventory was not acknowledged.' }
     if ($removal) {
-        $success = $worker.RemoveCleanupInventory($request['manifestDirectory'], $id, $request['seat'])
+        $success = $worker.RemoveEmptyCleanupDirectory($request['manifestDirectory'], $id, $request['seat'])
         [Console]::WriteLine((@{ state = 'finished'; digest = $digest; success = $success } | ConvertTo-Json -Compress))
         if (-not $success) { exit 2 }
         return
