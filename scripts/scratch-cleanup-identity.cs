@@ -41,7 +41,7 @@ public sealed partial class ScratchExpiry
         return cleanupInventory.Count - 1; // The root is included in comparisons, not the entry count.
     }
 
-    private void CheckCleanupChain(string target)
+    private void CheckCleanupChain(string target, bool checkGit = true)
     {
         var components = target.Substring(3).Split('\\');
         var expected = target.Substring(0, 3);
@@ -51,8 +51,35 @@ public sealed partial class ScratchExpiry
         {
             if (index > 0) expected = Path.Join(expected, components[index - 1]);
             CheckOpenedCleanupName(chain[index], expected);
-            RefuseCleanupGitMarker(chain[index]);
+            if (checkGit) RefuseCleanupGitMarker(chain[index]);
         }
+    }
+
+    // Open an exclusively created log through its verified directory. The returned stream owns
+    // the file handle. Use Flush(true) after recording the start and each observed outcome.
+    public FileStream CreateCleanupManifest(string directory, Guid runId)
+    {
+        if (cleanupInventory == null) throw new InvalidOperationException("No cleanup inventory is held.");
+        if (runId == Guid.Empty || directory.Length < 4 || directory.Contains('/') ||
+            !String.Equals(Path.GetFullPath(directory), directory, StringComparison.Ordinal))
+            throw new IOException("Cleanup manifest requires a canonical directory and a run ID.");
+        if (String.Equals(directory, cleanupTarget, StringComparison.OrdinalIgnoreCase) ||
+            directory.StartsWith(cleanupTarget + "\\", StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Cleanup manifest directory is inside the target.");
+
+        using var manifestRoot = new ScratchExpiry(0);
+        if (manifestRoot.Hold(directory) != "present")
+            throw new IOException("Cleanup manifest directory is not an ordinary directory.");
+        manifestRoot.CheckCleanupChain(directory, checkGit: false);
+        const uint genericWrite = 0x120116;
+        const uint createNew = 2; // FILE_CREATE, fail if the name exists
+        const uint nonDirectory = 0x40;
+        string name = "cleanup-" + runId.ToString("N") + ".jsonl";
+        int status = OpenChild(manifestRoot.root, name, genericWrite, 1, OpenOptions | nonDirectory,
+            out var handle, createNew);
+        if (status < 0) throw new Win32Exception(status);
+        try { return new FileStream(handle, FileAccess.Write); }
+        catch { handle.Dispose(); throw; }
     }
 
     private static void RefuseCleanupGitMarker(SafeFileHandle directory)

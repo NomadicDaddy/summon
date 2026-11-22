@@ -108,7 +108,7 @@ public sealed partial class ScratchExpiry : IDisposable
     // One relative component, opened through its held parent with OBJ_DONT_REPARSE and
     // FILE_OPEN_REPARSE_POINT: a link at this name is opened as itself, never followed.
     private static int OpenChild(SafeFileHandle directory, string name, uint access, uint share,
-        uint options, out SafeFileHandle handle)
+        uint options, out SafeFileHandle handle, uint disposition = 1)
     {
         handle = null;
         if (String.IsNullOrEmpty(name) || name.Length > 255 || name == "." || name == ".." ||
@@ -127,7 +127,7 @@ public sealed partial class ScratchExpiry : IDisposable
                 RootDirectory = directory.DangerousGetHandle(), ObjectName = unicode,
                 Attributes = 0x1040 }; // OBJ_DONT_REPARSE | OBJ_CASE_INSENSITIVE
             int status = NtCreateFile(out var opened, access, ref attributes, out _, IntPtr.Zero, 0,
-                share, 1, options, IntPtr.Zero, 0); // FILE_OPEN
+                share, disposition, options, IntPtr.Zero, 0);
             if (status >= 0) handle = opened;
             else opened?.Dispose();
             return status;
