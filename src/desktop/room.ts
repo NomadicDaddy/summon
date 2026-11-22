@@ -57,6 +57,7 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 	const input = get('room-text') as HTMLTextAreaElement;
 	const openers = roomLinkOpeners((cause) => {
 		error.textContent = readableError(cause);
+		error.hidden = false;
 		reportFault({ level: 'error', source: 'room.link', text: faultText(cause) });
 	});
 	const renderText = (node: HTMLElement, text: string): void => {
