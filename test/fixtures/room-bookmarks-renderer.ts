@@ -20,10 +20,12 @@ const events: LocalEvent[] = Array.from({ length: 450 }, (_, index) => {
 	};
 });
 
+// No left-off place yet, so the Room first opens on its live tail (#161 to #460) rather than
+// jumping to a saved place; after the reload the test returns to the tail with Latest.
 if (localStorage.getItem('room-read-place:default') === null)
 	localStorage.setItem(
 		'room-read-place:default',
-		JSON.stringify({ readThrough: 400, leftAt: 420 }),
+		JSON.stringify({ readThrough: 400, leftAt: null }),
 	);
 if (localStorage.getItem('room-bookmarks:default') === null)
 	localStorage.setItem(
