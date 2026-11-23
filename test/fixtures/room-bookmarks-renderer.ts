@@ -53,14 +53,19 @@ const bridge = {
 			communication: { paused: false, changedAt: 0, attribution: null },
 		};
 	},
-	roomBefore: (before: number) => {
+	// With `beforeDelay` set, each history page answers that late, so a jump can wait on an Older
+	// load still in flight (Roger #65194).
+	roomBefore: async (before: number) => {
+		const control = window as unknown as { beforeDelay?: number };
+		if (control.beforeDelay)
+			await new Promise((resolve) => setTimeout(resolve, control.beforeDelay));
 		const prior = events.filter((event) => event.id < before);
 		const page = prior.slice(-20);
-		return Promise.resolve({
+		return {
 			events: page,
 			nextBefore: page[0]?.id ?? before,
 			more: prior.length > page.length,
-		});
+		};
 	},
 	roomUnread: (after: number) =>
 		Promise.resolve({

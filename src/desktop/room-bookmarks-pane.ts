@@ -69,35 +69,48 @@ export function setupBookmarksPane(
 		for (const old of messages.querySelectorAll(`.${TARGET}`)) old.classList.remove(TARGET);
 		item.classList.add(TARGET);
 	};
-	const jump = async (id: number, note: HTMLElement): Promise<void> => {
-		note.textContent = '';
-		const loaded = document.getElementById(`room-message-${id}`);
-		if (loaded && messages.contains(loaded)) {
-			highlight(loaded);
-			loaded.scrollIntoView({ block: 'center' });
-			loaded.tabIndex = -1;
-			loaded.focus({ preventScroll: true });
-			return;
+	// Each entry's outcome is kept here, not on its node: any bookmark change re-renders the list,
+	// and the newest node shows what the jump came to (Morticia's nit on c5979d9).
+	const outcomes = new Map<number, string>();
+	const setNote = (id: number, text: string): void => {
+		if (text === '') outcomes.delete(id);
+		else outcomes.set(id, text);
+		const node = list.querySelector(`li[data-room-id="${id}"] .room-bookmark-note`);
+		if (node) node.textContent = text;
+	};
+	// Every Jump, on screen or not, is one request on the Room place's path, so the latest choice
+	// replaces any jump still waiting there (Morticia F3 on c5979d9). The path shows a message
+	// already drawn where it is, and otherwise loads its history page once nothing is in flight.
+	let latest = 0;
+	const jump = async (id: number): Promise<void> => {
+		const mine = ++latest;
+		setNote(id, '');
+		const drawn = document.getElementById(`room-message-${id}`);
+		if (!drawn || !messages.contains(drawn)) {
+			const where = await lookup(id);
+			found.set(id, Promise.resolve(where));
+			if (mine !== latest) return;
+			if (where.kind !== 'found') {
+				setNote(id, unavailable(id, where));
+				return;
+			}
 		}
-		const where = await lookup(id);
-		found.set(id, Promise.resolve(where));
-		if (where.kind !== 'found') {
-			note.textContent = unavailable(id, where);
-			return;
-		}
-		// The place path draws the page around the message, focuses it and then settles; it waits for
-		// a Room poll or another history load in flight rather than dropping the jump.
-		note.textContent = `Going to message #${id}…`;
+		setNote(id, `Going to message #${id}…`);
 		const settle = (error: Error | null): void => {
 			const target = document.getElementById(`room-message-${id}`);
 			if (error || !target || !messages.contains(target)) {
-				note.textContent = `Could not go to message #${id}: ${error?.message ?? 'it was not drawn.'}`;
+				setNote(
+					id,
+					`Could not go to message #${id}: ${error?.message ?? 'it was not drawn.'}`,
+				);
 				return;
 			}
-			note.textContent = '';
+			setNote(id, '');
 			highlight(target);
 		};
-		messages.dispatchEvent(new CustomEvent('room-place-jump', { detail: { id, settle } }));
+		messages.dispatchEvent(
+			new CustomEvent('room-place-jump', { detail: { id, onScreen: true, settle } }),
+		);
 	};
 	const entry = (bookmark: RoomBookmark): HTMLLIElement => {
 		const item = document.createElement('li');
@@ -108,13 +121,14 @@ export function setupBookmarksPane(
 		const line = document.createElement('p');
 		const note = document.createElement('p');
 		note.className = 'room-bookmark-note';
+		note.textContent = outcomes.get(bookmark.id) ?? '';
 		sender.textContent = `#${bookmark.id}`;
 		line.textContent = 'Looking up the message…';
 		const go = document.createElement('button');
 		go.type = 'button';
 		go.textContent = 'Jump';
 		go.setAttribute('aria-label', `Jump to bookmarked message #${bookmark.id}`);
-		go.addEventListener('click', () => void jump(bookmark.id, note));
+		go.addEventListener('click', () => void jump(bookmark.id));
 		const drop = document.createElement('button');
 		drop.type = 'button';
 		drop.textContent = 'Remove';
@@ -129,7 +143,7 @@ export function setupBookmarksPane(
 		void pending.then((where) => {
 			if (where.kind !== 'found') {
 				line.textContent = '';
-				note.textContent = unavailable(bookmark.id, where);
+				if (!outcomes.has(bookmark.id)) note.textContent = unavailable(bookmark.id, where);
 				return;
 			}
 			const { event } = where;

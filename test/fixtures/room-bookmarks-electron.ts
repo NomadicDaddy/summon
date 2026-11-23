@@ -219,18 +219,67 @@ void app.whenReady().then(async () => {
 		});
 		await run('window.readDelay = 0');
 		jumps.push('#300 history after a delayed refresh');
+		// Each jump below logs its settle outcome, so the test sees which one ran and which was replaced.
+		const dispatch = (id: number): Promise<void> =>
+			run(
+				`document.getElementById('room-messages').dispatchEvent(new CustomEvent('room-place-jump', { detail: { id: ${id}, settle: (e) => window.jumpLog.push(${id} + ':' + (e ? e.message : 'ok')) } }))`,
+			);
+		// Roger #65194: jump A waits on a delayed Older load, and B follows once that load is
+		// done. Every load drains the queue, so A runs, then B. The latest choice ends on screen.
+		await run('window.jumpLog = []; window.beforeDelay = 600');
+		await click('#room-load-older');
+		await dispatch(20);
+		await until("!!document.getElementById('room-message-261')");
+		await dispatch(430);
+		await until("window.jumpLog.includes('430:ok')");
+		await run('window.beforeDelay = 0');
+		await delay(1500);
+		const ordered = await run<{ log: string[]; at: string | undefined }>(
+			'({ log: window.jumpLog, at: document.activeElement?.id })',
+		);
+		if (ordered.log.join() !== '20:ok,430:ok' || ordered.at !== 'room-message-430')
+			throw new Error(`A stale jump ran after a newer one: ${JSON.stringify(ordered)}`);
+		jumps.push('#430 after a jump that waited on an Older load');
+		// Morticia F3: a history jump to #20 waits behind a delayed Room poll; the operator then
+		// Jumps from the pane to #420, already drawn. #420 replaces #20, which settles as replaced.
+		if (await rendered(20)) throw new Error('#20 is drawn before the F3 check.');
+		if (!(await rendered(420))) throw new Error('#420 is not drawn before the F3 check.');
+		await run('window.jumpLog = []; window.readDelay = 900');
+		await until('window.readInFlight === true');
+		await dispatch(20);
+		await keepsPlace('Bookmark #420 by B', async () => {
+			await pressB(420);
+			await until(marked(420));
+		});
+		await until(
+			'document.querySelector(\'#room-bookmarks-list li[data-room-id="420"]\') !== null',
+		);
+		await press(420);
+		await until(landed(420));
+		await run('window.readDelay = 0');
+		await delay(1500);
+		const replaced = await run<{ log: string[]; at: string | undefined; twenty: boolean }>(
+			"({ log: window.jumpLog, at: document.activeElement?.id, twenty: !!document.getElementById('room-message-20') })",
+		);
+		if (
+			replaced.log.join() !== '20:A later jump replaced this one.' ||
+			replaced.at !== 'room-message-420' ||
+			replaced.twenty
+		)
+			throw new Error(`A waiting jump overrode a loaded one: ${JSON.stringify(replaced)}`);
+		jumps.push('#420 loaded, replacing a waiting #20');
 		// Remove from the pane: the gone message goes, the rest stay.
 		await keepsPlace('Remove #999', async () => {
 			await click('#room-bookmarks-list li[data-room-id="999"] button:last-of-type');
-			await until("document.querySelectorAll('#room-bookmarks-list li').length === 6");
+			await until("document.querySelectorAll('#room-bookmarks-list li').length === 7");
 		});
-		// B on a bookmarked message removes its bookmark: #300 is on the page the jump drew.
-		await keepsPlace('B on #300', async () => {
-			await pressB(300);
-			await until(`!(${marked(300)})`);
+		// B on a bookmarked message removes its bookmark: #430 is on the page the last jump drew.
+		await keepsPlace('B on #430', async () => {
+			await pressB(430);
+			await until(`!(${marked(430)})`);
 		});
 		const after = (await saved()).map((entry) => entry.id).sort((a, b) => a - b);
-		if (JSON.stringify(after) !== JSON.stringify([5, 19, 20, 301, 430]))
+		if (JSON.stringify(after) !== JSON.stringify([5, 19, 20, 300, 301, 420]))
 			throw new Error(`Removing kept the wrong bookmarks: ${JSON.stringify(after)}`);
 		await writeFile(join(root, 'result.json'), JSON.stringify({ listed, views, jumps, after }));
 	} catch (cause: unknown) {

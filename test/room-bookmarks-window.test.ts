@@ -103,6 +103,8 @@ test('Room bookmarks set, survive a reload, list as text and jump in an Electron
 				'#430 loaded',
 				'#20 history',
 				'#300 history after a delayed refresh',
+				'#430 after a jump that waited on an Older load',
+				'#420 loaded, replacing a waiting #20',
 			]);
 		} finally {
 			child.kill();

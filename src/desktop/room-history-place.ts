@@ -2,13 +2,17 @@ import type { LocalEvent } from '../local-room.ts';
 
 import { readableError } from './ipc-error.ts';
 
-/** A jump to one Room message; `settle` hears null once it is drawn and focused, or the error. */
+/**
+ * A jump to one Room message. `onScreen` shows a message already drawn where it is instead of
+ * loading its history page; `settle` hears null once it is drawn and focused, or the error.
+ */
 export interface JumpRequest {
 	id: number;
+	onScreen?: boolean;
 	settle?: (error: Error | null) => void;
 }
 
-/** The `room-place-jump` event's detail: a bare id, or an id with a completion callback. */
+/** The `room-place-jump` event's detail: a bare id, or a JumpRequest. */
 function jumpRequest(detail: unknown): JumpRequest | null {
 	const value =
 		typeof detail === 'number'
@@ -27,7 +31,11 @@ function jumpRequest(detail: unknown): JumpRequest | null {
 		settle?.(new Error('Invalid Room message id.'));
 		return null;
 	}
-	return settle ? { id, settle } : { id };
+	return {
+		id,
+		...(value?.onScreen === true ? { onScreen: true } : {}),
+		...(settle ? { settle } : {}),
+	};
 }
 
 /** A bounded transcript view around an older read or leave marker. */
@@ -60,9 +68,11 @@ export function setupRoomHistory(
 		newer.disabled = loading || (!moreNewer && last >= head());
 		latest.disabled = loading || busy();
 	};
-	// A jump that arrives while the Room poll or another history load is in flight waits for it and
-	// then runs; it is never dropped. A caller that passes `settle` hears whether the message was
-	// drawn and focused, or why not (Roger F1 on 72295fa). A newer jump replaces a waiting one.
+	// Every accepted jump goes through `request`: it replaces and settles any jump still waiting,
+	// then runs at once or waits for the Room poll or the history load in flight. Every load drains
+	// the queue when it settles, so the operator's latest choice is the one that runs and an older
+	// one never lands after it (Roger F1 on 72295fa; Roger #65194 and Morticia F3 on c5979d9).
+	// `settle` hears null once the message is drawn and focused, or the error.
 	let queued: JumpRequest | null = null;
 	const runQueued = (): void => {
 		if (!queued || loading || busy()) return;
@@ -70,7 +80,23 @@ export function setupRoomHistory(
 		queued = null;
 		jump(next);
 	};
-	const jump = ({ id, settle }: JumpRequest): void => {
+	const request = (next: JumpRequest): void => {
+		queued?.settle?.(new Error('A later jump replaced this one.'));
+		queued = next;
+		runQueued();
+	};
+	const show = (target: HTMLElement): void => {
+		target.scrollIntoView({ block: 'center' });
+		target.tabIndex = -1;
+		target.focus({ preventScroll: true });
+	};
+	const jump = ({ id, onScreen, settle }: JumpRequest): void => {
+		const drawn = document.getElementById(`room-message-${id}`);
+		if (onScreen && drawn && messages.contains(drawn)) {
+			show(drawn);
+			settle?.(null);
+			return;
+		}
 		loading = true;
 		buttons();
 		void window.team
@@ -87,11 +113,7 @@ export function setupRoomHistory(
 				moreNewer = last < head();
 				redraw();
 				const target = document.getElementById(`room-message-${id}`);
-				target?.scrollIntoView({ block: 'center' });
-				if (target instanceof HTMLElement) {
-					target.tabIndex = -1;
-					target.focus({ preventScroll: true });
-				}
+				if (target) show(target);
 				settle?.(null);
 			})
 			.catch((cause: unknown) => {
@@ -105,14 +127,8 @@ export function setupRoomHistory(
 			});
 	};
 	messages.addEventListener('room-place-jump', (event) => {
-		const request = jumpRequest((event as CustomEvent<unknown>).detail);
-		if (!request) return;
-		if (!loading && !busy()) {
-			jump(request);
-			return;
-		}
-		queued?.settle?.(new Error('A later jump replaced this one.'));
-		queued = request;
+		const accepted = jumpRequest((event as CustomEvent<unknown>).detail);
+		if (accepted) request(accepted);
 	});
 	older.addEventListener('click', () => {
 		if (!browsing || !moreOlder || loading) return;
@@ -142,6 +158,7 @@ export function setupRoomHistory(
 			.finally(() => {
 				loading = false;
 				buttons();
+				runQueued();
 			});
 	});
 	const caughtUp = (): boolean => !moreNewer && last >= head();
@@ -181,6 +198,7 @@ export function setupRoomHistory(
 			.finally(() => {
 				loading = false;
 				buttons();
+				runQueued();
 			});
 	};
 	newer.addEventListener('click', loadNewer);
