@@ -33,7 +33,16 @@ void app.whenReady().then(async () => {
 			if (await run<unknown>(condition)) return;
 			await delay(50);
 		}
-		throw new Error(`Bookmarks fixture did not reach: ${condition}`);
+		const state = await run<unknown>(`(() => {
+			const ids = [...document.querySelectorAll('#room-messages article[data-room-id]')].map((a) => Number(a.dataset.roomId));
+			const older = document.getElementById('room-load-older');
+			return { first: ids[0], last: ids.at(-1), count: ids.length, active: document.activeElement?.id,
+				older: { hidden: older.hidden, disabled: older.disabled }, jumpLog: window.jumpLog,
+				error: document.getElementById('room-error').hidden ? null : document.getElementById('room-error').textContent };
+		})()`);
+		throw new Error(
+			`Bookmarks fixture did not reach: ${condition}; Room ${JSON.stringify(state)}`,
+		);
 	};
 	const click = (selector: string): Promise<void> =>
 		run(`document.querySelector(${JSON.stringify(selector)}).click()`);
@@ -220,23 +229,30 @@ void app.whenReady().then(async () => {
 		await run('window.readDelay = 0');
 		jumps.push('#300 history after a delayed refresh');
 		// Each jump below logs its settle outcome, so the test sees which one ran and which was replaced.
-		const dispatch = (id: number): Promise<void> =>
-			run(
-				`document.getElementById('room-messages').dispatchEvent(new CustomEvent('room-place-jump', { detail: { id: ${id}, settle: (e) => window.jumpLog.push(${id} + ':' + (e ? e.message : 'ok')) } }))`,
-			);
-		// Roger #65194: jump A waits on a delayed Older load, and B follows once that load is
-		// done. Every load drains the queue, so A runs, then B. The latest choice ends on screen.
-		await run('window.jumpLog = []; window.beforeDelay = 600');
-		await click('#room-load-older');
+		await run(
+			"window.trace = []; window.mark = (what) => window.trace.push(Math.round(performance.now()) + ' ' + what); window.jumpTo = (id) => (window.mark('dispatch ' + id), document.getElementById('room-messages').dispatchEvent(new CustomEvent('room-place-jump', { detail: { id, settle: (e) => (window.mark('settle ' + id + ' ' + (e ? e.message : 'ok')), window.jumpLog.push(id + ':' + (e ? e.message : 'ok'))) } }))); true",
+		);
+		const dispatch = (id: number): Promise<void> => run(`window.jumpTo(${id})`);
+		// Roger #65194: jump A waits on a delayed Older load, and B comes one task after that load
+		// is drawn, so after it settles but before a poll or a scroll-started load could drain A.
+		// Every load drains the queue, so A has already started and B waits behind it; before the
+		// fix, B ran at once and the stale A landed after it.
+		await run(
+			"window.jumpLog = []; window.beforeDelay = 600; new MutationObserver((_, watch) => { if (!document.getElementById('room-message-261')) return; watch.disconnect(); window.mark('261 drawn'); Promise.resolve().then(() => 0).then(() => 0).then(() => window.jumpTo(430)); }).observe(document.getElementById('room-messages'), { childList: true })",
+		);
+		// Older is disabled while any load runs, and a short page at the bottom loads Newer by itself,
+		// so check and click in one renderer task, retrying until a click lands.
+		await until(
+			"(() => { const b = document.getElementById('room-load-older'); if (b.disabled) return false; window.mark('older clicked'); b.click(); return true; })()",
+		);
 		await dispatch(20);
-		await until("!!document.getElementById('room-message-261')");
-		await dispatch(430);
 		await until("window.jumpLog.includes('430:ok')");
 		await run('window.beforeDelay = 0');
 		await delay(1500);
-		const ordered = await run<{ log: string[]; at: string | undefined }>(
-			'({ log: window.jumpLog, at: document.activeElement?.id })',
+		const ordered = await run<{ log: string[]; at: string | undefined; trace: string[] }>(
+			'({ log: window.jumpLog, at: document.activeElement?.id, trace: window.trace })',
 		);
+		if (evidence) await writeFile(join(evidence, 'jump-trace.json'), JSON.stringify(ordered));
 		if (ordered.log.join() !== '20:ok,430:ok' || ordered.at !== 'room-message-430')
 			throw new Error(`A stale jump ran after a newer one: ${JSON.stringify(ordered)}`);
 		jumps.push('#430 after a jump that waited on an Older load');
