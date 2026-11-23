@@ -2,6 +2,8 @@ import { app, BrowserWindow } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { measureBookmarkViews } from './room-bookmarks-views.ts';
+
 // Record room-message-bookmarks clause 7: bookmark a loaded message and one older than the
 // 300-message tail, each by its button and by B, reload the Window, open the Bookmarks pane, jump
 // to each, show a markup first line as text, and measure the pane at 2250x1309 and 1440x900 in
@@ -158,37 +160,7 @@ void app.whenReady().then(async () => {
 		)
 			throw new Error(`Bookmarks pane is wrong: ${JSON.stringify({ listed, expected })}`);
 		await step('pane listed');
-		const views: object[] = [];
-		for (const [width, height] of [
-			[2250, 1309],
-			[1440, 900],
-		] as const) {
-			window.setContentSize(width, height);
-			await delay(50);
-			const size = await run<{ width: number; height: number }>(
-				'({ width: innerWidth, height: innerHeight })',
-			);
-			if (size.width !== width || size.height !== height)
-				window.setContentSize(width * 2 - size.width, height * 2 - size.height);
-			await delay(50);
-			for (const theme of ['dark', 'light']) {
-				await run(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
-				await delay(100);
-				const measured = await run<Record<string, unknown>>(`({
-					width: innerWidth, height: innerHeight,
-					scrollWidth: document.getElementById('room-bookmarks').scrollWidth,
-					clientWidth: document.getElementById('room-bookmarks').clientWidth,
-					mark: getComputedStyle(document.querySelector('#room-message-300 .room-bookmark-mark')).color,
-					markBorder: getComputedStyle(document.querySelector('#room-message-300 .room-bookmark-mark')).borderTopColor,
-				})`);
-				views.push({ ...measured, theme });
-				if (evidence)
-					await writeFile(
-						join(evidence, `bookmarks-${width}-${height}-${theme}.png`),
-						(await window.webContents.capturePage()).toPNG(),
-					);
-			}
-		}
+		const views = await measureBookmarkViews(window, evidence);
 		// Jumps (Roger F2 on 72295fa): the loaded target first, the older one second, and each asserts
 		// which path ran. Latest is hidden while the live tail shows and visible on a history page.
 		const jumps: string[] = [];
