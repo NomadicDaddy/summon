@@ -2,6 +2,34 @@ import type { LocalEvent } from '../local-room.ts';
 
 import { readableError } from './ipc-error.ts';
 
+/** A jump to one Room message; `settle` hears null once it is drawn and focused, or the error. */
+export interface JumpRequest {
+	id: number;
+	settle?: (error: Error | null) => void;
+}
+
+/** The `room-place-jump` event's detail: a bare id, or an id with a completion callback. */
+function jumpRequest(detail: unknown): JumpRequest | null {
+	const value =
+		typeof detail === 'number'
+			? { id: detail }
+			: detail && typeof detail === 'object'
+				? (detail as Partial<JumpRequest>)
+				: null;
+	const id = value?.id;
+	const settle = typeof value?.settle === 'function' ? value.settle : undefined;
+	if (
+		typeof id !== 'number' ||
+		!Number.isSafeInteger(id) ||
+		id < 1 ||
+		id === Number.MAX_SAFE_INTEGER
+	) {
+		settle?.(new Error('Invalid Room message id.'));
+		return null;
+	}
+	return settle ? { id, settle } : { id };
+}
+
 /** A bounded transcript view around an older read or leave marker. */
 export function setupRoomHistory(
 	messages: HTMLElement,
@@ -32,17 +60,17 @@ export function setupRoomHistory(
 		newer.disabled = loading || (!moreNewer && last >= head());
 		latest.disabled = loading || busy();
 	};
-	messages.addEventListener('room-place-jump', (event) => {
-		const id = (event as CustomEvent<unknown>).detail;
-		if (
-			typeof id !== 'number' ||
-			!Number.isSafeInteger(id) ||
-			id < 1 ||
-			id === Number.MAX_SAFE_INTEGER ||
-			loading ||
-			busy()
-		)
-			return;
+	// A jump that arrives while the Room poll or another history load is in flight waits for it and
+	// then runs; it is never dropped. A caller that passes `settle` hears whether the message was
+	// drawn and focused, or why not (Roger F1 on 72295fa). A newer jump replaces a waiting one.
+	let queued: JumpRequest | null = null;
+	const runQueued = (): void => {
+		if (!queued || loading || busy()) return;
+		const next = queued;
+		queued = null;
+		jump(next);
+	};
+	const jump = ({ id, settle }: JumpRequest): void => {
 		loading = true;
 		buttons();
 		void window.team
@@ -64,14 +92,27 @@ export function setupRoomHistory(
 					target.tabIndex = -1;
 					target.focus({ preventScroll: true });
 				}
+				settle?.(null);
 			})
 			.catch((cause: unknown) => {
 				report(`Room place unavailable: ${readableError(cause)}`);
+				settle?.(new Error(readableError(cause)));
 			})
 			.finally(() => {
 				loading = false;
 				buttons();
+				runQueued();
 			});
+	};
+	messages.addEventListener('room-place-jump', (event) => {
+		const request = jumpRequest((event as CustomEvent<unknown>).detail);
+		if (!request) return;
+		if (!loading && !busy()) {
+			jump(request);
+			return;
+		}
+		queued?.settle?.(new Error('A later jump replaced this one.'));
+		queued = request;
 	});
 	older.addEventListener('click', () => {
 		if (!browsing || !moreOlder || loading) return;
@@ -164,6 +205,7 @@ export function setupRoomHistory(
 	// come (Roger #45001, Morticia #44997).
 	const updateHead = (): void => {
 		buttons();
+		runQueued();
 		if (!browsing || !atBottom()) return;
 		if (caughtUp()) rejoin();
 		else loadNewer();

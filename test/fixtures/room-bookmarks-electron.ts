@@ -72,6 +72,11 @@ void app.whenReady().then(async () => {
 			await pressB(301);
 			await until(marked(301));
 		});
+		// #430 is loaded and unread (the marker is at #400): the loaded-path jump target below.
+		await keepsPlace('Bookmark on #430', async () => {
+			await click('#room-message-430 .room-bookmark');
+			await until(marked(430));
+		});
 		await step('loaded messages bookmarked');
 		// Older than the tail: the place path loads its page, then the same two ways.
 		await run(
@@ -87,7 +92,7 @@ void app.whenReady().then(async () => {
 			await until(marked(19));
 		});
 		const before = (await saved()).map((entry) => entry.id).sort((a, b) => a - b);
-		if (JSON.stringify(before) !== JSON.stringify([5, 19, 20, 300, 301, 999]))
+		if (JSON.stringify(before) !== JSON.stringify([5, 19, 20, 300, 301, 430, 999]))
 			throw new Error(`Saved bookmarks are wrong: ${JSON.stringify(before)}`);
 		await step('older messages bookmarked');
 		// A restart: the Window loads again from its saved state.
@@ -96,8 +101,16 @@ void app.whenReady().then(async () => {
 		await until("document.querySelectorAll('#room-messages article').length === 300");
 		await until(marked(300));
 		await click('#room-toggle');
+		// Opening returns to the saved left-off place, a history page; Latest goes back to the tail.
+		await delay(300);
+		if (!(await run<boolean>("document.getElementById('room-show-latest').hidden"))) {
+			await until("!document.getElementById('room-show-latest').disabled");
+			await click('#room-show-latest');
+			await until("document.getElementById('room-show-latest').hidden");
+		}
+		await until("!!document.getElementById('room-message-430')");
 		await click('#room-bookmarks-toggle');
-		await until("document.querySelectorAll('#room-bookmarks-list li').length === 6");
+		await until("document.querySelectorAll('#room-bookmarks-list li').length === 7");
 		await until(
 			"!document.querySelector('#room-bookmarks-list li[data-room-id=\"300\"] p').textContent.startsWith('Looking')",
 		);
@@ -132,7 +145,7 @@ void app.whenReady().then(async () => {
 			listed.title !== 'ROOM_BOOKMARKS_READY' ||
 			!listed.gone.includes('no longer exists') ||
 			!listed.beyond.includes('older than the Room history') ||
-			listed.status !== '6 of 200 bookmarks, newest first.'
+			listed.status !== '7 of 200 bookmarks, newest first.'
 		)
 			throw new Error(`Bookmarks pane is wrong: ${JSON.stringify({ listed, expected })}`);
 		await step('pane listed');
@@ -167,21 +180,49 @@ void app.whenReady().then(async () => {
 					);
 			}
 		}
-		// Jump to the older message (through the place path) and to the loaded-tail one.
+		// Jumps (Roger F2 on 72295fa): the loaded target first, the older one second, and each asserts
+		// which path ran. Latest is hidden while the live tail shows and visible on a history page.
 		const jumps: string[] = [];
-		for (const id of [20, 300]) {
-			await keepsPlace(`Jump to #${id}`, async () => {
-				await click(`#room-bookmarks-list li[data-room-id="${id}"] button`);
-				await until(
-					`document.activeElement?.id === 'room-message-${id}' && document.activeElement.classList.contains('room-bookmark-target')`,
-				);
-			});
-			jumps.push(`#${id}`);
-		}
+		const browsing = (): Promise<boolean> =>
+			run("!document.getElementById('room-show-latest').hidden");
+		const rendered = (id: number): Promise<boolean> =>
+			run(`!!document.getElementById('room-message-${id}')`);
+		const landed = (id: number): string =>
+			`document.activeElement?.id === 'room-message-${id}' && document.activeElement.classList.contains('room-bookmark-target')`;
+		const press = (id: number): Promise<void> =>
+			click(`#room-bookmarks-list li[data-room-id="${id}"] button`);
+		if (!(await rendered(430)) || (await browsing()))
+			throw new Error('#430 is not on the live tail before its jump.');
+		// Unread #430 dwells on screen past the 1 s auto-read threshold; the read rules leave the
+		// marker where it is, since #401 onward was never seen in an unbroken run.
+		await keepsPlace('Jump to loaded #430', async () => {
+			await press(430);
+			await until(landed(430));
+			await delay(1200);
+		});
+		if (await browsing()) throw new Error('The loaded jump to #430 loaded a history page.');
+		jumps.push('#430 loaded');
+		if (await rendered(20)) throw new Error('#20 is already drawn before its jump.');
+		await keepsPlace('Jump to older #20', async () => {
+			await press(20);
+			await until(landed(20));
+		});
+		if (!(await browsing())) throw new Error('The jump to #20 did not load its history page.');
+		jumps.push('#20 history');
+		// Pressed while a Room refresh is in flight: the place path waits for it, then jumps.
+		if (await rendered(300)) throw new Error('#300 is already drawn before its jump.');
+		await run('window.readDelay = 900');
+		await until('window.readInFlight === true');
+		await keepsPlace('Jump to #300 during a refresh', async () => {
+			await press(300);
+			await until(landed(300));
+		});
+		await run('window.readDelay = 0');
+		jumps.push('#300 history after a delayed refresh');
 		// Remove from the pane: the gone message goes, the rest stay.
 		await keepsPlace('Remove #999', async () => {
 			await click('#room-bookmarks-list li[data-room-id="999"] button:last-of-type');
-			await until("document.querySelectorAll('#room-bookmarks-list li').length === 5");
+			await until("document.querySelectorAll('#room-bookmarks-list li').length === 6");
 		});
 		// B on a bookmarked message removes its bookmark: #300 is on the page the jump drew.
 		await keepsPlace('B on #300', async () => {
@@ -189,7 +230,7 @@ void app.whenReady().then(async () => {
 			await until(`!(${marked(300)})`);
 		});
 		const after = (await saved()).map((entry) => entry.id).sort((a, b) => a - b);
-		if (JSON.stringify(after) !== JSON.stringify([5, 19, 20, 301]))
+		if (JSON.stringify(after) !== JSON.stringify([5, 19, 20, 301, 430]))
 			throw new Error(`Removing kept the wrong bookmarks: ${JSON.stringify(after)}`);
 		await writeFile(join(root, 'result.json'), JSON.stringify({ listed, views, jumps, after }));
 	} catch (cause: unknown) {

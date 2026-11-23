@@ -99,7 +99,11 @@ test('Room bookmarks set, survive a reload, list as text and jump in an Electron
 				{ theme: 'light', width: 1440, height: 900 },
 			]);
 			expect(result.views.every((view) => view.scrollWidth <= view.clientWidth)).toBe(true);
-			expect(result.jumps).toEqual(['#20', '#300']);
+			expect(result.jumps).toEqual([
+				'#430 loaded',
+				'#20 history',
+				'#300 history after a delayed refresh',
+			]);
 		} finally {
 			child.kill();
 			await child.exited;

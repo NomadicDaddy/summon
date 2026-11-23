@@ -35,15 +35,23 @@ if (localStorage.getItem('room-bookmarks:default') === null)
 	);
 const bridge = {
 	roomTail: () => Promise.resolve(160),
-	roomRead: (after: number) => {
+	// With `readDelay` set, each read waits that long with `readInFlight` true, so the test can
+	// press Jump while a Room refresh is provably in flight (Roger F1 on 72295fa).
+	roomRead: async (after: number) => {
+		const control = window as unknown as { readDelay?: number; readInFlight?: boolean };
+		if (control.readDelay) {
+			control.readInFlight = true;
+			await new Promise((resolve) => setTimeout(resolve, control.readDelay));
+			control.readInFlight = false;
+		}
 		const page = events.filter((event) => event.id > after).slice(0, 20);
-		return Promise.resolve({
+		return {
 			events: page,
 			nextCursor: page.at(-1)?.id ?? after,
 			more: (events.at(-1)?.id ?? 0) > (page.at(-1)?.id ?? after),
 			paused: false,
 			communication: { paused: false, changedAt: 0, attribution: null },
-		});
+		};
 	},
 	roomBefore: (before: number) => {
 		const prior = events.filter((event) => event.id < before);

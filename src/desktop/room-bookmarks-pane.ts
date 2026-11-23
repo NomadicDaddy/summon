@@ -85,15 +85,19 @@ export function setupBookmarksPane(
 			note.textContent = unavailable(id, where);
 			return;
 		}
-		// The place path focuses the message once its page is drawn; that is when it is highlighted.
-		const landed = (event: FocusEvent): void => {
-			if (event.target instanceof HTMLElement && event.target.id === `room-message-${id}`) {
-				highlight(event.target);
-				messages.removeEventListener('focusin', landed);
+		// The place path draws the page around the message, focuses it and then settles; it waits for
+		// a Room poll or another history load in flight rather than dropping the jump.
+		note.textContent = `Going to message #${id}…`;
+		const settle = (error: Error | null): void => {
+			const target = document.getElementById(`room-message-${id}`);
+			if (error || !target || !messages.contains(target)) {
+				note.textContent = `Could not go to message #${id}: ${error?.message ?? 'it was not drawn.'}`;
+				return;
 			}
+			note.textContent = '';
+			highlight(target);
 		};
-		messages.addEventListener('focusin', landed);
-		messages.dispatchEvent(new CustomEvent('room-place-jump', { detail: id }));
+		messages.dispatchEvent(new CustomEvent('room-place-jump', { detail: { id, settle } }));
 	};
 	const entry = (bookmark: RoomBookmark): HTMLLIElement => {
 		const item = document.createElement('li');
