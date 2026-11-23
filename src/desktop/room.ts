@@ -9,6 +9,7 @@ import { setupMacroBar } from './macro-bar.ts';
 import { appendRoomActions } from './room-actions.ts';
 import { appendRoomImage, roomAttachments } from './room-attachments.ts';
 import { setupRoomAutoRead } from './room-auto-read.ts';
+import { setupRoomBookmarks } from './room-bookmarks.ts';
 import { copyButton } from './room-copy.ts';
 import { highlightRoomMessage } from './room-highlight.ts';
 import { setupRoomHistory } from './room-history-place.ts';
@@ -50,10 +51,12 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 	};
 	const badge = get('room-unread');
 	const error = get('room-error');
-	const place = setupRoomReadPlace(messages, badge, (message) => {
+	const report = (message: string): void => {
 		error.textContent = message;
 		error.hidden = false;
-	});
+	};
+	const place = setupRoomReadPlace(messages, badge, report);
+	const bookmarks = setupRoomBookmarks(messages, report);
 	const input = get('room-text') as HTMLTextAreaElement;
 	const openers = roomLinkOpeners((cause) => {
 		error.textContent = readableError(cause);
@@ -165,16 +168,8 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 				reportFault({ level: 'error', source: 'room.copy', text: faultText(cause) });
 			},
 		);
-		item.append(text, reply, copy);
-		const mark = document.createElement('button');
-		mark.type = 'button';
-		mark.className = 'room-mark-read';
-		mark.textContent = 'Mark read through here';
-		mark.setAttribute('aria-label', `Mark Room read through message #${event.id}`);
-		mark.addEventListener('click', () => {
-			void place.mark(event.id);
-		});
-		item.append(mark);
+		item.append(text, reply, copy, place.markButton(event.id));
+		bookmarks.control(item, event);
 		appendRoomActions(item, event, error, refresh);
 		if (event.image) appendRoomImage(item, event.image, keepFollowing);
 		renderRoomQuestion(item, event);
@@ -196,10 +191,7 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 			initialized = false;
 			void refresh();
 		},
-		(message) => {
-			error.textContent = message;
-			error.hidden = false;
-		},
+		report,
 	);
 	setupRoomAutoRead(messages, place, history.isBrowsing);
 	const refresh = async (): Promise<void> => {
@@ -283,6 +275,7 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 		clearInterval(timer);
 	});
 	return (snapshot) => {
+		bookmarks.selectTeam(snapshot.team);
 		void place.selectTeam(snapshot.team).then(() => {
 			if (!initialized) void refresh();
 		});

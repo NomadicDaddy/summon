@@ -16,6 +16,7 @@
 		<link rel="stylesheet" href="room.css" />
 		<link rel="stylesheet" href="room-questions.css" />
 		<link rel="stylesheet" href="room-references.css" />
+		<link rel="stylesheet" href="room-bookmarks.css" />
 		<link rel="stylesheet" href="operator.css" />
 		<link rel="stylesheet" href="maintenance.css" />
 		<link rel="stylesheet" href="provider-setup.css" />
@@ -337,7 +338,17 @@
 		<section id="room" aria-label="Shared team room" hidden>
 			<div class="room-header">
 				<h2>Team Room</h2>
-				<button id="room-close" aria-label="Close team room">Close</button>
+				<div class="room-header-actions">
+					<button
+						id="room-bookmarks-toggle"
+						type="button"
+						aria-expanded="false"
+						aria-controls="room-bookmarks"
+					>
+						Bookmarks
+					</button>
+					<button id="room-close" aria-label="Close team room">Close</button>
+				</div>
 			</div>
 			<p id="room-state" role="status">Everyone shares this conversation.</p>
 			<div id="room-place" role="region" aria-label="Your Room place">
@@ -349,6 +360,14 @@
 				<button id="room-load-newer" type="button" hidden>Newer</button>
 				<button id="room-show-latest" type="button" hidden>Latest</button>
 			</div>
+			<section id="room-bookmarks" aria-labelledby="room-bookmarks-title" hidden>
+				<div class="room-bookmarks-head">
+					<h3 id="room-bookmarks-title">Bookmarks</h3>
+					<button id="room-bookmarks-close" type="button">Close bookmarks</button>
+				</div>
+				<p id="room-bookmarks-status" role="status"></p>
+				<ol id="room-bookmarks-list"></ol>
+			</section>
 			<div id="room-messages" role="log" aria-label="Conversation"></div>
 			<p id="room-error" role="alert" hidden></p>
 			<form id="room-form">

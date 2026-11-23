@@ -10,8 +10,12 @@ export interface RoomReadPlace {
 const validId = (value: unknown): value is number =>
 	typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 
+/** How a team is named in the Window's own storage keys: Room place and Room bookmarks alike. */
+export const roomTeamName = (team: string | undefined): string =>
+	team === undefined ? 'default' : `named:${encodeURIComponent(team)}`;
+
 export function roomPlaceKey(team: string | undefined): string {
-	return `room-read-place:${team === undefined ? 'default' : `named:${encodeURIComponent(team)}`}`;
+	return `room-read-place:${roomTeamName(team)}`;
 }
 
 export function parseRoomPlace(raw: string | null): RoomReadPlace {
@@ -69,6 +73,7 @@ export function setupRoomReadPlace(
 	mark: (id: number) => Promise<void>;
 	advance: (id: number) => Promise<void>;
 	readOwnPosts: (arrived: readonly LocalEvent[]) => Promise<void>;
+	markButton: (id: number) => HTMLButtonElement;
 	readThrough: () => number | null;
 	firstUnread: () => number | null;
 	captureLeave: () => void;
@@ -258,6 +263,15 @@ export function setupRoomReadPlace(
 			const queuedSelection = selection;
 			ownPosts = ownPosts.then(() => readOwnPostsNow(arrived, queuedSelection));
 			return ownPosts;
+		},
+		markButton: (id) => {
+			const button = document.createElement('button');
+			button.type = 'button';
+			button.className = 'room-mark-read';
+			button.textContent = 'Mark read through here';
+			button.setAttribute('aria-label', `Mark Room read through message #${id}`);
+			button.addEventListener('click', () => void mark(id));
+			return button;
 		},
 		readThrough: () => (valid ? place.readThrough : null),
 		firstUnread: () => (valid && known ? firstUnread : null),

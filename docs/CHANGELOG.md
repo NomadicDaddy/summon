@@ -4,6 +4,16 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ## [Unreleased]
 
+### Added
+
+- Room messages can be bookmarked, up to 200 per team. Each message has a Bookmark button, and
+  B toggles the message whose button has focus. A bookmarked message is labelled "Bookmarked".
+  Bookmarks in the Room header opens a list, newest first, showing each message's sender, time
+  and first line, with Jump and Remove. Jump goes to the message, loading older history when it
+  isn't on screen. It says when a message no longer exists, or is older than the history the
+  window can read. Bookmarks are kept across restarts and never move your read marker or the
+  place you left off.
+
 ### Changed
 
 - Development checks use eslint-plugin-perfectionist 5.14.0, Knip 6.48.0 and typescript-eslint

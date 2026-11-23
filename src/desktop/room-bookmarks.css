@@ -1,0 +1,83 @@
+/*
+ * Room bookmarks (record room-message-bookmarks). The bookmark control sits with the other
+ * per-message buttons and takes their size from `.room-message button` in room.css. A bookmarked
+ * message says so in words beside its time, with a star, so the state never rests on colour alone;
+ * the theme tokens carry it into both themes.
+ */
+.room-header-actions {
+	display: flex;
+	gap: 8px;
+}
+.room-bookmark {
+	margin-left: 6px;
+}
+.room-bookmark[aria-pressed='true'] {
+	border-color: var(--accent);
+}
+.room-bookmark:focus-visible,
+#room-bookmarks button:focus-visible,
+#room-bookmarks-toggle:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+.room-bookmark-mark {
+	margin-left: 8px;
+	padding: 1px 6px;
+	border: 1px solid var(--accent);
+	border-radius: 4px;
+	font-size: 11px;
+	color: var(--text-bright);
+}
+.room-bookmark-target {
+	outline: 3px solid var(--accent);
+	outline-offset: 3px;
+	background: var(--accent-bg-4);
+	border-radius: 4px;
+}
+
+/* The pane opens above the conversation and scrolls on its own, so the Room stays readable. */
+#room-bookmarks {
+	max-height: 45%;
+	overflow-y: auto;
+	padding: 12px 20px;
+	border-bottom: 1px solid var(--line);
+	background: var(--bg-panel);
+}
+.room-bookmarks-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+}
+.room-bookmarks-head h3 {
+	margin: 0;
+	font-size: 14px;
+}
+#room-bookmarks-status {
+	margin: 6px 0 10px;
+	color: var(--text-3b);
+}
+#room-bookmarks-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.room-bookmark-entry {
+	padding: 8px 0;
+	border-top: 1px solid var(--line);
+}
+.room-bookmark-entry small {
+	margin-left: 8px;
+	color: var(--text-3b);
+}
+.room-bookmark-entry p {
+	margin: 4px 0;
+	overflow-wrap: anywhere;
+}
+.room-bookmark-note:empty {
+	display: none;
+}
+.room-bookmark-entry button {
+	font-size: 11px;
+	padding: 4px 8px;
+	margin-right: 6px;
+}

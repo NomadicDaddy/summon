@@ -1,0 +1,173 @@
+// The Bookmarks pane, opened from the Room header (record room-message-bookmarks clauses 3 and 4;
+// Phillip #63998 chose a pane, not a filter over the Room). Each bookmark shows its message's
+// sender, time and first line, all as text nodes, with Jump and Remove. Jump scrolls to a message
+// already on screen; otherwise it hands the id to the Room place's jump-to-post path, which loads
+// the bounded history page around it. Neither moves the read marker or the left-off place.
+
+import type { LocalEvent } from '../local-room.ts';
+import type { RoomBookmark } from './room-bookmarks-store.ts';
+
+import { readableError } from './ipc-error.ts';
+import { BOOKMARK_LIMIT, newestFirst } from './room-bookmarks-store.ts';
+
+type Lookup =
+	| { kind: 'beyond' }
+	| { kind: 'error'; message: string }
+	| { kind: 'found'; event: LocalEvent }
+	| { kind: 'gone' };
+
+const TARGET = 'room-bookmark-target';
+
+/** Where a bookmarked message stands in readable Room history. */
+async function lookup(id: number): Promise<Lookup> {
+	try {
+		const page = await window.team.roomBefore(id + 1);
+		const event = page.events.find((item) => item.id === id);
+		if (event) return { kind: 'found', event };
+		if (page.events.length > 0) return { kind: 'gone' };
+		// Nothing at or before it: older than everything readable, unless the Room is empty.
+		const latest = await window.team.roomBefore(Number.MAX_SAFE_INTEGER);
+		return latest.events.length > 0 ? { kind: 'beyond' } : { kind: 'gone' };
+	} catch (cause: unknown) {
+		return { kind: 'error', message: readableError(cause) };
+	}
+}
+
+const unavailable = (id: number, found: Exclude<Lookup, { kind: 'found' }>): string =>
+	found.kind === 'gone'
+		? `Message #${id} no longer exists in the Room. You can remove this bookmark.`
+		: found.kind === 'beyond'
+			? `Message #${id} is older than the Room history this window can read. The bookmark is kept.`
+			: `Message #${id} could not be looked up: ${found.message}`;
+
+function firstLine(event: LocalEvent): string {
+	const line =
+		event.text
+			.split(/\r?\n/u)
+			.find((part) => part.trim() !== '')
+			?.trim() ?? '';
+	if (line === '') return event.image ? '(image)' : '(no text)';
+	return line.length > 160 ? `${line.slice(0, 160)}…` : line;
+}
+
+export function setupBookmarksPane(
+	messages: HTMLElement,
+	bookmarks: () => null | readonly RoomBookmark[],
+	remove: (id: number) => void,
+): { render: () => void } {
+	const get = (id: string): HTMLElement => {
+		const node = document.getElementById(id);
+		if (!node) throw new Error(`Missing Room bookmarks element ${id}`);
+		return node;
+	};
+	const toggle = get('room-bookmarks-toggle') as HTMLButtonElement;
+	const pane = get('room-bookmarks');
+	const status = get('room-bookmarks-status');
+	const list = get('room-bookmarks-list');
+	const found = new Map<number, Promise<Lookup>>();
+	const highlight = (item: HTMLElement): void => {
+		for (const old of messages.querySelectorAll(`.${TARGET}`)) old.classList.remove(TARGET);
+		item.classList.add(TARGET);
+	};
+	const jump = async (id: number, note: HTMLElement): Promise<void> => {
+		note.textContent = '';
+		const loaded = document.getElementById(`room-message-${id}`);
+		if (loaded && messages.contains(loaded)) {
+			highlight(loaded);
+			loaded.scrollIntoView({ block: 'center' });
+			loaded.tabIndex = -1;
+			loaded.focus({ preventScroll: true });
+			return;
+		}
+		const where = await lookup(id);
+		found.set(id, Promise.resolve(where));
+		if (where.kind !== 'found') {
+			note.textContent = unavailable(id, where);
+			return;
+		}
+		// The place path focuses the message once its page is drawn; that is when it is highlighted.
+		const landed = (event: FocusEvent): void => {
+			if (event.target instanceof HTMLElement && event.target.id === `room-message-${id}`) {
+				highlight(event.target);
+				messages.removeEventListener('focusin', landed);
+			}
+		};
+		messages.addEventListener('focusin', landed);
+		messages.dispatchEvent(new CustomEvent('room-place-jump', { detail: id }));
+	};
+	const entry = (bookmark: RoomBookmark): HTMLLIElement => {
+		const item = document.createElement('li');
+		item.className = 'room-bookmark-entry';
+		item.dataset.roomId = String(bookmark.id);
+		const sender = document.createElement('strong');
+		const when = document.createElement('small');
+		const line = document.createElement('p');
+		const note = document.createElement('p');
+		note.className = 'room-bookmark-note';
+		sender.textContent = `#${bookmark.id}`;
+		line.textContent = 'Looking up the message…';
+		const go = document.createElement('button');
+		go.type = 'button';
+		go.textContent = 'Jump';
+		go.setAttribute('aria-label', `Jump to bookmarked message #${bookmark.id}`);
+		go.addEventListener('click', () => void jump(bookmark.id, note));
+		const drop = document.createElement('button');
+		drop.type = 'button';
+		drop.textContent = 'Remove';
+		drop.setAttribute('aria-label', `Remove the bookmark from message #${bookmark.id}`);
+		drop.addEventListener('click', () => remove(bookmark.id));
+		item.append(sender, when, line, note, go, drop);
+		let pending = found.get(bookmark.id);
+		if (!pending) {
+			pending = lookup(bookmark.id);
+			found.set(bookmark.id, pending);
+		}
+		void pending.then((where) => {
+			if (where.kind !== 'found') {
+				line.textContent = '';
+				note.textContent = unavailable(bookmark.id, where);
+				return;
+			}
+			const { event } = where;
+			sender.textContent = event.sender.kind === 'user' ? 'You' : event.sender.id;
+			when.textContent = `${new Date(event.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · #${event.id}`;
+			line.textContent = firstLine(event);
+		});
+		return item;
+	};
+	const render = (): void => {
+		if (pane.hidden) return;
+		const saved = bookmarks();
+		list.replaceChildren();
+		if (saved === null) {
+			status.textContent =
+				'Saved bookmarks are invalid, so none are listed. They were left as they are.';
+			return;
+		}
+		status.textContent =
+			saved.length === 0
+				? 'No bookmarks yet. Use Bookmark on a message, or press B while one of its buttons has focus.'
+				: `${saved.length} of ${BOOKMARK_LIMIT} bookmarks, newest first.`;
+		for (const bookmark of newestFirst(saved)) list.append(entry(bookmark));
+	};
+	const show = (open: boolean): void => {
+		pane.hidden = !open;
+		toggle.setAttribute('aria-expanded', String(open));
+		if (!open) {
+			toggle.focus();
+			return;
+		}
+		found.clear();
+		render();
+		(list.querySelector('button') ?? pane).focus();
+	};
+	pane.tabIndex = -1;
+	toggle.addEventListener('click', () => show(pane.hidden !== false));
+	get('room-bookmarks-close').addEventListener('click', () => show(false));
+	pane.addEventListener('keydown', (event) => {
+		if (event.key !== 'Escape') return;
+		event.stopPropagation();
+		show(false);
+	});
+	return { render };
+}

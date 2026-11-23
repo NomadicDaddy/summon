@@ -1,0 +1,70 @@
+import type { TeamSnapshot } from '../../src/desktop/types.ts';
+import type { LocalEvent } from '../../src/local-room.ts';
+
+import { setupRoom } from '../../src/desktop/room.ts';
+
+// Readable history is #11 to #460, so #5 lies before it and #999 is past it. The Room opens on the
+// last 300 (#161 to #460), so #20 is older than the loaded tail. #300's first line is markup.
+const events: LocalEvent[] = Array.from({ length: 450 }, (_, index) => {
+	const id = index + 11;
+	return {
+		id,
+		at: '2026-11-12T00:00:00.000Z',
+		sender: { kind: 'agent', id: 'fixture' },
+		text:
+			id === 300
+				? '<b>bold</b> & <img src=x onerror="document.title=\'INJECTED\'">\nSecond line'
+				: `Fixture post ${id}`,
+		replyTo: null,
+		source: 'local',
+	};
+});
+
+if (localStorage.getItem('room-read-place:default') === null)
+	localStorage.setItem(
+		'room-read-place:default',
+		JSON.stringify({ readThrough: 400, leftAt: 420 }),
+	);
+if (localStorage.getItem('room-bookmarks:default') === null)
+	localStorage.setItem(
+		'room-bookmarks:default',
+		JSON.stringify([
+			{ id: 5, at: '2026-11-01T00:00:00.000Z' },
+			{ id: 999, at: '2026-11-01T00:00:01.000Z' },
+		]),
+	);
+const bridge = {
+	roomTail: () => Promise.resolve(160),
+	roomRead: (after: number) => {
+		const page = events.filter((event) => event.id > after).slice(0, 20);
+		return Promise.resolve({
+			events: page,
+			nextCursor: page.at(-1)?.id ?? after,
+			more: (events.at(-1)?.id ?? 0) > (page.at(-1)?.id ?? after),
+			paused: false,
+			communication: { paused: false, changedAt: 0, attribution: null },
+		});
+	},
+	roomBefore: (before: number) => {
+		const prior = events.filter((event) => event.id < before);
+		const page = prior.slice(-20);
+		return Promise.resolve({
+			events: page,
+			nextBefore: page[0]?.id ?? before,
+			more: prior.length > page.length,
+		});
+	},
+	roomUnread: (after: number) =>
+		Promise.resolve({
+			firstUnread: after < 460 ? after + 1 : null,
+			unread: Math.max(0, 460 - after),
+			known: after >= 10 && after <= 460,
+		}),
+	roomSend: () => Promise.resolve(events[0]),
+	onImagePaste: () => undefined,
+	macros: () => Promise.resolve([]),
+};
+Object.assign(window, { team: bridge });
+const update = setupRoom();
+update({ agents: [], operator: null, team: undefined } as unknown as TeamSnapshot);
+document.title = 'ROOM_BOOKMARKS_READY';

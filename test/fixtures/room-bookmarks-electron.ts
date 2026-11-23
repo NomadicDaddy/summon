@@ -1,0 +1,202 @@
+import { app, BrowserWindow } from 'electron';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+// Record room-message-bookmarks clause 7: bookmark a loaded message and one older than the
+// 300-message tail, each by its button and by B, reload the Window, open the Bookmarks pane, jump
+// to each, show a markup first line as text, and measure the pane at 2250x1309 and 1440x900 in
+// both themes. No bookmark action may move either Room place marker: each one is compared just
+// before and just after. Reloading and auto-read move them on their own terms, as
+// operator-room-read-place specifies, and are not bookmark actions.
+const [root, evidence] = process.argv.slice(2);
+if (!root) throw new Error('Fixture root required.');
+app.setPath('userData', join(root, 'profile'));
+app.disableHardwareAcceleration();
+
+const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const step = (name: string): Promise<void> => writeFile(join(root, 'progress.txt'), name);
+
+void app.whenReady().then(async () => {
+	await step('app ready');
+	const window = new BrowserWindow({
+		show: false,
+		useContentSize: true,
+		webPreferences: { offscreen: true, sandbox: true },
+	});
+	window.webContents.on('console-message', ({ message }) => {
+		console.error('renderer:', message);
+	});
+	const run = async <T>(script: string): Promise<T> =>
+		(await window.webContents.executeJavaScript(script)) as T;
+	const until = async (condition: string): Promise<void> => {
+		for (let attempt = 0; attempt < 100; attempt++) {
+			if (await run<unknown>(condition)) return;
+			await delay(50);
+		}
+		throw new Error(`Bookmarks fixture did not reach: ${condition}`);
+	};
+	const click = (selector: string): Promise<void> =>
+		run(`document.querySelector(${JSON.stringify(selector)}).click()`);
+	// Real key input on a message's Reply button: B toggles the message that holds the focus.
+	const pressB = async (id: number): Promise<void> => {
+		await run(`document.querySelector('#room-message-${id} .room-message-reply').focus()`);
+		window.webContents.focus();
+		window.webContents.sendInputEvent({ keyCode: 'B', type: 'keyDown' });
+		window.webContents.sendInputEvent({ keyCode: 'b', type: 'char' });
+		window.webContents.sendInputEvent({ keyCode: 'B', type: 'keyUp' });
+	};
+	const marked = (id: number): string =>
+		`document.querySelector('#room-message-${id} .room-bookmark')?.getAttribute('aria-pressed') === 'true' && document.querySelector('#room-message-${id} .room-bookmark-mark')?.textContent === '★ Bookmarked'`;
+	const place = (): Promise<string> => run("localStorage.getItem('room-read-place:default')");
+	const keepsPlace = async (label: string, action: () => Promise<void>): Promise<void> => {
+		const before = await place();
+		await action();
+		const after = await place();
+		if (after !== before)
+			throw new Error(`${label} moved the Room place: ${before} -> ${after}`);
+	};
+	const saved = (): Promise<{ id: number; at: string }[]> =>
+		run("JSON.parse(localStorage.getItem('room-bookmarks:default'))");
+	try {
+		await window.loadFile(join(root, 'index.html'));
+		await until("document.title === 'ROOM_BOOKMARKS_READY'");
+		await until("document.querySelectorAll('#room-messages article').length === 300");
+		await click('#room-toggle');
+		await step('room opened');
+		// A loaded message by its button, and the next one by B.
+		await keepsPlace('Bookmark on #300', async () => {
+			await click('#room-message-300 .room-bookmark');
+			await until(marked(300));
+		});
+		await keepsPlace('B on #301', async () => {
+			await pressB(301);
+			await until(marked(301));
+		});
+		await step('loaded messages bookmarked');
+		// Older than the tail: the place path loads its page, then the same two ways.
+		await run(
+			"document.getElementById('room-messages').dispatchEvent(new CustomEvent('room-place-jump', { detail: 20 }))",
+		);
+		await until("!!document.getElementById('room-message-20')");
+		await keepsPlace('Bookmark on #20', async () => {
+			await click('#room-message-20 .room-bookmark');
+			await until(marked(20));
+		});
+		await keepsPlace('B on #19', async () => {
+			await pressB(19);
+			await until(marked(19));
+		});
+		const before = (await saved()).map((entry) => entry.id).sort((a, b) => a - b);
+		if (JSON.stringify(before) !== JSON.stringify([5, 19, 20, 300, 301, 999]))
+			throw new Error(`Saved bookmarks are wrong: ${JSON.stringify(before)}`);
+		await step('older messages bookmarked');
+		// A restart: the Window loads again from its saved state.
+		await window.loadFile(join(root, 'index.html'));
+		await until("document.title === 'ROOM_BOOKMARKS_READY'");
+		await until("document.querySelectorAll('#room-messages article').length === 300");
+		await until(marked(300));
+		await click('#room-toggle');
+		await click('#room-bookmarks-toggle');
+		await until("document.querySelectorAll('#room-bookmarks-list li').length === 6");
+		await until(
+			"!document.querySelector('#room-bookmarks-list li[data-room-id=\"300\"] p').textContent.startsWith('Looking')",
+		);
+		const listed = await run<{
+			order: number[];
+			first300: string;
+			elements: number;
+			gone: string;
+			beyond: string;
+			status: string;
+			title: string;
+		}>(`(() => {
+			const entry = (id) => document.querySelector('#room-bookmarks-list li[data-room-id="' + id + '"]');
+			return {
+				order: [...document.querySelectorAll('#room-bookmarks-list li')].map((li) => Number(li.dataset.roomId)),
+				first300: entry(300).querySelector('p').textContent,
+				elements: document.querySelectorAll('#room-bookmarks-list b, #room-bookmarks-list img').length,
+				gone: entry(999).querySelector('.room-bookmark-note').textContent,
+				beyond: entry(5).querySelector('.room-bookmark-note').textContent,
+				status: document.getElementById('room-bookmarks-status').textContent,
+				title: document.title,
+			};
+		})()`);
+		const expected = [...(await saved())]
+			.sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id - a.id)
+			.map((entry) => entry.id);
+		if (
+			JSON.stringify(listed.order) !== JSON.stringify(expected) ||
+			listed.order.slice(-2).join() !== '999,5' ||
+			listed.first300 !== '<b>bold</b> & <img src=x onerror="document.title=\'INJECTED\'">' ||
+			listed.elements !== 0 ||
+			listed.title !== 'ROOM_BOOKMARKS_READY' ||
+			!listed.gone.includes('no longer exists') ||
+			!listed.beyond.includes('older than the Room history') ||
+			listed.status !== '6 of 200 bookmarks, newest first.'
+		)
+			throw new Error(`Bookmarks pane is wrong: ${JSON.stringify({ listed, expected })}`);
+		await step('pane listed');
+		const views: object[] = [];
+		for (const [width, height] of [
+			[2250, 1309],
+			[1440, 900],
+		] as const) {
+			window.setContentSize(width, height);
+			await delay(50);
+			const size = await run<{ width: number; height: number }>(
+				'({ width: innerWidth, height: innerHeight })',
+			);
+			if (size.width !== width || size.height !== height)
+				window.setContentSize(width * 2 - size.width, height * 2 - size.height);
+			await delay(50);
+			for (const theme of ['dark', 'light']) {
+				await run(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+				await delay(100);
+				const measured = await run<Record<string, unknown>>(`({
+					width: innerWidth, height: innerHeight,
+					scrollWidth: document.getElementById('room-bookmarks').scrollWidth,
+					clientWidth: document.getElementById('room-bookmarks').clientWidth,
+					mark: getComputedStyle(document.querySelector('#room-message-300 .room-bookmark-mark')).color,
+					markBorder: getComputedStyle(document.querySelector('#room-message-300 .room-bookmark-mark')).borderTopColor,
+				})`);
+				views.push({ ...measured, theme });
+				if (evidence)
+					await writeFile(
+						join(evidence, `bookmarks-${width}-${height}-${theme}.png`),
+						(await window.webContents.capturePage()).toPNG(),
+					);
+			}
+		}
+		// Jump to the older message (through the place path) and to the loaded-tail one.
+		const jumps: string[] = [];
+		for (const id of [20, 300]) {
+			await keepsPlace(`Jump to #${id}`, async () => {
+				await click(`#room-bookmarks-list li[data-room-id="${id}"] button`);
+				await until(
+					`document.activeElement?.id === 'room-message-${id}' && document.activeElement.classList.contains('room-bookmark-target')`,
+				);
+			});
+			jumps.push(`#${id}`);
+		}
+		// Remove from the pane: the gone message goes, the rest stay.
+		await keepsPlace('Remove #999', async () => {
+			await click('#room-bookmarks-list li[data-room-id="999"] button:last-of-type');
+			await until("document.querySelectorAll('#room-bookmarks-list li').length === 5");
+		});
+		// B on a bookmarked message removes its bookmark: #300 is on the page the jump drew.
+		await keepsPlace('B on #300', async () => {
+			await pressB(300);
+			await until(`!(${marked(300)})`);
+		});
+		const after = (await saved()).map((entry) => entry.id).sort((a, b) => a - b);
+		if (JSON.stringify(after) !== JSON.stringify([5, 19, 20, 301]))
+			throw new Error(`Removing kept the wrong bookmarks: ${JSON.stringify(after)}`);
+		await writeFile(join(root, 'result.json'), JSON.stringify({ listed, views, jumps, after }));
+	} catch (cause: unknown) {
+		await writeFile(join(root, 'error.txt'), String(cause));
+		process.exitCode = 1;
+	} finally {
+		window.destroy();
+		app.exit(typeof process.exitCode === 'number' ? process.exitCode : 0);
+	}
+});
