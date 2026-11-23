@@ -4,6 +4,13 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ## [Unreleased]
 
+### Changed
+
+- Development checks use eslint-plugin-perfectionist 5.14.0, Knip 6.48.0 and typescript-eslint
+  8.73.0.
+
+## [1.2.8] - 2026-11-23
+
 ### Added
 
 - Room messages can be bookmarked, up to 200 per team. Each message has a Bookmark button, and
@@ -14,10 +21,11 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   window can read. Bookmarks are kept across restarts and never move your read marker or the
   place you left off.
 
-### Changed
+### Fixed
 
-- Development checks use eslint-plugin-perfectionist 5.14.0, Knip 6.48.0 and typescript-eslint
-  8.73.0.
+- First unread and Left off no longer do nothing when pressed while the Room is refreshing or
+  loading older or newer history. The jump waits for that to finish and then runs, and if
+  another jump is chosen meanwhile, the latest choice is the one that runs.
 
 ## [1.2.7] - 2026-11-22
 
