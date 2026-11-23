@@ -2,6 +2,13 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [Unreleased]
+
+### Changed
+
+- Development checks use eslint-plugin-perfectionist 5.14.0, Knip 6.48.0 and typescript-eslint
+  8.73.0.
+
 ## [1.2.6] - 2026-11-22
 
 ### Added
