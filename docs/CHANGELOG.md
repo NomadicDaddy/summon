@@ -4,6 +4,13 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ## [Unreleased]
 
+### Changed
+
+- Development checks use eslint-plugin-perfectionist 5.14.0, Knip 6.48.0 and typescript-eslint
+  8.73.0.
+
+## [1.2.7] - 2026-11-22
+
 ### Added
 
 - Absolute file paths in Room posts are links. Clicking one opens the file in Notepad. A path
@@ -11,11 +18,6 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   Only a regular file on a local drive opens, including through a link or junction that resolves
   to one. Network shares, device paths, alternate data streams and folders are refused. A refused
   or failed link shows the Room alert instead of doing nothing.
-
-### Changed
-
-- Development checks use eslint-plugin-perfectionist 5.14.0, Knip 6.48.0 and typescript-eslint
-  8.73.0.
 
 ## [1.2.6] - 2026-11-22
 
