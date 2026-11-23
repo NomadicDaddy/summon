@@ -104,16 +104,21 @@ test('stale accepted Room input reports the later addressed post and recovers th
 		const room = page.room as { events: unknown[] };
 		expect(room.events).toContainEqual(later);
 		expect(room.events).toContainEqual(more);
-		expect(await status()).toHaveProperty('codexRoomCoalescing', null);
+		// The replacement uses a newer fence than the frozen packet's creation time.
+		const replacement = await coalesceReceiver('room-launch', on);
+		const next = await operatorPost('New work outside the frozen checkpoint.');
+		await replacement.cycle();
+		expect(replacement.sent).toHaveLength(0);
+		expect(await status()).toMatchObject({ codexRoomCoalescing: { waitingFrom: later.id } });
 		expect(await cursor()).toBeUndefined();
 		const final = await checkpoint(String(page.receipt));
 		expect(final.package).toMatchObject({ phase: 'final' });
 		await checkpoint(String(final.receipt));
 		expect(await cursor()).toBe(String(more.id));
-		const next = await operatorPost('New work after checkpoint recovery.');
-		await cycle();
-		expect(sent).toHaveLength(2);
-		expect(sent[1]).toStartWith(
+		expect(await status()).toHaveProperty('codexRoomCoalescing', null);
+		await replacement.cycle();
+		expect(replacement.sent).toHaveLength(1);
+		expect(replacement.sent[0]).toStartWith(
 			`summon room through ${next.id} (read cursor); for you: #${next.id}`,
 		);
 	} finally {

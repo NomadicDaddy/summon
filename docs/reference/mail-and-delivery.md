@@ -321,9 +321,11 @@ read progress, including when the seat opened the checkpoint manually.
 
 In the affected seat, run `summon --checkpoint` or continue its existing receipt. Read the
 returned pages and pass each receipt in order. A valid frozen checkpoint covers the bounds it
-contains for notification purposes. Its final receipt records the Room read cursor. This brings
-later work into the current turn without retrying the earlier provider input. Later addressed
-posts outside the package can then be notified under the usual delivery guards.
+contains for a receiver that accepts it. A replacement receiver can ignore an older package, so
+mail status keeps the retained warning visible before the final receipt records the Room read
+cursor. The checkpoint brings waiting work into the current turn without retrying the earlier
+provider input. Later addressed posts outside the package can then be notified under the usual
+delivery guards.
 
 The Team Window sends Grok mail and room notices through the terminal it owns, using the same
 watcher and reading acknowledgments as the other live receivers. One wake may be outstanding

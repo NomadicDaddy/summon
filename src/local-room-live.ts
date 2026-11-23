@@ -21,7 +21,7 @@ import {
 	WAKE_CAUSE_LIMIT,
 	wakeCauseText,
 } from './room-wake.ts';
-import { activeWakeReadBoundary, wakeRoomReadThrough } from './wake-read-boundary.ts';
+import { wakeRoomReadThrough } from './wake-read-boundary.ts';
 
 const batches = new Map<string, RoomWakeBatch>();
 const coalescingStallMs = 10 * 60_000;
@@ -82,15 +82,9 @@ async function localNotice(path: string): Promise<LocalNotice> {
 export async function codexRoomCoalescing(name: string, nonce: string) {
 	const notice = await localNotice(noticePath(name, nonce));
 	if (notice.state !== 'queued' || notice.waitingFrom === undefined) return null;
+	// A replacement receiver can ignore an older frozen package. The committed cursor
+	// is the coverage proof that applies to every receiver of this launch.
 	if ((await wakeRoomReadThrough(name)) >= notice.through) return null;
-	const packet = await activeWakeReadBoundary(name, 0);
-	// The seat can continue an older frozen package, even if the receiver excludes it.
-	if (
-		packet &&
-		packet.sources.room.from < notice.waitingFrom &&
-		packet.sources.room.through >= notice.waitingFrom
-	)
-		return null;
 	return {
 		queuedThrough: notice.through,
 		waitingFrom: notice.waitingFrom,
