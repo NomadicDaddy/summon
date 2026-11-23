@@ -1,4 +1,5 @@
 import { queueFailureView } from './codex-queue-failures.ts';
+import { codexRoomCoalescing } from './local-room-live.ts';
 import {
 	assertNotHeld,
 	holdMessage,
@@ -65,6 +66,8 @@ export type ScopedMailResult =
 				wakeErrors: Awaited<ReturnType<typeof wakeErrors>>;
 				wakeDelivery: Awaited<ReturnType<typeof wakeDeliveryStatus>>;
 				codexQueueFailures: Awaited<ReturnType<typeof queueFailureView>> | null;
+				codexRoomCoalescing: Awaited<ReturnType<typeof codexRoomCoalescing>>;
+				codexRoomCoalescingError?: string;
 			});
 
 export async function scopedMail(args: string[]): Promise<ScopedMailResult> {
@@ -132,15 +135,24 @@ export async function scopedMail(args: string[]): Promise<ScopedMailResult> {
 		return recordDecision(name, first, second, third);
 	if (action === 'status' && args.length === 1) {
 		const status = await deliveryView(name);
+		const codex = (await loadAgent(name))?.provider === 'codex';
+		const coalescing = codex
+			? await codexRoomCoalescing(name, status.nonce).then(
+					(value) => ({ codexRoomCoalescing: value }),
+					() => ({
+						codexRoomCoalescing: null,
+						codexRoomCoalescingError:
+							'Codex Room coalescing observation is unavailable.',
+					}),
+				)
+			: { codexRoomCoalescing: null };
 		return {
 			...status,
 			wakeErrors: await wakeErrors(name),
 			...(await responseStatusView(name, status.nonce)),
 			wakeDelivery: await wakeDeliveryStatus(name, status.nonce),
-			codexQueueFailures:
-				(await loadAgent(name))?.provider === 'codex'
-					? await queueFailureView(name, status.nonce)
-					: null,
+			codexQueueFailures: codex ? await queueFailureView(name, status.nonce) : null,
+			...coalescing,
 		};
 	}
 	if (action === 'ready' && first && args.length === 2) {

@@ -1,13 +1,18 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
+import { utimes } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { Hold } from '../src/mail-attention.ts';
 
 import { checkpoint } from '../src/checkpoint.ts';
+import { codexRoomCoalescing } from '../src/local-room-live.ts';
+import { appendLocalEvent } from '../src/local-room.ts';
 import { atomicWrite, optionalText } from '../src/mail-files.ts';
+import { scopedMail } from '../src/mailbox-commands.ts';
 import { NotificationNotSentError } from '../src/notification-delivery.ts';
 import { localCursorPath } from '../src/room-cursor.ts';
+import { newRecord } from '../src/store.ts';
 import {
 	coalesceReceiver,
 	operatorPost,
@@ -47,6 +52,101 @@ afterEach(async () => {
 });
 const on = { coalesceQueuedNotices: true };
 const cursor = () => optionalText(localCursorPath('alpha'));
+
+test('stale accepted Room input reports the later addressed post and recovers through a real checkpoint', async () => {
+	await atomicWrite(
+		join(fixture.records, 'alpha.json'),
+		JSON.stringify(newRecord('alpha', fixture.root, 'codex')),
+	);
+	let now = Date.now();
+	const clock = spyOn(Date, 'now').mockImplementation(() => now);
+	try {
+		const { cycle, sent } = await coalesceReceiver('room-launch', on);
+		const first = await operatorPost('Accepted by the fixture sender and still unread.');
+		await cycle();
+		const status = () => scopedMail(['status']);
+		const marker = () => fixture.read('runtime/alpha/room-launch-room.notice');
+		const queued = await marker();
+		const routine = await appendLocalEvent({
+			sender: { kind: 'agent', id: 'beta' },
+			text: 'Routine traffic has no addressed reader.',
+			replyTo: null,
+			source: 'local',
+		});
+		now += 10 * 60_000 - 1;
+		await cycle();
+		const later = await operatorPost('Later work waiting on the same launch.');
+		await cycle();
+		expect(await marker()).toBe(queued);
+		expect(await status()).toHaveProperty('codexRoomCoalescing', null);
+		now++;
+		await cycle();
+		const stall = await marker();
+		expect(await status()).toHaveProperty('codexRoomCoalescing', {
+			queuedThrough: first.id,
+			waitingFrom: later.id,
+			recovery: 'summon --checkpoint [receipt]',
+		});
+		expect(later.id).toBeGreaterThan(routine.id);
+		const more = await operatorPost('Still later work.');
+		await cycle();
+		expect(await marker()).toBe(stall);
+		expect(sent).toHaveLength(1);
+		const delivery = await status();
+		expect(delivery).toHaveProperty('wakeDelivery.total', 0);
+		expect(delivery).toHaveProperty('wakeDelivery.latest.state', 'provider-submitted');
+		expect(delivery).toHaveProperty('wakeDelivery.latest.sources', [
+			{ source: 'room', through: first.id, items: 0 },
+		]);
+		expect(await cursor()).toBeUndefined();
+
+		const page = await checkpoint();
+		const room = page.room as { events: unknown[] };
+		expect(room.events).toContainEqual(later);
+		expect(room.events).toContainEqual(more);
+		expect(await status()).toHaveProperty('codexRoomCoalescing', null);
+		expect(await cursor()).toBeUndefined();
+		const final = await checkpoint(String(page.receipt));
+		expect(final.package).toMatchObject({ phase: 'final' });
+		await checkpoint(String(final.receipt));
+		expect(await cursor()).toBe(String(more.id));
+		const next = await operatorPost('New work after checkpoint recovery.');
+		await cycle();
+		expect(sent).toHaveLength(2);
+		expect(sent[1]).toStartWith(
+			`summon room through ${next.id} (read cursor); for you: #${next.id}`,
+		);
+	} finally {
+		clock.mockRestore();
+	}
+});
+
+test('an older queued marker reports addressed work only for its own launch', async () => {
+	const { cycle, sent } = await coalesceReceiver('room-launch', on);
+	const first = await operatorPost('First.');
+	await cycle();
+	const path = join(fixture.records, 'runtime/alpha/room-launch-room.notice');
+	const legacy = JSON.stringify({ through: first.id, state: 'queued' });
+	await atomicWrite(path, legacy);
+	const past = new Date(Date.now() - 11 * 60_000);
+	await utimes(path, past, past);
+	await appendLocalEvent({
+		sender: { kind: 'agent', id: 'beta' },
+		text: 'Older routine traffic does not start a coalescing warning.',
+		replyTo: null,
+		source: 'local',
+	});
+	await cycle();
+	expect(await optionalText(path)).toBe(legacy);
+	const later = await operatorPost('Later.');
+	await cycle();
+	expect(await codexRoomCoalescing('alpha', 'room-launch')).toMatchObject({
+		queuedThrough: first.id,
+		waitingFrom: later.id,
+	});
+	expect(await codexRoomCoalescing('alpha', 'room-launch-two')).toBeNull();
+	expect(sent).toHaveLength(1);
+});
 
 test('a queued Room notice holds the next until the cursor reaches it; later posts then follow', async () => {
 	const { cycle, sent } = await coalesceReceiver('room-launch', on);

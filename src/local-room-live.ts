@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { CheckpointPackage } from './checkpoint-package-model.ts';
@@ -20,9 +21,10 @@ import {
 	WAKE_CAUSE_LIMIT,
 	wakeCauseText,
 } from './room-wake.ts';
-import { wakeRoomReadThrough } from './wake-read-boundary.ts';
+import { activeWakeReadBoundary, wakeRoomReadThrough } from './wake-read-boundary.ts';
 
 const batches = new Map<string, RoomWakeBatch>();
+const coalescingStallMs = 10 * 60_000;
 
 export function nextLocalRoomWakeAt(now = Date.now()): number | undefined {
 	const future = [...batches.values()]
@@ -34,6 +36,14 @@ export function nextLocalRoomWakeAt(now = Date.now()): number | undefined {
 interface LocalNotice {
 	through: number;
 	state: 'attempted' | 'queued' | 'failed' | 'deferred';
+	queuedAt?: number;
+	waitingFrom?: number;
+}
+
+function noticePath(name: string, nonce: string): string {
+	ownMailbox(name);
+	if (!/^[a-z0-9-]+$/i.test(nonce)) throw new Error('Invalid launch nonce.');
+	return join(runtimePath(name), `${nonce}-room.notice`);
 }
 
 async function localNotice(path: string): Promise<LocalNotice> {
@@ -54,16 +64,45 @@ async function localNotice(path: string): Promise<LocalNotice> {
 		!Number.isSafeInteger(value.through) ||
 		Number(value.through) < 0 ||
 		!('state' in value) ||
-		!['attempted', 'queued', 'failed', 'deferred'].includes(String(value.state))
+		!['attempted', 'queued', 'failed', 'deferred'].includes(String(value.state)) ||
+		('queuedAt' in value &&
+			(typeof value.queuedAt !== 'number' ||
+				!Number.isFinite(value.queuedAt) ||
+				value.queuedAt < 0)) ||
+		('waitingFrom' in value &&
+			(value.state !== 'queued' ||
+				!Number.isSafeInteger(value.waitingFrom) ||
+				Number(value.waitingFrom) <= Number(value.through)))
 	)
 		throw new Error('Invalid local room notification state.');
 	return value as LocalNotice;
 }
 
+/** An inspection of the same launch's held bounds. A checkpoint is a supported drain, not a retry. */
+export async function codexRoomCoalescing(name: string, nonce: string) {
+	const notice = await localNotice(noticePath(name, nonce));
+	if (notice.state !== 'queued' || notice.waitingFrom === undefined) return null;
+	if ((await wakeRoomReadThrough(name)) >= notice.through) return null;
+	const packet = await activeWakeReadBoundary(name, 0);
+	// The seat can continue an older frozen package, even if the receiver excludes it.
+	if (
+		packet &&
+		packet.sources.room.from < notice.waitingFrom &&
+		packet.sources.room.through >= notice.waitingFrom
+	)
+		return null;
+	return {
+		queuedThrough: notice.through,
+		waitingFrom: notice.waitingFrom,
+		recovery: 'summon --checkpoint [receipt]',
+	};
+}
+
 /**
  * `coalesceQueued` is for a receiver whose provider queues submitted input and cannot withdraw it
  * (Codex, #24276). A notice already submitted there says to checkpoint, which reads everything after
- * it, so no further Room notice is submitted until that one is read or covered.
+ * it, so further Room notices wait for coverage. An overdue hold with addressed work
+ * exposes a checkpoint recovery path without treating provider idle as queue evidence.
  */
 export async function prepareLocalRoomNotice(
 	name: string,
@@ -71,25 +110,29 @@ export async function prepareLocalRoomNotice(
 	packet?: CheckpointPackage,
 	coalesceQueued = false,
 ): Promise<WakePart | undefined> {
-	ownMailbox(name);
-	if (!/^[a-z0-9-]+$/i.test(nonce)) throw new Error('Invalid launch nonce.');
-	const path = join(runtimePath(name), `${nonce}-room.notice`);
+	const path = noticePath(name, nonce);
 	const read = roomCursor((await optionalText(localCursorPath(name))) ?? '0');
 	const previous = await localNotice(path);
 	const notified = previous.state === 'deferred' ? 0 : previous.through;
 	if (![read, notified].every((value) => Number.isSafeInteger(value) && value >= 0))
 		throw new Error('Invalid room notification cursor.');
-	const history = await cachedLocalEvents();
 	const covered = packet?.sources.room.through ?? 0;
-	// Only a confirmed submission holds; an uncertain or deferred one keeps today's behaviour.
-	if (
-		coalesceQueued &&
-		previous.state === 'queued' &&
-		Math.max(read, covered) < previous.through
-	) {
+	const held =
+		coalesceQueued && previous.state === 'queued' && Math.max(read, covered) < previous.through;
+	let queuedAt: number | undefined;
+	if (held) {
 		batches.delete(path);
-		return;
+		if (previous.waitingFrom !== undefined) return;
+		const now = Date.now();
+		// Older accepted markers have no timestamp. Their only write was the accepted mark.
+		queuedAt = previous.queuedAt ?? (await stat(path)).mtimeMs;
+		if (queuedAt > now) {
+			await atomicWrite(path, JSON.stringify({ ...previous, queuedAt: now }));
+			return;
+		}
+		if (now - queuedAt < coalescingStallMs) return;
 	}
+	const history = await cachedLocalEvents();
 	const unread = history.filter(
 		(event) =>
 			event.id > Math.max(read, notified, covered) &&
@@ -107,6 +150,15 @@ export async function prepareLocalRoomNotice(
 			.map((event) => event.id),
 	);
 	const causes = roomWakeCauses(name, unread, ownIds);
+	if (held) {
+		const first = causes[0];
+		if (first)
+			await atomicWrite(
+				path,
+				JSON.stringify({ ...previous, queuedAt, waitingFrom: first.id }),
+			);
+		return;
+	}
 	if (causes.length === 0 && !(await receivesRoutineRoom(name))) return;
 	const batch = trackRoomWakeBatch(batches, path, through);
 	if (!roomWakeDue(batch)) return;
@@ -136,7 +188,8 @@ export async function prepareLocalRoomNotice(
 		needed: async () => !(await acknowledged()),
 		acknowledged,
 		mark: async (state) => {
-			await atomicWrite(path, JSON.stringify({ through, state }));
+			const stamp = state === 'queued' && coalesceQueued ? { queuedAt: Date.now() } : {};
+			await atomicWrite(path, JSON.stringify({ through, state, ...stamp }));
 		},
 	};
 }

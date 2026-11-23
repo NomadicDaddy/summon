@@ -311,6 +311,20 @@ queue input; accepted input cannot be withdrawn. The Codex receiver runs in the 
 An operator-controlled relaunch of the affected Codex seat loads updated receiver source; this
 change does not require a Team Window restart.
 
+An accepted Codex Room notice normally absorbs later Room notices until the seat covers its cursor.
+If that cursor remains uncovered for 10 minutes and a later post addresses the seat, the next
+receiver scan records the blocking cursor and the first waiting post in `summon --mail status`
+under `codexRoomCoalescing`. Routine peer chatter does not trigger this diagnostic. A confirmed
+queue submission records provider acceptance, and a native idle observation describes the current
+turn. Neither proves that Codex presented the queued input. Checkpoint receipts record source
+read progress, including when the seat opened the checkpoint manually.
+
+In the affected seat, run `summon --checkpoint` or continue its existing receipt. Read the
+returned pages and pass each receipt in order. A valid frozen checkpoint covers the bounds it
+contains for notification purposes. Its final receipt records the Room read cursor. This brings
+later work into the current turn without retrying the earlier provider input. Later addressed
+posts outside the package can then be notified under the usual delivery guards.
+
 The Team Window sends Grok mail and room notices through the terminal it owns, using the same
 watcher and reading acknowledgments as the other live receivers. One wake may be outstanding
 per launch. Later arrivals wait for Grok's native `idle_prompt` notification and a clear human

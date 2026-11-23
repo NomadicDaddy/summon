@@ -9,6 +9,14 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - Development checks use eslint-plugin-perfectionist 5.14.0, Knip 6.48.0 and typescript-eslint
   8.73.0.
 
+## [1.2.9] - 2026-11-23
+
+### Fixed
+
+- If a queued Codex Room notice is still unread after ten minutes and a later post is waiting,
+  own-mail status shows the blocking cursor and waiting post. An ordinary checkpoint brings the
+  waiting work into the seat without resubmitting the older provider input.
+
 ## [1.2.8] - 2026-11-23
 
 ### Added
