@@ -1,0 +1,40 @@
+/*
+ * The Room's "collapse others' posts" view (room-collapse.ts; Phillip #67393). While the message
+ * list carries room-collapse-on, a post addressed only to teammates shows its header line (name,
+ * time, reply context) and its "→ @names" control, and nothing below it until it is opened. The
+ * control stays a real button, so the fold never rests on a click target that keyboards can't
+ * reach. With the view off the control is hidden and every post reads as before.
+ */
+#room-collapse-toggle[aria-pressed='true'] {
+	background: var(--accent-bg);
+	border-color: var(--accent-line);
+	color: var(--accent-text);
+}
+#room-collapse-toggle:focus-visible,
+.room-collapse-target:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+.room-collapse-target {
+	display: none;
+	margin-left: 10px;
+	background: transparent;
+	border-color: var(--line-strong);
+	color: var(--muted-2);
+}
+.room-collapse-on .room-collapse-target {
+	display: inline-block;
+}
+.room-collapse-on .room-collapse-target:hover {
+	background: var(--bg-hover);
+	color: var(--text-bright);
+}
+.room-collapse-on .room-collapsible:not(.room-expanded) {
+	cursor: pointer;
+	padding: 8px 0;
+}
+.room-collapse-on
+	.room-collapsible:not(.room-expanded)
+	> :not(strong, small, .room-collapse-target) {
+	display: none;
+}

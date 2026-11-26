@@ -17,6 +17,7 @@
 		<link rel="stylesheet" href="room-questions.css" />
 		<link rel="stylesheet" href="room-references.css" />
 		<link rel="stylesheet" href="room-bookmarks.css" />
+		<link rel="stylesheet" href="room-collapse.css" />
 		<link rel="stylesheet" href="operator.css" />
 		<link rel="stylesheet" href="maintenance.css" />
 		<link rel="stylesheet" href="provider-setup.css" />
@@ -339,6 +340,14 @@
 			<div class="room-header">
 				<h2>Team Room</h2>
 				<div class="room-header-actions">
+					<button
+						id="room-collapse-toggle"
+						type="button"
+						aria-pressed="false"
+						title="Fold posts addressed only to teammates to one line. Click a folded post to open it."
+					>
+						Collapse others' posts
+					</button>
 					<button
 						id="room-bookmarks-toggle"
 						type="button"

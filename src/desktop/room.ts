@@ -10,6 +10,7 @@ import { appendRoomActions } from './room-actions.ts';
 import { appendRoomImage, roomAttachments } from './room-attachments.ts';
 import { setupRoomAutoRead } from './room-auto-read.ts';
 import { setupRoomBookmarks } from './room-bookmarks.ts';
+import { foldIfForOthers, setupCollapseToggle } from './room-collapse.ts';
 import { copyButton } from './room-copy.ts';
 import { highlightRoomMessage } from './room-highlight.ts';
 import { setupRoomHistory } from './room-history-place.ts';
@@ -57,6 +58,7 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 	};
 	const place = setupRoomReadPlace(messages, badge, report);
 	const bookmarks = setupRoomBookmarks(messages, report);
+	setupCollapseToggle(get('room-collapse-toggle') as HTMLButtonElement, messages, report);
 	const input = get('room-text') as HTMLTextAreaElement;
 	const openers = roomLinkOpeners((cause) => {
 		error.textContent = readableError(cause);
@@ -173,6 +175,7 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 		appendRoomActions(item, event, error, refresh);
 		if (event.image) appendRoomImage(item, event.image, keepFollowing);
 		renderRoomQuestion(item, event);
+		foldIfForOthers(item, event);
 		if (before) messages.insertBefore(item, before);
 		else messages.append(item);
 		while (messages.childElementCount > 300) {
