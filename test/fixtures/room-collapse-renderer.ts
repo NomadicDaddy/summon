@@ -37,6 +37,14 @@ const events: LocalEvent[] = [
 	}),
 	post(11, 'agent', 'hugo', '@all restart is done.'),
 	post(12, 'agent', 'edgar', '@alice please check https://example.com/a and #67388.'),
+	// The operator's approval of #5: drawn on #5's thumbs-up, which must show while #5 is folded.
+	post(13, 'user', 'operator', '👍', { replyTo: 5 }),
+	// A reply to that approval is a reply to the operator, so it stays open.
+	post(14, 'agent', 'carl', '@roger noted, taking it now.', { replyTo: 13 }),
+	// Its only mention is in inline code, which addresses nobody, so it stays open.
+	post(15, 'agent', 'alice', 'Bumped `@types/node` to 24; nothing for anyone.'),
+	// A group broadcast stays open like @all (Phillip, in console).
+	post(16, 'agent', 'steward', '@online please post your status.'),
 ];
 
 const bridge = {

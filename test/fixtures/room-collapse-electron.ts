@@ -13,7 +13,8 @@ app.disableHardwareAcceleration();
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const step = (name: string): Promise<void> => writeFile(join(root, 'progress.txt'), name);
 const FOLDED = [5, 6, 9, 12];
-const ALL = Array.from({ length: 12 }, (_, index) => index + 1);
+// #13 is the operator's approval of #5, drawn on #5 rather than as a post of its own.
+const ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16];
 
 void app.whenReady().then(async () => {
 	await step('app ready');
@@ -33,17 +34,25 @@ void app.whenReady().then(async () => {
 	};
 	const click = (selector: string): Promise<void> =>
 		run(`document.querySelector(${JSON.stringify(selector)}).click()`);
-	// For each post: whether its text shows, whether its header shows, and its control's state.
+	// For each post: whether its text and header show, its control's state, and whether an
+	// operator approval (the pressed thumbs-up) is visible on it.
 	const state = (): Promise<
 		Record<
 			string,
-			{ text: boolean; header: boolean; control: string | null; expanded: string | null }
+			{
+				approval: boolean;
+				control: string | null;
+				expanded: string | null;
+				header: boolean;
+				text: boolean;
+			}
 		>
 	> =>
 		run(`Object.fromEntries([...document.querySelectorAll('#room-messages article')].map((item) => {
 			const shown = (node) => !!node && getComputedStyle(node).display !== 'none' && node.getClientRects().length > 0;
 			const control = item.querySelector('.room-collapse-target');
 			return [item.dataset.roomId, {
+				approval: shown(item.querySelector('.room-message-thumb[aria-pressed="true"]')),
 				text: shown(item.querySelector(':scope > p')),
 				header: shown(item.querySelector(':scope > strong')) && shown(item.querySelector(':scope > small')),
 				control: control && shown(control) ? control.textContent : null,
@@ -67,7 +76,7 @@ void app.whenReady().then(async () => {
 	const load = async (): Promise<void> => {
 		await window.loadFile(join(root, 'index.html'));
 		await until("document.title === 'ROOM_COLLAPSE_READY'");
-		await until("document.querySelectorAll('#room-messages article').length === 12");
+		await until("document.querySelectorAll('#room-messages article').length === 15");
 		await click('#room-toggle');
 		await delay(100);
 	};

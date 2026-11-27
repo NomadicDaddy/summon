@@ -1,15 +1,23 @@
 import type { LocalEvent } from '../local-room.ts';
 
+import { addressableText } from '../room-address.ts';
+
 /**
  * The Room's "collapse others' posts" view (Phillip #67393, #67408): a teammate's or the CLI's
- * post that @mentions someone, but neither the operator nor everyone, folds to its header line
- * and the names it is addressed to. Posts with no mention stay open, as do the operator's own
- * posts, questions and approvals, "for you" posts and replies to the operator's posts.
+ * post addressed to teammates, but not to the operator or the whole team, folds to its header
+ * line and the names it is addressed to. Posts with no mention stay open, as do the operator's
+ * own posts, questions and approvals, "for you" posts and replies to the operator's posts.
+ *
+ * Who a post addresses is read the way Summon reads it (`addressableText`), so a name inside code,
+ * a quote or quoted text addresses nobody (Morticia #67874, Roger #67877). The operator's own name
+ * keeps a post open wherever it appears in the body, as #67393 asked, even quoted.
  */
 
 const MENTION = /(?<![\w@])@([a-z0-9][a-z0-9._-]*)/giu;
-/** Mentions that address the operator, so the post is never folded. */
-const FOR_OPERATOR = new Set(['operator', 'all', 'phillip']);
+/** The operator's names: anywhere in the body, they keep a post open. */
+const OPERATOR = new Set(['operator', 'phillip']);
+/** Whole-team and group addresses: addressed, they keep a post open (Phillip, in console). */
+const EVERYONE = new Set(['all', 'online', 'offline']);
 export const COLLAPSE_STORAGE_KEY = 'summon.room.collapseOthers';
 
 /** The names a post @mentions, lower-cased, in first-seen order, without trailing punctuation. */
@@ -33,8 +41,9 @@ export function collapsibleTo(
 ): string[] | null {
 	if (event.sender.kind === 'user' || event.question || forUser) return null;
 	if (event.replyTo !== null && replyToOperator !== false) return null;
-	const names = mentionsIn(event.text);
-	if (!names.length || names.some((name) => FOR_OPERATOR.has(name))) return null;
+	if (mentionsIn(event.text).some((name) => OPERATOR.has(name))) return null;
+	const names = mentionsIn(addressableText(event.text));
+	if (!names.length || names.some((name) => EVERYONE.has(name))) return null;
 	return names;
 }
 
@@ -69,7 +78,11 @@ export function markCollapsible(item: HTMLElement, names: readonly string[]): vo
 export function foldIfForOthers(item: HTMLElement, event: LocalEvent): void {
 	const target =
 		event.replyTo === null ? null : document.getElementById(`room-message-${event.replyTo}`);
-	const replyToOperator = target ? target.classList.contains('user') : undefined;
+	// An operator approval is drawn as an anchor inside the post it approves; a reply to it is a
+	// reply to the operator (Roger #67877).
+	const replyToOperator = target
+		? target.classList.contains('user') || target.classList.contains('room-reaction-anchor')
+		: undefined;
 	const names = collapsibleTo(event, replyToOperator, item.classList.contains('room-for-user'));
 	if (names) markCollapsible(item, names);
 }

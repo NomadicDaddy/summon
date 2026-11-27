@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 interface PostState {
+	approval: boolean;
 	control: string | null;
 	expanded: string | null;
 	header: boolean;
@@ -91,19 +92,27 @@ test('Room posts for teammates fold to one line, open on click and keep the swit
 				'off' | 'on' | 'reloadedOff' | 'reloadedOn',
 				Record<string, PostState>
 			> & { captures: string[]; closed: PostState; opened: PostState; pressedOff: string };
-			const open: PostState = { control: null, expanded: null, header: true, text: true };
+			const open: PostState = {
+				approval: false,
+				control: null,
+				expanded: null,
+				header: true,
+				text: true,
+			};
 			const folded = (control: string): PostState => ({
+				approval: false,
 				control,
 				expanded: 'false',
 				header: true,
 				text: false,
 			});
+			// #5 carries the operator's approval (#13): folded, its pressed thumbs-up still shows.
 			const expectedOn: Record<string, PostState> = {
 				'1': open,
 				'2': open,
 				'3': open,
 				'4': open,
-				'5': folded('→ @carl'),
+				'5': { ...folded('→ @carl'), approval: true },
 				'6': folded('→ @steward'),
 				'7': open,
 				'8': open,
@@ -111,11 +120,18 @@ test('Room posts for teammates fold to one line, open on click and keep the swit
 				'10': open,
 				'11': open,
 				'12': folded('→ @alice'),
+				'14': open,
+				'15': open,
+				'16': open,
 			};
 			const allOpen = Object.fromEntries(
 				Object.keys(expectedOn).map((id) => [
 					id,
-					{ ...open, expanded: ['5', '6', '9', '12'].includes(id) ? 'false' : null },
+					{
+						...open,
+						approval: id === '5',
+						expanded: ['5', '6', '9', '12'].includes(id) ? 'false' : null,
+					},
 				]),
 			);
 			expect(result.pressedOff).toBe('false');

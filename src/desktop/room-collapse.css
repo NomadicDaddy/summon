@@ -33,8 +33,12 @@
 	cursor: pointer;
 	padding: 8px 0;
 }
+/*
+ * An operator approval shows as the pressed thumbs-up (room-reactions.ts), so that button stays
+ * on a folded post: an approval never disappears behind the fold (Roger #67877).
+ */
 .room-collapse-on
 	.room-collapsible:not(.room-expanded)
-	> :not(strong, small, .room-collapse-target) {
+	> :not(strong, small, .room-collapse-target, .room-message-thumb[aria-pressed='true']) {
 	display: none;
 }

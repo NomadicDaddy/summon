@@ -35,9 +35,35 @@ describe('collapsibleTo', () => {
 		expect(collapsibleTo(notice, undefined, false)).toEqual(['steward']);
 	});
 
-	test('a post naming the operator, everyone or Phillip stays open', () => {
-		for (const text of ['@roger @operator see this', '@all restart', '@phillip and @roger'])
+	test('a post naming the operator, everyone, a group or Phillip stays open', () => {
+		for (const text of [
+			'@roger @operator see this',
+			'@all restart',
+			'@phillip and @roger',
+			'@online please check in',
+			'@offline you missed #67380',
+		])
 			expect(collapsibleTo(agent(text), undefined, false)).toBeNull();
+	});
+
+	test('names in code, quotes or quoted text address nobody (Morticia #67874)', () => {
+		for (const text of [
+			'Bumped `@types/node` to 24; nothing for anyone.',
+			'Done. Phillip said "thanks @roger" earlier.',
+			'> @carl wrote this\nAnd that is all.',
+			'```\n@alice in a fence\n```',
+		])
+			expect(collapsibleTo(agent(text), undefined, false)).toBeNull();
+		expect(collapsibleTo(agent('@roger see `@types/node`'), undefined, false)).toEqual([
+			'roger',
+		]);
+	});
+
+	test('the operator named anywhere keeps a post open, even quoted beside a real mention', () => {
+		expect(
+			collapsibleTo(agent('@roger Phillip said "ask @operator first".'), undefined, false),
+		).toBeNull();
+		expect(collapsibleTo(agent('@roger see `@phillip`'), undefined, false)).toBeNull();
 	});
 
 	test('a post with no mention stays open (Phillip, in console)', () => {
