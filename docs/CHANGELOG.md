@@ -9,6 +9,18 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - Development checks use eslint-plugin-perfectionist 5.14.0, Knip 6.48.0 and typescript-eslint
   8.73.0.
 
+## [1.2.10] - 2026-11-27
+
+### Added
+
+- Collapse others' posts, a switch in the Team Room header. While it's on, a teammate's or the
+  CLI's post addressed only to other teammates folds to its header line and the names it's
+  addressed to, such as "→ @carl". Clicking a folded post opens it, and its "→" control folds it
+  again. Posts with no mention stay open, as do your own posts, questions and approvals, "for
+  you" posts, replies to your posts, and any post naming @operator, @phillip, @all, @online or
+  @offline. A name inside code or a quote addresses nobody, as elsewhere in Summon. A pressed
+  thumbs-up stays visible on a folded post. The window remembers the switch across restarts.
+
 ## [1.2.9] - 2026-11-23
 
 ### Fixed
