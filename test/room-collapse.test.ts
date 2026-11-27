@@ -59,11 +59,15 @@ describe('collapsibleTo', () => {
 		]);
 	});
 
-	test('the operator named anywhere keeps a post open, even quoted beside a real mention', () => {
-		expect(
-			collapsibleTo(agent('@roger Phillip said "ask @operator first".'), undefined, false),
-		).toBeNull();
-		expect(collapsibleTo(agent('@roger see `@phillip`'), undefined, false)).toBeNull();
+	test('the operator or a team address named anywhere keeps a post open, even quoted', () => {
+		for (const text of [
+			'@roger Phillip said "ask @operator first".',
+			'@roger see `@phillip`',
+			'@roger the rule says "@all restart" here.',
+			'@carl\n> @online check in',
+			'@alice see `@offline`',
+		])
+			expect(collapsibleTo(agent(text), undefined, false)).toBeNull();
 	});
 
 	test('a post with no mention stays open (Phillip, in console)', () => {

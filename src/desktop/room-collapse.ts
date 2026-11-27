@@ -8,16 +8,15 @@ import { addressableText } from '../room-address.ts';
  * line and the names it is addressed to. Posts with no mention stay open, as do the operator's
  * own posts, questions and approvals, "for you" posts and replies to the operator's posts.
  *
- * Who a post addresses is read the way Summon reads it (`addressableText`), so a name inside code,
- * a quote or quoted text addresses nobody (Morticia #67874, Roger #67877). The operator's own name
- * keeps a post open wherever it appears in the body, as #67393 asked, even quoted.
+ * Which teammates a post addresses is read the way Summon reads it (`addressableText`), so a name
+ * inside code, a quote or quoted text addresses nobody (Morticia #67874, Roger #67877). The
+ * operator's names and the whole-team and group addresses keep a post open wherever they appear in
+ * the body, quoted or not, as #67393 asked (Morticia #67886; groups, Phillip in console).
  */
 
 const MENTION = /(?<![\w@])@([a-z0-9][a-z0-9._-]*)/giu;
-/** The operator's names: anywhere in the body, they keep a post open. */
-const OPERATOR = new Set(['operator', 'phillip']);
-/** Whole-team and group addresses: addressed, they keep a post open (Phillip, in console). */
-const EVERYONE = new Set(['all', 'online', 'offline']);
+/** Anywhere in the body, these keep a post open. */
+const KEEP_OPEN = new Set(['operator', 'phillip', 'all', 'online', 'offline']);
 export const COLLAPSE_STORAGE_KEY = 'summon.room.collapseOthers';
 
 /** The names a post @mentions, lower-cased, in first-seen order, without trailing punctuation. */
@@ -41,10 +40,9 @@ export function collapsibleTo(
 ): string[] | null {
 	if (event.sender.kind === 'user' || event.question || forUser) return null;
 	if (event.replyTo !== null && replyToOperator !== false) return null;
-	if (mentionsIn(event.text).some((name) => OPERATOR.has(name))) return null;
+	if (mentionsIn(event.text).some((name) => KEEP_OPEN.has(name))) return null;
 	const names = mentionsIn(addressableText(event.text));
-	if (!names.length || names.some((name) => EVERYONE.has(name))) return null;
-	return names;
+	return names.length ? names : null;
 }
 
 /**
