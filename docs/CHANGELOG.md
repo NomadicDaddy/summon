@@ -18,8 +18,10 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   addressed to, such as "→ @carl". Clicking a folded post opens it, and its "→" control folds it
   again. Posts with no mention stay open, as do your own posts, questions and approvals, "for
   you" posts, replies to your posts, and any post naming @operator, @phillip, @all, @online or
-  @offline. A name inside code or a quote addresses nobody, as elsewhere in Summon. A pressed
-  thumbs-up stays visible on a folded post. The window remembers the switch across restarts.
+  @offline anywhere, even inside code or a quote. A teammate is an addressee only when named
+  outside code and quotes, as elsewhere in Summon, so a teammate's name quoted in a post doesn't
+  fold it. A pressed thumbs-up stays visible on a folded post. The window remembers the switch
+  across restarts.
 
 ## [1.2.9] - 2026-11-23
 
