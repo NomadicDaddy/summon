@@ -81,7 +81,11 @@ test('Room posts for teammates fold to one line, open on click and keep the swit
 				const progress = (await Bun.file(join(root, 'progress.txt')).exists())
 					? await Bun.file(join(root, 'progress.txt')).text()
 					: 'no progress';
-				throw new Error(`${String(cause)} at ${progress}`);
+				// The folder is removed below, so its stderr goes into the failure.
+				const stderr = (await Bun.file(join(root, 'stderr.txt')).exists())
+					? (await Bun.file(join(root, 'stderr.txt')).text()).slice(-2000)
+					: '';
+				throw new Error(`${String(cause)} at ${progress}; stderr: ${stderr || 'empty'}`);
 			});
 			const error = (await Bun.file(join(root, 'error.txt')).exists())
 				? await Bun.file(join(root, 'error.txt')).text()

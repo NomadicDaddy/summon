@@ -75,14 +75,16 @@ void app.whenReady().then(async () => {
 	};
 	const load = async (): Promise<void> => {
 		await window.loadFile(join(root, 'index.html'));
+		await step('page loaded');
 		await until("document.title === 'ROOM_COLLAPSE_READY'");
 		await until("document.querySelectorAll('#room-messages article').length === 15");
 		await click('#room-toggle');
 		await delay(100);
 	};
 	try {
-		await size(2250, 1309);
+		// A page first: executeJavaScript, which size() measures with, waits for one to load.
 		await load();
+		await size(2250, 1309);
 		await step('room open');
 		const off = await state();
 		const pressedOff = await run<string>(
