@@ -274,7 +274,7 @@ void window.team
 	.catch(errorBanner.from('window.ready'));
 setupMacros();
 startElapsedTicker();
-setupBuildInfo(errorBanner.from('window.open-repository'));
+setupBuildInfo(errorBanner.from('window.open-project-page'));
 setupMacroBar(
 	element('agent-quick-replies'),
 	(text, send) => {

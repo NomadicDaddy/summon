@@ -61,7 +61,7 @@ const bridge: TeamBridge = {
 		ipcRenderer.invoke('team:save-settings', value) as Promise<TeamSettings>,
 	macros: () => ipcRenderer.invoke('team:macros') as Promise<TeamMacro[]>,
 	saveMacros: (value) => ipcRenderer.invoke('team:save-macros', value) as Promise<TeamMacro[]>,
-	openRepository: () => ipcRenderer.invoke('team:open-repository') as Promise<void>,
+	openProjectPage: () => ipcRenderer.invoke('team:open-project-page') as Promise<void>,
 	usage: (slug) => ipcRenderer.invoke('team:usage', slug) as Promise<UsageReport>,
 	profile: (slug) => ipcRenderer.invoke('team:profile', slug) as Promise<TeamProfile>,
 	saveProfile: (profile, existing) =>

@@ -22,7 +22,7 @@ export function localBuildTime(instant: Date, timeZone?: string): string {
 }
 
 /**
- * The footer's repository link. The build step writes the time in UTC inside a <time> element; it
+ * The footer's project link. The build step writes the time in UTC inside a <time> element; it
  * is shown here in local time, with the UTC original kept in the tooltip.
  */
 export function setupBuildInfo(showError: (error: unknown) => void): void {
@@ -35,6 +35,6 @@ export function setupBuildInfo(showError: (error: unknown) => void): void {
 	}
 	link.addEventListener('click', (event) => {
 		event.preventDefault();
-		void window.team.openRepository().catch(showError);
+		void window.team.openProjectPage().catch(showError);
 	});
 }

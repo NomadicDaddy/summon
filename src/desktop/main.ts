@@ -163,9 +163,9 @@ if (!app.requestSingleInstanceLock()) {
 			scheduleViewIpc(trusted, () => team.snapshot());
 			roomImageIpc(trusted);
 			roomLinkIpc(trusted);
-			ipcMain.handle('team:open-repository', (event) => {
+			ipcMain.handle('team:open-project-page', (event) => {
 				trusted(event);
-				return shell.openExternal('https://github.com/NomadicDaddy/summon');
+				return shell.openExternal('https://beazley.org/projects/summon/');
 			});
 			const operator = new OperatorTerminal(
 				shells,

@@ -163,7 +163,7 @@ export interface TeamBridge {
 	saveSettings: (value: Partial<TeamSettings>) => Promise<TeamSettings>;
 	macros: () => Promise<TeamMacro[]>;
 	saveMacros: (value: TeamMacro[]) => Promise<TeamMacro[]>;
-	openRepository: () => Promise<void>;
+	openProjectPage: () => Promise<void>;
 	usage: (slug: string) => Promise<UsageReport>;
 	profile: (slug: string) => Promise<TeamProfile>;
 	/** The saved name, and a Kilo variant "check skipped" note when the save carries one. */
