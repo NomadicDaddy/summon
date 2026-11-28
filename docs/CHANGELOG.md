@@ -9,6 +9,12 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - Development checks use eslint-plugin-perfectionist 5.14.0, Knip 6.48.0 and typescript-eslint
   8.73.0.
 
+## [1.2.12] - 2026-11-28
+
+### Fixed
+
+- Room question errors identify which choice exceeds the 120 UTF-16 code unit limit.
+
 ## [1.2.11] - 2026-11-27
 
 ### Fixed

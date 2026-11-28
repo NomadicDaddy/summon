@@ -1,9 +1,8 @@
-import type { RoomQuestion } from './room-question.ts';
-
 import { communicationSend } from './communication-gate.ts';
 import { localAgent } from './local-room-access.ts';
 import { appendLocalEvent, localEvents } from './local-room.ts';
 import { operatorOnly } from './mail-identity.ts';
+import { ROOM_CHOICE_MAX_LENGTH, type RoomQuestion } from './room-question.ts';
 
 export async function askRoom(args: string[]) {
 	const name = await localAgent();
@@ -26,15 +25,22 @@ export async function askRoom(args: string[]) {
 			i++;
 		} else throw new Error('Unknown question option. Use --choice <label> or --no-freeform.');
 	}
-	return communicationSend('post the Room question', () =>
-		appendLocalEvent({
+	return communicationSend('post the Room question', () => {
+		const overlong = question.choices.findIndex(
+			(label) => label.length > ROOM_CHOICE_MAX_LENGTH,
+		);
+		if (overlong >= 0)
+			throw new Error(
+				`Room choice ${overlong + 1} exceeds ${ROOM_CHOICE_MAX_LENGTH} UTF-16 code units.`,
+			);
+		return appendLocalEvent({
 			sender: { kind: 'agent', id: name },
 			text,
 			replyTo: null,
 			source: 'local',
 			question,
-		}),
-	);
+		});
+	});
 }
 
 export async function answerRoom(questionId: number, choice: number | null, text = '') {

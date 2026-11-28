@@ -1,5 +1,7 @@
 import type { LocalEvent } from './local-room.ts';
 
+export const ROOM_CHOICE_MAX_LENGTH = 120;
+
 export interface RoomQuestion {
 	kind: 'approval' | 'question';
 	choices: string[];
@@ -31,7 +33,10 @@ function validQuestion(value: unknown): value is RoomQuestion {
 		(q.choices.length > 0 || q.allowFreeform) &&
 		q.choices.every(
 			(s: unknown) =>
-				typeof s === 'string' && s.trim() === s && s.length > 0 && s.length <= 120,
+				typeof s === 'string' &&
+				s.trim() === s &&
+				s.length > 0 &&
+				s.length <= ROOM_CHOICE_MAX_LENGTH,
 		) &&
 		new Set(q.choices).size === q.choices.length &&
 		(q.kind !== 'approval' ||

@@ -113,7 +113,7 @@ test('invalid choice definitions and forged human answer through agent access fa
 		['Q', '--no-freeform'],
 		['Q', '--choice', 'A', '--choice', 'A'],
 		['--approval', 'Q', '--choice', 'Other'],
-		['Q', '--choice', 'x'.repeat(121)],
+		['Q', ...Array.from({ length: 9 }, (_, index) => ['--choice', String(index)]).flat()],
 	]) {
 		expect((await fixture.run(['--room', 'ask', ...args], 'alpha')).code).not.toBe(0);
 	}
@@ -129,4 +129,24 @@ test('invalid choice definitions and forged human answer through agent access fa
 		if (old === undefined) delete process.env.SUMMON_AGENT;
 		else process.env.SUMMON_AGENT = old;
 	}
+});
+
+test('Room ask names the overlong choice without writing a question and accepts boundary labels', async () => {
+	const oneShort = 'A' + '😀'.repeat(59);
+	const atLimit = 'https://example.invalid/?a=1&b=2#'.padEnd(120, 'x');
+	const tooLong = oneShort + '😀';
+	const refused = await fixture.run(
+		['--room', 'ask', 'Which?', '--choice', atLimit, '--choice', tooLong],
+		'alpha',
+	);
+	expect(refused.code).not.toBe(0);
+	expect(refused.error).toContain('Room choice 2 exceeds 120 UTF-16 code units.');
+	expect(await localEvents()).toHaveLength(0);
+
+	const accepted = await fixture.run(
+		['--room', 'ask', 'Which?', '--choice', oneShort, '--choice', atLimit],
+		'alpha',
+	);
+	expect(accepted.code).toBe(0);
+	expect((await localEvents())[0]?.question?.choices).toEqual([oneShort, atLimit]);
 });
