@@ -57,8 +57,12 @@ export async function spendClaudeRelease(name: string, nonce: string): Promise<v
 	const path = pathFor(name, nonce);
 	await locked(`${path}.lock`, async () => {
 		const state = await claudeTurn(name, nonce);
-		if (!state?.release) return;
-		const next = { ...withoutRelease(state), generation: state.generation + 1 };
+		if (!state || (!state.release && !state.emptyEnter)) return;
+		const next = {
+			...withoutRelease(state),
+			emptyEnter: undefined,
+			generation: state.generation + 1,
+		};
 		await atomicWrite(path, JSON.stringify(next));
 		await traceSwap(path, 'release-spent', state, next, 'human input may submit');
 	});

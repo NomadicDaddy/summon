@@ -9,6 +9,13 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - Development checks use eslint-plugin-perfectionist 5.14.0, Knip 6.48.0 and typescript-eslint
   8.73.0.
 
+## [1.2.11] - 2026-11-27
+
+### Fixed
+
+- Claude terminal notices can resume after Enter on an empty prompt once Claude reports the prompt
+  idle. A draft, an uncertain write, or a pending notice submission still keeps notices queued.
+
 ## [1.2.10] - 2026-11-27
 
 ### Added

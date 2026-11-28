@@ -1,57 +1,13 @@
 import { join } from 'node:path';
-import { z } from 'zod';
 
-import {
-	observedRelease,
-	releaseFor,
-	releaseTokenSchema,
-	withoutRelease,
-} from './claude-release-token.ts';
+import { observedRelease, releaseFor, withoutRelease } from './claude-release-token.ts';
+import { claudeTurnEventSchema, claudeTurnRecordSchema } from './claude-turn-schema.ts';
 import { traceEvent, traceSwap } from './claude-turn-trace.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
 
-const schema = z
-	.object({
-		version: z.literal(2),
-		nonce: z.string().regex(/^[a-z0-9-]+$/i),
-		thread: z.string().min(1).max(128),
-		observer: z.string().min(1).max(128),
-		epoch: z.number().int().positive(),
-		sequence: z.number().int().nonnegative(),
-		generation: z.number().int().nonnegative(),
-		phase: z.enum(['unknown', 'busy', 'idle']),
-		turn: z.string().min(1).max(128).nullable(),
-		draft: z.boolean(),
-		attached: z.boolean(),
-		compactions: z.number().int().nonnegative(),
-		release: releaseTokenSchema.optional(),
-	})
-	.strict();
-
-export const claudeTurnEventSchema = z
-	.object({
-		session: z.string().min(1).max(128),
-		epoch: z.number().int().positive(),
-		sequence: z.number().int().positive(),
-		kind: z.enum([
-			'attach',
-			'start',
-			'complete',
-			'draft',
-			'submit',
-			'compact-start',
-			'compact-end',
-			'end',
-			'unknown',
-			'idle',
-		]),
-		turn: z.string().min(1).max(128).nullable(),
-		draft: z.boolean(),
-		completed: z.boolean(),
-	})
-	.strict();
+export { claudeTurnEventSchema };
 
 export function pathFor(name: string, nonce: string): string {
 	ownMailbox(name);
@@ -63,7 +19,7 @@ export async function claudeTurn(name: string, nonce: string) {
 	const raw = await optionalText(pathFor(name, nonce));
 	if (raw === undefined) return undefined;
 	try {
-		const state = schema.parse(JSON.parse(raw) as unknown);
+		const state = claudeTurnRecordSchema.parse(JSON.parse(raw) as unknown);
 		if (state.nonce === nonce) return state;
 	} catch {
 		/* Never echo provider payloads or metadata-file contents. */
@@ -84,7 +40,7 @@ export async function initializeClaudeTurn(
 			throw new Error('Claude turn belongs to another thread.');
 		if (current && observer === undefined) return;
 		if (observer === undefined) return;
-		const next = schema.parse({
+		const next = claudeTurnRecordSchema.parse({
 			version: 2,
 			nonce,
 			thread,
@@ -124,6 +80,7 @@ export async function attachClaudeObserver(
 		const epoch = state.epoch + 1;
 		const next = {
 			...withoutRelease(state),
+			emptyEnter: undefined,
 			epoch,
 			sequence: 0,
 			generation: state.generation + 1,
@@ -162,7 +119,12 @@ export async function reserveClaudeNotice(
 		if (!found || !(await claudeNoticeAllowed(name, nonce)))
 			throw new Error('Claude is awaiting verified turn completion or a clear draft.');
 		const state = withoutRelease(found);
-		const reserved = { ...releaseFor(state, releasable), phase: 'busy' as const, turn: null };
+		const reserved = {
+			...releaseFor(state, releasable),
+			emptyEnter: undefined,
+			phase: 'busy' as const,
+			turn: null,
+		};
 		await atomicWrite(path, JSON.stringify({ ...reserved, generation: state.generation + 1 }));
 		await traceSwap(path, 'notice-reserve', state, reserved, 'busy until native start');
 		const rollback = async (): Promise<void> => {
@@ -183,15 +145,39 @@ export async function reserveClaudeNotice(
 	});
 }
 
-/** Physical human submission cancels prior completion authority before Enter is written. */
-export async function claudeInputSubmitted(name: string, nonce: string): Promise<void> {
+/** A successful write returning true proves this Enter found the same empty tracked pane. */
+export async function claudeInputSubmitted(
+	name: string,
+	nonce: string,
+	writeEnter?: () => boolean,
+): Promise<void> {
 	const path = pathFor(name, nonce);
 	await locked(`${path}.lock`, async () => {
 		const state = await claudeTurn(name, nonce);
-		if (!state) return;
-		const submitted = { ...withoutRelease(state), phase: 'busy' as const, turn: null };
-		await atomicWrite(path, JSON.stringify({ ...submitted, generation: state.generation + 1 }));
+		if (!state) {
+			writeEnter?.();
+			return;
+		}
+		const submitted = {
+			...withoutRelease(state),
+			emptyEnter: undefined,
+			phase: 'busy' as const,
+			turn: null,
+			generation: state.generation + 1,
+		};
+		await atomicWrite(path, JSON.stringify(submitted));
 		await traceSwap(path, 'human-submit', state, submitted, 'busy until native start');
+		// Keep observation locked across the write so a failed or skipped Enter cannot arm recovery.
+		if (
+			writeEnter?.() &&
+			state.attached &&
+			state.phase === 'idle' &&
+			state.turn === null &&
+			!state.draft &&
+			!state.release &&
+			state.compactions === 0
+		)
+			await atomicWrite(path, JSON.stringify({ ...submitted, emptyEnter: true }));
 	});
 }
 
@@ -206,6 +192,7 @@ export async function invalidateClaudeTurn(
 		if (state?.observer !== observer) return;
 		const next = {
 			...withoutRelease(state),
+			emptyEnter: undefined,
 			phase: 'unknown' as const,
 			turn: null,
 			attached: false,
@@ -245,6 +232,10 @@ export async function observeClaudeTurn(
 		const ordered = event.sequence === state.sequence + 1;
 		const next = {
 			...observedRelease(state, event.kind, event.draft, ordered),
+			emptyEnter:
+				ordered && event.kind === 'draft' && !event.draft && event.turn === null
+					? state.emptyEnter
+					: undefined,
 			sequence: event.sequence,
 			draft: event.kind === 'idle' ? state.draft : event.draft,
 			generation: state.generation + 1,
@@ -263,7 +254,8 @@ export async function observeClaudeTurn(
 		} else if (
 			state.attached &&
 			event.kind === 'idle' &&
-			state.phase === 'unknown' &&
+			(state.phase === 'unknown' ||
+				(state.phase === 'busy' && state.emptyEnter && !state.draft && !state.release)) &&
 			state.turn === null &&
 			event.turn === null &&
 			state.compactions === 0 &&

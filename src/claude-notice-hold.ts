@@ -23,6 +23,8 @@ export async function claudeNoticeHoldDetail(
 	if (state.compactions > 0)
 		return providerHold(`${held} Claude is compacting its conversation.`);
 	if (state.draft) return `${held} Claude's prompt holds a draft.`;
+	if (state.phase === 'busy' && state.emptyEnter)
+		return providerHold(`${held} waiting for Claude's idle prompt after Enter. ${recover}`);
 	if (state.phase === 'busy')
 		return providerHold(
 			`${held} its Claude turn is recorded as busy${state.turn ? '' : ' with no observed turn start'}, and only that turn's observed completion releases it. ${recover}`,

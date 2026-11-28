@@ -39,7 +39,8 @@ export async function inputToOwnedTerminal(
 	) {
 		// PTY notices must not race human Enter. Claude's native channel never types into the
 		// composer; its authenticated native hooks, rather than an ignored empty Enter, own busy.
-		const submissionVersion = terminalDraft(session.pty).version + 1;
+		const before = terminalDraft(session.pty);
+		const submissionVersion = before.version + 1;
 		saveTerminalDraft(session.pty, submissionVersion, true);
 		// Claude records the submission for the launch its receiver captured, as coalesced input
 		// below does, so a missing or unreadable activity.json can't let an Enter skip the record.
@@ -49,17 +50,24 @@ export async function inputToOwnedTerminal(
 		const current = currentSession();
 		if (current !== session || current.agent.status !== 'running' || current.stopRequested)
 			return;
-		if (nonce) {
-			if (session.agent.provider === 'grok') await grokInputSubmitted(slug, nonce);
-			else if (session.agent.provider === 'claude') await claudeInputSubmitted(slug, nonce);
-			else await kiloInputSubmitted(slug, nonce);
-		}
-		const latest = currentSession();
-		if (latest !== session || latest.stopRequested) return;
-		session.pty.write(data);
-		// Concurrent typing owns a newer draft and must survive this older submission.
-		if (terminalDraft(session.pty).version === submissionVersion)
+		const writeEnter = (): boolean => {
+			const latest = currentSession();
+			if (latest !== session || latest.agent.status !== 'running' || latest.stopRequested)
+				return false;
+			const sameDraft = terminalDraft(session.pty).version === submissionVersion;
+			session.pty.write(data);
+			// Concurrent typing owns a newer draft and must survive this older submission.
+			if (terminalDraft(session.pty).version !== submissionVersion) return false;
 			saveTerminalDraft(session.pty, submissionVersion + 1, false);
+			return sameDraft && !before.draft;
+		};
+		if (nonce && session.agent.provider === 'claude') {
+			await claudeInputSubmitted(slug, nonce, writeEnter);
+			return;
+		}
+		if (nonce && session.agent.provider === 'grok') await grokInputSubmitted(slug, nonce);
+		else if (nonce) await kiloInputSubmitted(slug, nonce);
+		writeEnter();
 		return;
 	}
 	// Coalesced keys and pastes can carry a submitting line break, so they spend the token first,
