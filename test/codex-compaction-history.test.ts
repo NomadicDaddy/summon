@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { appendFile, mkdir, rename, writeFile } from 'node:fs/promises';
+import * as fs from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { codexCompactionReader } from '../src/codex-compaction-history.ts';
@@ -72,6 +73,45 @@ test('own exact bound rollout backfills metadata and deduplicates replay across 
 	expect(JSON.stringify(history)).not.toContain(thread);
 	await writeFile(join(runtimePath('alpha'), 'second-launch.binding'), thread);
 	await codexCompactionReader('alpha', 'second-launch')();
+	expect((await readCompactions('alpha', 10)).retainedObservations).toBe(1);
+});
+
+test('two distinct compactions in one small read are both retained once', async () => {
+	const second = {
+		...event,
+		timestamp: '2026-01-01T00:00:01.000Z',
+		payload: { ...event.payload, compaction_response_id: 'second-response' },
+	};
+	await appendFile(path, [event, second].map((value) => JSON.stringify(value) + '\n').join(''));
+	const scan = codexCompactionReader('alpha', nonce);
+	await scan();
+	await scan();
+	const history = await readCompactions('alpha', 10);
+	expect(history.retainedObservations).toBe(2);
+	expect(history.entries.map(({ record }) => record.nativeAt).sort()).toEqual([
+		event.timestamp,
+		second.timestamp,
+	]);
+});
+
+test('a binding replaced after the reader selects its rollout cannot retain the old compaction', async () => {
+	await appendFile(path, JSON.stringify(event) + '\n');
+	const scan = codexCompactionReader('alpha', nonce);
+	const binding = join(runtimePath('alpha'), `${nonce}.binding`);
+	const open = fs.open;
+	const opened = spyOn(fs, 'open').mockImplementation(async (...args) => {
+		if (args[0] === path) await writeFile(binding, 'foreign-thread');
+		return open(...args);
+	});
+	try {
+		await scan();
+		expect(opened).toHaveBeenCalledWith(path, 'r');
+		expect((await readCompactions('alpha', 10)).retainedObservations).toBe(0);
+	} finally {
+		opened.mockRestore();
+	}
+	await writeFile(binding, thread);
+	await scan();
 	expect((await readCompactions('alpha', 10)).retainedObservations).toBe(1);
 });
 

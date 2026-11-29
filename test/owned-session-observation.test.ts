@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { initializeActivity } from '../src/agent-activity.ts';
 import * as identity from '../src/checkpoint-offline-runtime.ts';
+import * as codex from '../src/codex-turn.ts';
 import { Team, type TerminalProcess } from '../src/desktop/team.ts';
 import { readLaunchStatus } from '../src/launch-status.ts';
 import { newRecord } from '../src/store.ts';
@@ -130,6 +131,51 @@ for (const provider of ['claude', 'codex', 'grok', 'kilo'] as const) {
 		});
 	}
 }
+
+test('a replacement Codex session does not inherit the previous session turn in the roster', async () => {
+	const h = ownedFixture();
+	const control = spyOn(identity, 'processStart').mockResolvedValue(Date.now() - 1000);
+	try {
+		await writeFile(
+			join(fixture.records, 'alpha.json'),
+			JSON.stringify(newRecord('alpha', fixture.root, 'codex')),
+		);
+		await h.team.start('alpha', false);
+		const previous = h.team.sessions.get('alpha');
+		if (!previous) throw new Error('Missing owned fixture.');
+		const replacement = {
+			...previous,
+			launch: { ...previous.launch, nonce: 'replacement-codex-launch' },
+		};
+		const turns = spyOn(codex, 'codexRosterTurns').mockImplementationOnce(() => {
+			h.team.sessions.set('alpha', replacement);
+			return Promise.resolve(new Map([['alpha', 'busy']]));
+		});
+		try {
+			const row = (await h.team.snapshot()).agents.find((member) => member.slug === 'alpha');
+			expect(turns).toHaveBeenCalledWith([{ name: 'alpha', nonce: previous.launch.nonce }]);
+			expect(row).toMatchObject({
+				ownedSession: true,
+				status: 'running',
+				providerTurn: 'unknown',
+			});
+			turns.mockResolvedValue(new Map([['alpha', 'busy']]));
+			const observed = (await h.team.snapshot()).agents.find(
+				(member) => member.slug === 'alpha',
+			);
+			expect(turns).toHaveBeenLastCalledWith([
+				{ name: 'alpha', nonce: replacement.launch.nonce },
+			]);
+			expect(observed?.providerTurn).toBe('busy');
+		} finally {
+			turns.mockRestore();
+			h.team.sessions.set('alpha', previous);
+		}
+	} finally {
+		control.mockRestore();
+		await h.team.shutdown();
+	}
+});
 
 test('missing registration never invents a non-owned session or permits a new launch', async () => {
 	const h = ownedFixture();

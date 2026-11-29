@@ -1,6 +1,7 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
+import * as childProcess from 'node:child_process';
 import { mkdir, readdir, readFile, symlink, utimes, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { checkClaim } from '../src/claims-checks.ts';
 import { claimHash, type ClaimsReport, currentResults, parseClaims } from '../src/claims-model.ts';
@@ -118,6 +119,72 @@ test('literal predicates bound paths, reject commands and distinguish existence 
 		expect((await run(['artifact-newer-than', join(h.root, 'missing'), 1], true)).state).toBe(
 			'UNVERIFIABLE',
 		);
+	} finally {
+		await h.dispose();
+	}
+});
+
+test.skipIf(process.platform !== 'win32')(
+	'allowed environment claim reads the named HKCU value',
+	async () => {
+		const registry = spyOn(childProcess, 'execFileSync').mockReturnValue(
+			'    TZ    REG_SZ    UTC\r\n',
+		);
+		try {
+			const result = await checkClaim(
+				{ id: 'timezone', text: 'Time zone is UTC', check: ['env-equals', 'TZ', 'UTC'] },
+				process.cwd(),
+			);
+			expect(result.state).toBe('NOT-CONTRADICTED');
+			expect(registry).toHaveBeenCalledTimes(1);
+			expect(registry).toHaveBeenCalledWith(
+				resolve(process.env.SystemRoot ?? 'C:/Windows', 'System32/reg.exe'),
+				['query', 'HKCU\\Environment', '/v', 'TZ'],
+				expect.any(Object),
+			);
+		} finally {
+			registry.mockRestore();
+		}
+	},
+);
+
+test('Git lookup confirms the full hash of a real commit in the owner root', async () => {
+	const h = await mailHarness();
+	try {
+		const env = Object.fromEntries(
+			Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')),
+		);
+		const git = (...args: string[]) =>
+			childProcess.execFileSync('git', ['-C', h.root, ...args], {
+				env: {
+					...env,
+					GIT_CONFIG_NOSYSTEM: '1',
+					GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+				},
+				encoding: 'utf8',
+			});
+		git('init', '--quiet', '--object-format=sha1');
+		git(
+			'-c',
+			'user.name=Fixture',
+			'-c',
+			'user.email=fixture@example.test',
+			'-c',
+			'commit.gpgSign=false',
+			'-c',
+			'core.hooksPath=.',
+			'commit',
+			'--quiet',
+			'--allow-empty',
+			'-m',
+			'Fixture',
+		);
+		const sha = git('rev-parse', 'HEAD').trim();
+		const result = await checkClaim(
+			{ id: 'commit', text: 'Commit exists', check: ['git-has-commit', h.root, sha] },
+			h.root,
+		);
+		expect(result.state).toBe('NOT-CONTRADICTED');
 	} finally {
 		await h.dispose();
 	}

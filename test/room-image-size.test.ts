@@ -26,9 +26,10 @@ test('the image handler returns the stored size with the data, behind the same c
 });
 
 test('the box is reserved before src, and only a following reader is re-pinned', async () => {
-	const [attachments, room, bridge] = await Promise.all([
+	const [attachments, room, appender, bridge] = await Promise.all([
 		read('room-attachments.ts'),
 		read('room.ts'),
+		read('room-message.ts'),
 		read('types.ts'),
 	]);
 	expect(bridge).toContain('roomImage: (id: string) => Promise<RoomImage>;');
@@ -39,5 +40,5 @@ test('the box is reserved before src, and only a following reader is re-pinned',
 	// Following changes only on scroll, so a late image cannot override a reader who scrolled away.
 	expect(room).toContain("messages.addEventListener('scroll', () => {");
 	expect(room).toContain('if (following) messages.scrollTop = messages.scrollHeight;');
-	expect(room).toContain('appendRoomImage(item, event.image, keepFollowing)');
+	expect(appender).toContain('appendRoomImage(item, event.image, keepFollowing)');
 });
