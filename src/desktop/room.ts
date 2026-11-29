@@ -6,18 +6,14 @@ import { setupComposerHistory } from './composer-history.ts';
 import { faultText, reportFault } from './fault-report.ts';
 import { readableError } from './ipc-error.ts';
 import { setupMacroBar } from './macro-bar.ts';
-import { appendRoomActions } from './room-actions.ts';
-import { appendRoomImage, roomAttachments } from './room-attachments.ts';
+import { roomAttachments } from './room-attachments.ts';
 import { setupRoomAutoRead } from './room-auto-read.ts';
 import { setupRoomBookmarks } from './room-bookmarks.ts';
-import { foldIfForOthers, setupCollapseToggle } from './room-collapse.ts';
-import { copyButton } from './room-copy.ts';
-import { highlightRoomMessage } from './room-highlight.ts';
+import { setupCollapseToggle } from './room-collapse.ts';
 import { setupRoomHistory } from './room-history-place.ts';
 import { renderRoomLinks, roomLinkOpeners } from './room-links.ts';
+import { roomMessageAppender } from './room-message.ts';
 import { roomNames } from './room-names.ts';
-import { renderRoomQuestion } from './room-questions.ts';
-import { attachReaction, isHumanReaction } from './room-reactions.ts';
 import { setupRoomReadPlace } from './room-read-place.ts';
 import { linkReferences, setupRoomReferences } from './room-references.ts';
 
@@ -128,61 +124,27 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 		if (!room.hidden) place.captureLeave();
 	});
 	get('room-cancel-reply').addEventListener('click', () => selectReply(null));
-	const append = (event: LocalEvent, before?: Element | null): void => {
-		if (document.getElementById(`room-message-${event.id}`)) return;
-		// Drawn on the message it approves rather than as a post of its own. Falls through to an
-		// ordinary post when that message is not on screen, because an approval must never vanish.
-		if (isHumanReaction(event) && attachReaction(event)) return;
-		const item = document.createElement('article');
-		item.className = `room-message ${event.sender.kind}`;
-		item.id = `room-message-${event.id}`;
-		item.dataset.roomId = String(event.id);
-		const sender = document.createElement('strong');
-		sender.textContent = event.sender.kind === 'user' ? 'You' : event.sender.id;
-		names.sender(sender, event.sender.id, event.sender.kind === 'user');
-		const when = document.createElement('small');
-		when.textContent = `${new Date(event.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · #${event.id}${event.source === 'local' ? '' : ' · Telegram'}`;
-		const text = document.createElement('p');
-		renderText(text, highlightRoomMessage(item, event));
-		item.append(sender, when);
-		if (event.replyTo !== null) {
-			const context = document.createElement('small');
-			context.textContent = `Reply to #${event.replyTo}`;
-			linkReferences(context);
-			item.append(context);
-		}
-		const reply = document.createElement('button');
-		reply.className = 'room-message-reply';
-		reply.textContent = 'Reply';
-		reply.addEventListener('click', () => {
-			selectReply(event.id);
+	const append = roomMessageAppender({
+		messages,
+		error,
+		styleSender: (node, id, human) => names.sender(node, id, human),
+		renderText,
+		replyTo: (id) => {
+			selectReply(id);
 			input.focus();
-		});
-		// Every message can be copied, including your own and the CLI's; the approval and
-		// re-explain actions below stay agent-only because they address the teammate.
-		const copy = copyButton(
-			event,
-			(slug) => agents.find((agent) => agent.slug === slug),
-			(copied) => window.team.operatorCopy(copied),
-			(cause: unknown) => {
-				error.textContent = `Not copied. ${readableError(cause)}`;
-				error.hidden = false;
-				reportFault({ level: 'error', source: 'room.copy', text: faultText(cause) });
-			},
-		);
-		item.append(text, reply, copy, place.markButton(event.id));
-		bookmarks.control(item, event);
-		appendRoomActions(item, event, error, refresh);
-		if (event.image) appendRoomImage(item, event.image, keepFollowing);
-		renderRoomQuestion(item, event);
-		foldIfForOthers(item, event);
-		if (before) messages.insertBefore(item, before);
-		else messages.append(item);
-		while (messages.childElementCount > 300) {
-			if (before) messages.lastElementChild?.remove();
-			else messages.firstElementChild?.remove();
-		}
-	};
+		},
+		findAgent: (slug) => agents.find((agent) => agent.slug === slug),
+		copy: (text) => window.team.operatorCopy(text),
+		reportCopyError: (cause) => {
+			error.textContent = `Not copied. ${readableError(cause)}`;
+			error.hidden = false;
+			reportFault({ level: 'error', source: 'room.copy', text: faultText(cause) });
+		},
+		markRead: place.markButton,
+		markBookmark: bookmarks.control,
+		refresh: () => refresh(),
+		keepFollowing,
+	});
 	const history = setupRoomHistory(
 		messages,
 		get,
