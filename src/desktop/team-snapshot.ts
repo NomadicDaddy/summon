@@ -25,6 +25,43 @@ async function heldElsewhere(slugs: Set<string>, context: SnapshotContext) {
 	return new Map(members.map(({ slug }) => [slug, presence.get(slug)]));
 }
 
+async function addSnapshotMember(
+	context: SnapshotContext,
+	agents: TeamAgent[],
+	slug: string,
+	held: Awaited<ReturnType<typeof heldElsewhere>>,
+	codexSessions: SnapshotContext['sessions'],
+	codex: Awaited<ReturnType<typeof codexRosterTurns>>,
+): Promise<void> {
+	const entry = `${slug}.json`;
+	const session = context.sessions.get(slug);
+	try {
+		const record = await loadAgent(slug);
+		if (!record) {
+			if (session?.agent.status !== 'running') return;
+			throw new Error('Registration is unavailable for an owned running session.');
+		}
+		const codexPhase = codexSessions.get(slug) === session ? codex.get(slug) : 'unknown';
+		agents.push(await projectTeamAgent(context, slug, record, session, held, codexPhase));
+		context.reported.delete(entry);
+	} catch (error: unknown) {
+		if (session?.agent.status === 'running' && context.sessions.get(slug) === session) {
+			agents.push({
+				...session.agent,
+				ownedSession: true,
+				observationUnavailable: true,
+			});
+		}
+		if (!context.reported.has(entry)) {
+			context.reported.add(entry);
+			context.emit({
+				type: 'error',
+				message: `Cannot load ${entry}: ${error instanceof Error ? error.message : String(error)}`,
+			});
+		}
+	}
+}
+
 export async function teamSnapshot(context: SnapshotContext): Promise<TeamSnapshot> {
 	const agents: TeamAgent[] = [];
 	const slugs = new Set([
@@ -44,35 +81,8 @@ export async function teamSnapshot(context: SnapshotContext): Promise<TeamSnapsh
 	const codex = await codexRosterTurns(
 		[...codexSessions].map(([name, session]) => ({ name, nonce: session.launch.nonce })),
 	);
-	for (const slug of slugs) {
-		const entry = `${slug}.json`;
-		const session = context.sessions.get(slug);
-		try {
-			const record = await loadAgent(slug);
-			if (!record) {
-				if (session?.agent.status !== 'running') continue;
-				throw new Error('Registration is unavailable for an owned running session.');
-			}
-			const codexPhase = codexSessions.get(slug) === session ? codex.get(slug) : 'unknown';
-			agents.push(await projectTeamAgent(context, slug, record, session, held, codexPhase));
-			context.reported.delete(entry);
-		} catch (error: unknown) {
-			if (session?.agent.status === 'running' && context.sessions.get(slug) === session) {
-				agents.push({
-					...session.agent,
-					ownedSession: true,
-					observationUnavailable: true,
-				});
-			}
-			if (!context.reported.has(entry)) {
-				context.reported.add(entry);
-				context.emit({
-					type: 'error',
-					message: `Cannot load ${entry}: ${error instanceof Error ? error.message : String(error)}`,
-				});
-			}
-		}
-	}
+	for (const slug of slugs)
+		await addSnapshotMember(context, agents, slug, held, codexSessions, codex);
 	const buildNumber = Number(release().split('.')[2]);
 	return {
 		startedAt: context.startedAt,

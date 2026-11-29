@@ -169,17 +169,12 @@ function selectModel(
 	};
 }
 
-export async function readProviderModel(
+async function readTranscriptObservation(
 	record: AgentRecord,
-	home = homedir(),
+	home: string,
+	id: string,
 	slug?: string,
 ): Promise<ModelInfo | undefined> {
-	const id = latestSession(record)?.id;
-	if (!id || !sessionIdPattern.test(id)) return undefined;
-	if (record.provider === 'kilo')
-		return selectModel(record.provider, id, await readKiloModel(record, home, id, slug));
-	if (record.provider === 'grok')
-		return selectModel(record.provider, id, await readGrokModel(record, home, id));
 	const native =
 		record.provider === 'claude' && slug
 			? await readClaudeModel(slug, id).catch(() => undefined)
@@ -197,6 +192,20 @@ export async function readProviderModel(
 		path ? await readTranscriptModel(record.provider, path, id) : undefined,
 		native,
 	);
+}
+
+export async function readProviderModel(
+	record: AgentRecord,
+	home = homedir(),
+	slug?: string,
+): Promise<ModelInfo | undefined> {
+	const id = latestSession(record)?.id;
+	if (!id || !sessionIdPattern.test(id)) return undefined;
+	if (record.provider === 'kilo')
+		return selectModel(record.provider, id, await readKiloModel(record, home, id, slug));
+	if (record.provider === 'grok')
+		return selectModel(record.provider, id, await readGrokModel(record, home, id));
+	return readTranscriptObservation(record, home, id, slug);
 }
 
 /** Throttled read-only provider inspection; cache writes merge under the profile lock. */

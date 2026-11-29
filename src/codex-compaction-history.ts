@@ -1,3 +1,5 @@
+import type { Stats } from 'node:fs';
+
 import { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
 import { lstat, open, realpath } from 'node:fs/promises';
@@ -165,6 +167,49 @@ export function codexCompactionReader(name: string, nonce: string) {
 		}
 		return Buffer.from(combined.subarray(beginning));
 	};
+	const readFileTick = async (file: OpenedFile, info: Stats, bound: string): Promise<boolean> => {
+		const opened = await file.stat();
+		if (opened.ino !== info.ino || opened.dev !== info.dev)
+			throw new Error('Codex rollout changed.');
+		if (fileIdentity && (opened.ino !== fileIdentity.ino || opened.dev !== fileIdentity.dev))
+			throw new Error('Codex rollout was replaced.');
+		fileIdentity = { ino: opened.ino, dev: opened.dev };
+		const signature = (value: typeof opened): string =>
+			`${value.size}:${value.mtimeMs}:${value.ctimeMs}`;
+		const before = signature(opened);
+		// A same-inode truncate/regrow is not an append. Recheck identity and all consumed bytes.
+		await verifyHeader(file, bound);
+		// Unrelated appends need no full-prefix work. Verify before retaining evidence below.
+		let prefixVerified = offset === 0 || version === before;
+		const retain = async (event: CompactedEvent): Promise<boolean> => {
+			if ((await current()) !== bound) return false;
+			await verifyHeader(file, bound);
+			if (!prefixVerified) {
+				if ((await prefixDigest(file, offset)) !== consumed.copy().digest('hex')) {
+					disabled = true;
+					throw new Error('Codex rollout consumed prefix was rewritten.');
+				}
+				prefixVerified = true;
+			}
+			await retainCodexEvidence(name, nonce, bound, event);
+			return true;
+		};
+		for (let count = 0; count < READS_PER_TICK; count++) {
+			const chunk = Buffer.alloc(READ_BYTES);
+			const { bytesRead } = await file.read(chunk, 0, chunk.length, offset);
+			if (!bytesRead) break;
+			const bytes = chunk.subarray(0, bytesRead);
+			const tail = await consumeChunk(Buffer.concat([partial, bytes]), bound, retain);
+			if (!tail) return false;
+			partial = tail;
+			if (partial.length > MAX_LINE_BYTES)
+				throw new Error('Codex metadata line is too large.');
+			consumed.update(bytes);
+			offset += bytesRead;
+		}
+		version = prefixVerified && signature(await file.stat()) === before ? before : undefined;
+		return true;
+	};
 	return async (): Promise<boolean> => {
 		if (disabled) return true;
 		try {
@@ -190,50 +235,7 @@ export function codexCompactionReader(name: string, nonce: string) {
 				throw new Error('Codex compaction rollout changed unexpectedly.');
 			const file = await open(path, 'r');
 			try {
-				const opened = await file.stat();
-				if (opened.ino !== info.ino || opened.dev !== info.dev)
-					throw new Error('Codex rollout changed.');
-				if (
-					fileIdentity &&
-					(opened.ino !== fileIdentity.ino || opened.dev !== fileIdentity.dev)
-				)
-					throw new Error('Codex rollout was replaced.');
-				fileIdentity = { ino: opened.ino, dev: opened.dev };
-				const signature = (value: typeof opened): string =>
-					`${value.size}:${value.mtimeMs}:${value.ctimeMs}`;
-				const before = signature(opened);
-				// A same-inode truncate/regrow is not an append. Recheck identity and all consumed bytes.
-				await verifyHeader(file, bound);
-				// Unrelated appends need no full-prefix work. Verify before retaining evidence below.
-				let prefixVerified = offset === 0 || version === before;
-				const retain = async (event: CompactedEvent): Promise<boolean> => {
-					if ((await current()) !== bound) return false;
-					await verifyHeader(file, bound);
-					if (!prefixVerified) {
-						if ((await prefixDigest(file, offset)) !== consumed.copy().digest('hex')) {
-							disabled = true;
-							throw new Error('Codex rollout consumed prefix was rewritten.');
-						}
-						prefixVerified = true;
-					}
-					await retainCodexEvidence(name, nonce, bound, event);
-					return true;
-				};
-				for (let count = 0; count < READS_PER_TICK; count++) {
-					const chunk = Buffer.alloc(READ_BYTES);
-					const { bytesRead } = await file.read(chunk, 0, chunk.length, offset);
-					if (!bytesRead) break;
-					const bytes = chunk.subarray(0, bytesRead);
-					const tail = await consumeChunk(Buffer.concat([partial, bytes]), bound, retain);
-					if (!tail) return true;
-					partial = tail;
-					if (partial.length > MAX_LINE_BYTES)
-						throw new Error('Codex metadata line is too large.');
-					consumed.update(bytes);
-					offset += bytesRead;
-				}
-				version =
-					prefixVerified && signature(await file.stat()) === before ? before : undefined;
+				if (!(await readFileTick(file, info, bound))) return true;
 			} finally {
 				await file.close();
 			}
