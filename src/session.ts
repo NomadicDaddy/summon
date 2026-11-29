@@ -18,23 +18,20 @@ import { executableCommand } from './executable.ts';
 import { installGrokTurnHooks } from './grok-turn-hooks.ts';
 import { startSessionHeartbeat } from './head-down-lifecycle.ts';
 import { assertAwake } from './hibernation.ts';
-import { kiloAgentVariant, kiloEnvironment, kiloInstructions } from './kilo-config.ts';
+import { kiloAgentVariant, kiloEnvironment } from './kilo-config.ts';
 import { createKiloSession } from './kilo-session.ts';
 import { kiloStartup } from './kilo-startup.ts';
 import { observeLaunch, providerStarting } from './launch-phase.ts';
-import { atomicWrite, optionalText } from './mail-files.ts';
+import { optionalText } from './mail-files.ts';
 import { codexHookOverride } from './mail-session-hook.ts';
 import { runtimePath, saveDelivery } from './mail-session.ts';
-import { mailboxPrompt } from './mailbox.ts';
-import { providerCommand, sessionPrompt } from './providers.ts';
+import { providerCommand } from './providers.ts';
+import { prepareSessionContext } from './session-context.ts';
 import { acquireSessionLock, alreadyRunning, type SessionLock } from './session-lock.ts';
-import { skillContext } from './skills.ts';
 import {
 	forgetSession,
 	latestSession,
-	listAgentDomains,
 	loadAgent,
-	readNotes,
 	rememberSession,
 	sessionIdPattern,
 	storageRoot,
@@ -116,7 +113,7 @@ async function runLockedSession(
 	const existing = latestSession(record);
 	const nonce = launchNonce ?? randomUUID();
 	await initializeActivity(slug, nonce, launchNonce === undefined ? undefined : record.provider);
-	let providerEnv =
+	const initialProviderEnv =
 		record.provider === 'kilo'
 			? kiloAgentVariant(
 					kiloEnvironment(record.model, record.lmStudioUrl),
@@ -127,7 +124,7 @@ async function runLockedSession(
 	const sessionId =
 		existing?.id ??
 		(record.provider === 'kilo'
-			? await createKiloSession(record.cwd, providerEnv, (pid) => lock.setChild(pid))
+			? await createKiloSession(record.cwd, initialProviderEnv, (pid) => lock.setChild(pid))
 			: record.provider === 'codex'
 				? undefined
 				: randomUUID());
@@ -144,24 +141,13 @@ async function runLockedSession(
 		thread: sessionId ?? '',
 	});
 	const liveArgs = liveArgsFor(record, slug, nonce, enableClaudeChannel);
-	// Read at launch rather than stored, so a name that gains or changes a domain is reflected in
-	// the next session every other name opens.
-	const notes = await readNotes(slug);
-	const roster = await listAgentDomains(slug);
-	const mailbox = `${await mailboxPrompt(slug)}\n\n${await skillContext()}${record.provider === 'codex' ? '\nCodex live delivery: run summon --mail bind at startup to bind the thread ID supplied by Codex. Never invent or override that ID.' : ''}`;
-	const promptFile = resolve(runtimePath(slug), 'session-prompt.md');
-	const launchMode = existing ? 'resume' : 'fresh';
-	if (record.provider !== 'kilo')
-		await atomicWrite(
-			promptFile,
-			sessionPrompt(record, slug, notes, roster, mailbox, launchMode, nonce),
-		);
-	if (record.provider === 'kilo')
-		providerEnv = await kiloInstructions(
-			providerEnv,
-			resolve(runtimePath(slug), 'kilo-instructions.md'),
-			sessionPrompt(record, slug, notes, roster, mailbox, launchMode, nonce),
-		);
+	const { notes, roster, mailbox, promptFile, providerEnv } = await prepareSessionContext(
+		record,
+		slug,
+		nonce,
+		existing ? 'resume' : 'fresh',
+		initialProviderEnv,
+	);
 	const startup =
 		record.provider === 'kilo' && sessionId
 			? await kiloStartup(
