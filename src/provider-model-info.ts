@@ -1,7 +1,6 @@
-import { open, readdir, readFile, stat } from 'node:fs/promises';
+import { open, readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
 
 import type { ModelInfo } from './model-info.ts';
 import type { AgentRecord } from './store.ts';
@@ -9,19 +8,20 @@ import type { AgentRecord } from './store.ts';
 import { claudeConfigDirectory, directoryKey } from './claude-config.ts';
 import { readClaudeModel } from './claude-model-observation.ts';
 import { codexContextCapacity } from './codex-context-capacity.ts';
-import { readKiloCapacity } from './kilo-model-observation.ts';
 import { recordModelHistory } from './model-history.ts';
 import { metadataText } from './model-info.ts';
+import {
+	MODEL_READ_LIMIT,
+	type ModelObservation,
+	modelRecord,
+	readGrokModel,
+	readKiloModel,
+} from './provider-model-snapshots.ts';
 import { latestSession, sessionIdPattern, storageRoot, updateAgentRecord } from './store.ts';
 
-const object = (value: unknown): Record<string, unknown> =>
-	value !== null && typeof value === 'object' && !Array.isArray(value)
-		? (value as Record<string, unknown>)
-		: {};
 const paths = new Map<string, string>();
 const checked = new Map<string, number>();
 const pending = new Map<string, Promise<ModelInfo | undefined>>();
-const limit = 4 * 1024 * 1024;
 
 /** Extract only model settings, never conversation text, tools, or reasoning content. */
 export function modelEvent(
@@ -29,9 +29,9 @@ export function modelEvent(
 	value: unknown,
 	id: string,
 ): Partial<ModelInfo> | undefined {
-	const event = object(value);
+	const event = modelRecord(value);
 	if (provider === 'codex' && event.type === 'turn_context') {
-		const payload = object(event.payload);
+		const payload = modelRecord(event.payload);
 		const model = metadataText(payload.model);
 		const reasoning = metadataText(payload.effort);
 		return model ? { model, ...(reasoning ? { reasoning } : {}) } : undefined;
@@ -42,7 +42,7 @@ export function modelEvent(
 		(event.sessionId === id || event.session_id === id) &&
 		event.isSidechain !== true
 	) {
-		const model = metadataText(object(event.message).model);
+		const model = metadataText(modelRecord(event.message).model);
 		const reasoning = metadataText(event.effort);
 		return model && model !== '<synthetic>'
 			? { model, ...(reasoning ? { reasoning } : {}) }
@@ -94,7 +94,7 @@ async function tail(path: string): Promise<{ text: string; observedAt: string }>
 	const file = await open(path, 'r');
 	try {
 		const status = await file.stat();
-		const start = Math.max(0, status.size - limit);
+		const start = Math.max(0, status.size - MODEL_READ_LIMIT);
 		const buffer = Buffer.alloc(status.size - start);
 		const { bytesRead } = await file.read(buffer, 0, buffer.length, start);
 		let text = buffer.subarray(0, bytesRead).toString('utf8');
@@ -105,6 +105,70 @@ async function tail(path: string): Promise<{ text: string; observedAt: string }>
 	}
 }
 
+async function transcriptPath(
+	record: AgentRecord,
+	home: string,
+	id: string,
+): Promise<string | undefined> {
+	if (record.provider === 'claude')
+		return claudePath(join(claudeConfigDirectory(record), 'projects'), record.cwd, id);
+	const root = join(process.env.CODEX_HOME ?? join(home, '.codex'), 'sessions');
+	const key = root + ':' + id;
+	const path = paths.get(key) ?? (await codexPath(root, id));
+	if (path) paths.set(key, path);
+	return path;
+}
+
+async function readTranscriptModel(
+	provider: AgentRecord['provider'],
+	path: string,
+	id: string,
+): Promise<ModelObservation> {
+	const { text, observedAt } = await tail(path);
+	const lines = text.split('\n');
+	let model: string | undefined;
+	let reasoning: string | undefined;
+	let contextWindow: number | undefined;
+	for (const line of [...lines].reverse()) {
+		try {
+			const event: unknown = JSON.parse(line);
+			const info = modelEvent(provider, event, id);
+			if (!info?.model) continue;
+			model = info.model;
+			reasoning = info.reasoning;
+			if (provider === 'codex') contextWindow = codexContextCapacity(lines, event, id);
+			break;
+		} catch {
+			/* Partial last writes and oversized lines are not observations. */
+		}
+	}
+	return { model, reasoning, contextWindow, observedAt };
+}
+
+function selectModel(
+	provider: AgentRecord['provider'],
+	sessionId: string,
+	observation: ModelObservation | undefined,
+	native?: ModelInfo,
+): ModelInfo | undefined {
+	if (!observation) return native;
+	const { model, reasoning, contextWindow, observedAt } = observation;
+	if (
+		native &&
+		(native.model === model || Date.parse(native.observedAt) >= Date.parse(observedAt))
+	)
+		return { ...native, ...(native.model === model && reasoning ? { reasoning } : {}) };
+	if (!model) return undefined;
+	return {
+		provider,
+		sessionId,
+		model,
+		...(reasoning ? { reasoning } : {}),
+		...(contextWindow === undefined ? {} : { contextWindow }),
+		observedAt,
+	};
+}
+
 export async function readProviderModel(
 	record: AgentRecord,
 	home = homedir(),
@@ -112,121 +176,27 @@ export async function readProviderModel(
 ): Promise<ModelInfo | undefined> {
 	const id = latestSession(record)?.id;
 	if (!id || !sessionIdPattern.test(id)) return undefined;
+	if (record.provider === 'kilo')
+		return selectModel(record.provider, id, await readKiloModel(record, home, id, slug));
+	if (record.provider === 'grok')
+		return selectModel(record.provider, id, await readGrokModel(record, home, id));
 	const native =
 		record.provider === 'claude' && slug
 			? await readClaudeModel(slug, id).catch(() => undefined)
 			: undefined;
-	let model: string | undefined;
-	let reasoning: string | undefined;
-	let contextWindow: number | undefined;
-	let observedAt: string;
-	if (record.provider === 'kilo') {
-		const db = new DatabaseSync(
-			join(process.env.XDG_DATA_HOME ?? join(home, '.local', 'share'), 'kilo', 'kilo.db'),
-			{ readOnly: true },
-		);
-		try {
-			const row = object(
-				db
-					.prepare('SELECT directory, model, time_updated FROM session WHERE id = ?')
-					.get(id),
-			);
-			if (!row.model) return undefined;
-			const normalize = (path: string): string =>
-				process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path);
-			if (
-				typeof row.directory !== 'string' ||
-				normalize(row.directory) !== normalize(record.cwd)
-			)
-				return undefined;
-			const settings = object(
-				JSON.parse(typeof row.model === 'string' ? row.model : '{}') as unknown,
-			);
-			model = metadataText(settings.id);
-			const provider = metadataText(settings.providerID);
-			if (model && provider) model = metadataText(`${provider}/${model}`);
-			if (slug && model)
-				contextWindow = await readKiloCapacity(slug, id, model).catch(() => undefined);
-			reasoning = metadataText(settings.variant);
-			observedAt = new Date(Number(row.time_updated)).toISOString();
-		} finally {
-			db.close();
-		}
-	} else if (record.provider === 'grok') {
-		const path = join(
-			home,
-			'.grok',
-			'sessions',
-			encodeURIComponent(record.cwd),
-			id,
-			'summary.json',
-		);
-		const status = await stat(path);
-		if (status.size > limit) return undefined;
-		const summary = object(JSON.parse(await readFile(path, 'utf8')) as unknown);
-		model = metadataText(summary.current_model_id);
-		reasoning = metadataText(summary.reasoning_effort);
-		if (
-			typeof summary.context_window === 'number' &&
-			Number.isSafeInteger(summary.context_window) &&
-			summary.context_window > 0
-		)
-			contextWindow = summary.context_window;
-		observedAt = status.mtime.toISOString();
-	} else {
-		let path: string | undefined;
-		if (record.provider === 'claude') {
-			try {
-				path = await claudePath(
-					join(claudeConfigDirectory(record), 'projects'),
-					record.cwd,
-					id,
-				);
-			} catch (error: unknown) {
-				if (native) return native;
-				throw error;
-			}
-		} else {
-			const root = join(process.env.CODEX_HOME ?? join(home, '.codex'), 'sessions');
-			const key = `${root}:${id}`;
-			path = paths.get(key) ?? (await codexPath(root, id));
-			if (path) paths.set(key, path);
-		}
-		if (!path) return native;
-		const content = await tail(path);
-		observedAt = content.observedAt;
-		const lines = content.text.split('\n');
-		for (const line of [...lines].reverse()) {
-			try {
-				const event: unknown = JSON.parse(line);
-				const info = modelEvent(record.provider, event, id);
-				if (info?.model) {
-					model = info.model;
-					reasoning = info.reasoning;
-					if (record.provider === 'codex')
-						contextWindow = codexContextCapacity(lines, event, id);
-					break;
-				}
-			} catch {
-				/* Partial last writes and oversized lines are not observations. */
-			}
-		}
+	let path: string | undefined;
+	try {
+		path = await transcriptPath(record, home, id);
+	} catch (error: unknown) {
+		if (native) return native;
+		throw error;
 	}
-	if (
-		native &&
-		(native.model === model || Date.parse(native.observedAt) >= Date.parse(observedAt))
-	)
-		return { ...native, ...(native.model === model && reasoning ? { reasoning } : {}) };
-	return model
-		? {
-				provider: record.provider,
-				sessionId: id,
-				model,
-				...(reasoning ? { reasoning } : {}),
-				...(contextWindow === undefined ? {} : { contextWindow }),
-				observedAt,
-			}
-		: undefined;
+	return selectModel(
+		record.provider,
+		id,
+		path ? await readTranscriptModel(record.provider, path, id) : undefined,
+		native,
+	);
 }
 
 /** Throttled read-only provider inspection; cache writes merge under the profile lock. */
