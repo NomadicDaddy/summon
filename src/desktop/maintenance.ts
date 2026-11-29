@@ -13,6 +13,7 @@ import {
 	setupUsageReport,
 	setupWindowPreferences,
 } from './maintenance-controls.ts';
+import { setupMaintenanceProfile } from './maintenance-profile.ts';
 import { setupMaintenanceRevisions } from './maintenance-revisions.ts';
 import { keepFocus, type MaintenanceTab, setupMaintenanceTabs } from './maintenance-tabs.ts';
 import { setupMemberType } from './member-type.ts';
@@ -97,39 +98,20 @@ export function setupMaintenance(
 			? activitySummary(agent)
 			: 'New teammate. Registration does not start a session.';
 	};
-	// Rebuilt before every fill: a coverer must be an existing teammate, so the choices are the
-	// registered names rather than free text, and a teammate is never offered as its own coverer.
-	// Teammates on the same CLI are left out too, because cover is there to survive a provider
-	// outage and a coverer sharing the provider would go down with it. Saving enforces this as
-	// well; offering an impossible choice and then refusing it is worse than not offering it.
-	const coverOptions = (): void => {
-		const select = field('backup') as unknown as HTMLSelectElement;
-		const provider = field('provider').value;
-		select.replaceChildren(new Option('Nobody', ''));
-		for (const agent of snapshot.agents)
-			if (agent.slug !== existing && agent.provider !== provider)
-				select.append(new Option(agent.name, agent.name));
-	};
+	const profileControls = setupMaintenanceProfile({
+		field,
+		agents: () => snapshot.agents,
+		existing: () => existing,
+		captureRevisions: (profile) => revisions.fill(profile),
+		fillMemberType: memberType.fill,
+		updateProviderFields: providerFields.update,
+		markSaved: () => {
+			saved = formState();
+		},
+	});
+	const { coverOptions } = profileControls;
 	const fill = (profile: TeamProfile): void => {
-		// Captured HERE rather than beside the load, because fill runs on every teammate switch and
-		// after every successful save. Held anywhere else, switching from one teammate to another
-		// would submit the previous one's revision and refuse a save that had no conflict.
-		revisions.fill(profile);
-		for (const key of fields) field(key).value = profile[key] ?? '';
-		// AFTER the fields, never before. The choices depend on this teammate's own CLI, and calling
-		// it first filtered against whatever the provider select still showed - the form's default,
-		// Claude - so editing Morgan offered Auden, who shares his Codex provider and is the one
-		// name the rule exists to exclude, while hiding all four Claude teammates including the Carl
-		// the pairing needed. Rebuilding the options then reapplies the saved coverer, because the
-		// option has to exist before the value will take.
-		coverOptions();
-		field('backup').value = profile.backup;
-		const agent = snapshot.agents.find((entry) => entry.slug === existing);
-		const live = ['running', 'elsewhere', 'unknown'].includes(agent?.status ?? ''); // held counts
-		memberType.fill(existing === null ? null : profile, live);
-		providerFields.update();
-		saved = formState();
-		field('name').disabled = existing !== null;
+		profileControls.fill(profile);
 		get('maint-removal').hidden = existing === null;
 		for (const id of ['maint-usage-heading', 'maint-usage-refresh', 'maint-usage'])
 			get(id).hidden = existing === null;
