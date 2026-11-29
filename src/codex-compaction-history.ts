@@ -26,6 +26,47 @@ const compacted = z.object({
 
 type OpenedFile = Awaited<ReturnType<typeof open>>;
 
+type CompactedEvent = z.infer<typeof compacted>;
+type RolloutLine =
+	| { kind: 'header' | 'other' | 'invalid-compaction' }
+	| { kind: 'compaction'; event: CompactedEvent };
+
+function classifyRolloutLine(line: Buffer, bound: string, verified: boolean): RolloutLine {
+	if (line.length > MAX_LINE_BYTES) throw new Error('Codex metadata line is too large.');
+	const input: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(line));
+	if (!verified) {
+		if (header.parse(input).payload.id !== bound)
+			throw new Error('Codex rollout identity mismatch.');
+		return { kind: 'header' };
+	}
+	const event = compacted.safeParse(input);
+	if (event.success) return { kind: 'compaction', event: event.data };
+	if (input && typeof input === 'object' && 'type' in input && input.type === 'compacted')
+		return { kind: 'invalid-compaction' };
+	return { kind: 'other' };
+}
+
+async function retainCodexEvidence(
+	name: string,
+	nonce: string,
+	bound: string,
+	event: CompactedEvent,
+): Promise<void> {
+	await retainCompaction(name, {
+		provider: 'codex',
+		nonce,
+		source: 'codex-rollout',
+		phase: 'recorded',
+		identity: compactionIdentity([
+			bound,
+			event.payload.window_id,
+			event.payload.compaction_response_id,
+		]),
+		nativeAt: event.timestamp,
+		deduplication: 'native-id',
+	});
+}
+
 async function verifyHeader(file: OpenedFile, bound: string): Promise<void> {
 	let bytes = Buffer.alloc(0);
 	while (bytes.length <= MAX_LINE_BYTES) {
@@ -101,6 +142,29 @@ export function codexCompactionReader(name: string, nonce: string) {
 	const current = async (): Promise<string | undefined> =>
 		(await optionalText(join(runtimePath(name), `${nonce}.binding`))) ??
 		(await deliveryStatus(name, nonce)).thread;
+	const consumeChunk = async (
+		combined: Buffer,
+		bound: string,
+		retain: (event: CompactedEvent) => Promise<boolean>,
+	): Promise<Buffer<ArrayBuffer> | undefined> => {
+		let beginning = 0;
+		let newline: number;
+		while ((newline = combined.indexOf(10, beginning)) !== -1) {
+			const line = classifyRolloutLine(
+				combined.subarray(beginning, newline),
+				bound,
+				verified,
+			);
+			beginning = newline + 1;
+			if (line.kind === 'header') verified = true;
+			if (line.kind === 'invalid-compaction') {
+				disabled = true;
+				throw new Error('Codex compaction metadata is invalid.');
+			}
+			if (line.kind === 'compaction' && !(await retain(line.event))) return undefined;
+		}
+		return Buffer.from(combined.subarray(beginning));
+	};
 	return async (): Promise<boolean> => {
 		if (disabled) return true;
 		try {
@@ -142,73 +206,30 @@ export function codexCompactionReader(name: string, nonce: string) {
 				await verifyHeader(file, bound);
 				// Unrelated appends need no full-prefix work. Verify before retaining evidence below.
 				let prefixVerified = offset === 0 || version === before;
+				const retain = async (event: CompactedEvent): Promise<boolean> => {
+					if ((await current()) !== bound) return false;
+					await verifyHeader(file, bound);
+					if (!prefixVerified) {
+						if ((await prefixDigest(file, offset)) !== consumed.copy().digest('hex')) {
+							disabled = true;
+							throw new Error('Codex rollout consumed prefix was rewritten.');
+						}
+						prefixVerified = true;
+					}
+					await retainCodexEvidence(name, nonce, bound, event);
+					return true;
+				};
 				for (let count = 0; count < READS_PER_TICK; count++) {
 					const chunk = Buffer.alloc(READ_BYTES);
 					const { bytesRead } = await file.read(chunk, 0, chunk.length, offset);
 					if (!bytesRead) break;
-					const combined = Buffer.concat([partial, chunk.subarray(0, bytesRead)]);
-					let beginning = 0;
-					let newline: number;
-					while ((newline = combined.indexOf(10, beginning)) !== -1) {
-						if (newline - beginning > MAX_LINE_BYTES)
-							throw new Error('Codex metadata line is too large.');
-						const input: unknown = JSON.parse(
-							new TextDecoder('utf-8', { fatal: true }).decode(
-								combined.subarray(beginning, newline),
-							),
-						);
-						if (!verified) {
-							if (header.parse(input).payload.id !== bound)
-								throw new Error('Codex rollout identity mismatch.');
-							verified = true;
-						} else {
-							const event = compacted.safeParse(input);
-							if (
-								!event.success &&
-								input &&
-								typeof input === 'object' &&
-								'type' in input &&
-								input.type === 'compacted'
-							) {
-								disabled = true;
-								throw new Error('Codex compaction metadata is invalid.');
-							}
-							if (event.success) {
-								if ((await current()) !== bound) return true;
-								await verifyHeader(file, bound);
-								if (!prefixVerified) {
-									if (
-										(await prefixDigest(file, offset)) !==
-										consumed.copy().digest('hex')
-									) {
-										disabled = true;
-										throw new Error(
-											'Codex rollout consumed prefix was rewritten.',
-										);
-									}
-									prefixVerified = true;
-								}
-								await retainCompaction(name, {
-									provider: 'codex',
-									nonce,
-									source: 'codex-rollout',
-									phase: 'recorded',
-									identity: compactionIdentity([
-										bound,
-										event.data.payload.window_id,
-										event.data.payload.compaction_response_id,
-									]),
-									nativeAt: event.data.timestamp,
-									deduplication: 'native-id',
-								});
-							}
-						}
-						beginning = newline + 1;
-					}
-					partial = Buffer.from(combined.subarray(beginning));
+					const bytes = chunk.subarray(0, bytesRead);
+					const tail = await consumeChunk(Buffer.concat([partial, bytes]), bound, retain);
+					if (!tail) return true;
+					partial = tail;
 					if (partial.length > MAX_LINE_BYTES)
 						throw new Error('Codex metadata line is too large.');
-					consumed.update(chunk.subarray(0, bytesRead));
+					consumed.update(bytes);
 					offset += bytesRead;
 				}
 				version =
