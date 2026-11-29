@@ -9,7 +9,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - Development checks use eslint-plugin-perfectionist 5.14.0, Knip 6.48.0 and typescript-eslint
   8.73.0.
 - Registry notes storage and published claim checks use focused helpers with the existing APIs
-  and outcomes.
+  and outcomes. Provider startup, model readers and compaction observation now keep their
+  parsing and launch logic separate. Team Maintenance, roster rows and Room message rendering
+  have separate helpers for profile and message handling.
 
 ## [1.2.13] - 2026-11-28
 
