@@ -89,7 +89,13 @@ test('literal predicates bound paths, reject commands and distinguish existence 
 		expect((await run(['file-exists', path])).state).toBe('WEAK');
 		expect((await run(['file-exists', join(h.root, 'alias')])).state).toBe('UNVERIFIABLE');
 		expect((await run(['file-contains', path, 'expected'])).state).toBe('NOT-CONTRADICTED');
+		expect((await run(['file-line-equals', path, 2, 'expected'])).state).toBe(
+			'NOT-CONTRADICTED',
+		);
 		expect((await run(['file-line-equals', path, 2, 'other'])).state).toBe('DISPUTED');
+		expect((await run(['file-line-equals', path, 0, 'expected'])).reason).toBe(
+			'Invalid literal or line number.',
+		);
 		expect((await run(['file-exists', join(h.root, '..', 'outside')])).state).toBe(
 			'UNVERIFIABLE',
 		);
@@ -98,6 +104,13 @@ test('literal predicates bound paths, reject commands and distinguish existence 
 		);
 		expect((await run(['shell', 'echo injected'])).state).toBe('UNVERIFIABLE');
 		expect((await run(['env-equals', 'API_TOKEN', 'guess'])).state).toBe('UNVERIFIABLE');
+		expect((await run(['git-has-commit', h.root, 'a'.repeat(40)])).reason).toBe(
+			'Git could not confirm this commit; unavailable repository and missing commit are not distinguished.',
+		);
+		expect((await run(['git-has-commit', h.root, 'HEAD'])).reason).toBe(
+			'Unsupported predicate, unsafe environment name or invalid arguments.',
+		);
+		expect((await run(['tool-version', 'bun', '1.0'])).state).toBe('UNVERIFIABLE');
 		expect((await run(['file-exists', path], true)).state).toBe('UNVERIFIABLE');
 		expect((await run(['artifact-newer-than', path, 1], true)).state).toBe('NOT-CONTRADICTED');
 		await utimes(path, new Date(0), new Date(0));

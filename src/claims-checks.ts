@@ -92,150 +92,197 @@ function command(file: string, args: string[]): string {
 	}).trim();
 }
 
+type Outcome = Pick<ClaimResult, 'state' | 'reason'>;
+
+const invalidArguments: Outcome = {
+	state: 'UNVERIFIABLE',
+	reason: 'Unsupported predicate, unsafe environment name or invalid arguments.',
+};
+
+function matched(matches: boolean): Outcome {
+	return matches
+		? { state: 'NOT-CONTRADICTED', reason: 'Declared predicate matched.' }
+		: { state: 'DISPUTED', reason: 'Declared predicate did not match.' };
+}
+
+async function checkArtifactAge(args: unknown[], root: string): Promise<Outcome> {
+	const [, path, days] = args;
+	if (
+		args.length !== 3 ||
+		typeof days !== 'number' ||
+		!Number.isFinite(days) ||
+		days <= 0 ||
+		days > 365
+	)
+		return invalidArguments;
+	const stat = await lstat(await claimPath(path, root));
+	const age = Date.now() - stat.mtimeMs;
+	if (!stat.isFile() || age < 0)
+		return {
+			state: 'UNVERIFIABLE',
+			reason: 'Artifact must be a regular file without a future timestamp.',
+		};
+	return {
+		state: age <= days * 86400000 ? 'NOT-CONTRADICTED' : 'DISPUTED',
+		reason: 'Checks artifact modification time only; it does not establish that the duty was performed.',
+	};
+}
+
+async function checkRoomMessage(args: unknown[]): Promise<Outcome> {
+	const [, id, text] = args;
+	if (args.length !== 3 || !Number.isSafeInteger(id) || typeof text !== 'string' || !text.length)
+		return invalidArguments;
+	const event = (await localEvents()).find((item) => item.id === id);
+	return matched(event?.sender.kind === 'user' && event.text.includes(text));
+}
+
+async function checkFileExists(args: unknown[], root: string): Promise<Outcome> {
+	if (args.length !== 2) return invalidArguments;
+	const path = await claimPath(args[1], root);
+	try {
+		await lstat(path);
+	} catch (error: unknown) {
+		if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+			return { state: 'DISPUTED', reason: 'Declared path does not exist.' };
+		throw error;
+	}
+	return {
+		state: 'WEAK',
+		reason: 'Existence alone does not establish identity, current configuration or behavior.',
+	};
+}
+
+async function checkText(args: unknown[], root: string): Promise<Outcome> {
+	const [kind, target, value, literal] = args;
+	if (args.length !== (kind === 'file-contains' ? 3 : 4)) return invalidArguments;
+	const path = await claimPath(target, root);
+	const stat = await lstat(path);
+	if (!stat.isFile() || stat.size > 512000)
+		return { state: 'UNVERIFIABLE', reason: 'Target is not a bounded text file.' };
+	const text = await readFile(path, 'utf8');
+	if (text.includes('\0')) return { state: 'UNVERIFIABLE', reason: 'Binary target refused.' };
+	if (kind === 'file-contains' && typeof value === 'string' && value.length > 0)
+		return matched(text.includes(value));
+	if (
+		kind === 'file-line-equals' &&
+		Number.isSafeInteger(value) &&
+		Number(value) > 0 &&
+		typeof literal === 'string'
+	)
+		return matched(text.split(/\r?\n/)[Number(value) - 1] === literal);
+	return { state: 'UNVERIFIABLE', reason: 'Invalid literal or line number.' };
+}
+
+async function checkGitCommit(args: unknown[], root: string): Promise<Outcome> {
+	const [, target, hash] = args;
+	if (args.length !== 3 || typeof hash !== 'string' || !/^[a-f0-9]{40}$/i.test(hash))
+		return invalidArguments;
+	const path = await claimPath(target, root);
+	try {
+		command('git', [
+			'--no-pager',
+			'-c',
+			'protocol.allow=never',
+			'-c',
+			'core.fsmonitor=false',
+			'-C',
+			path,
+			'cat-file',
+			'-e',
+			hash + '^{commit}',
+		]);
+		return matched(true);
+	} catch {
+		return {
+			state: 'UNVERIFIABLE',
+			reason: 'Git could not confirm this commit; unavailable repository and missing commit are not distinguished.',
+		};
+	}
+}
+
+function checkToolVersion(args: unknown[]): Outcome {
+	const [, tool, required] = args;
+	if (
+		args.length !== 3 ||
+		(tool !== 'bun' && tool !== 'git') ||
+		typeof required !== 'string' ||
+		!/^\d+\.\d+\.\d+$/.test(required)
+	)
+		return invalidArguments;
+	const version = tool === 'bun' ? Bun.version : command('git', ['--version']);
+	const actual = /\d+\.\d+\.\d+/.exec(version)?.[0];
+	if (!actual)
+		return { state: 'UNVERIFIABLE', reason: 'Tool did not provide a numeric version.' };
+	const parts = actual.split('.').map(Number);
+	const minimum = required.split('.').map(Number);
+	const difference =
+		parts.map((part, i) => part - (minimum[i] ?? 0)).find((part) => part !== 0) ?? 0;
+	return matched(difference >= 0);
+}
+
+function checkEnvironment(args: unknown[]): Outcome {
+	const [, name, value] = args;
+	if (
+		args.length !== 3 ||
+		typeof name !== 'string' ||
+		!['LANG', 'TZ', 'NODE_ENV', 'BUN_ENV', 'XDG_CONFIG_HOME'].includes(name) ||
+		typeof value !== 'string'
+	)
+		return invalidArguments;
+	if (process.platform !== 'win32')
+		return { state: 'UNVERIFIABLE', reason: 'HKCU environment is available only on Windows.' };
+	const output = command(resolve(process.env.SystemRoot ?? 'C:/Windows', 'System32/reg.exe'), [
+		'query',
+		'HKCU\\Environment',
+		'/v',
+		name,
+	]);
+	const stored = /REG_(?:EXPAND_)?SZ\s+(.*)/.exec(output)?.[1];
+	return matched(stored === value);
+}
+
+function checkPredicate(args: unknown[], root: string): Outcome | Promise<Outcome> {
+	switch (args[0]) {
+		case 'artifact-newer-than':
+			return checkArtifactAge(args, root);
+		case 'room-message-says':
+			return checkRoomMessage(args);
+		case 'file-exists':
+			return checkFileExists(args, root);
+		case 'file-contains':
+		case 'file-line-equals':
+			return checkText(args, root);
+		case 'git-has-commit':
+			return checkGitCommit(args, root);
+		case 'tool-version':
+			return checkToolVersion(args);
+		case 'env-equals':
+			return checkEnvironment(args);
+		default:
+			return invalidArguments;
+	}
+}
+
 export async function checkClaim(claim: Claim, root: string): Promise<ClaimResult> {
-	const result = (state: ClaimResult['state'], reason: string): ClaimResult => ({
+	let outcome: Outcome;
+	try {
+		outcome =
+			claim.duty && claim.check[0] !== 'artifact-newer-than'
+				? {
+						state: 'UNVERIFIABLE',
+						reason: 'Duties require an artifact-newer-than predicate.',
+					}
+				: await checkPredicate(claim.check, root);
+	} catch {
+		outcome = {
+			state: 'UNVERIFIABLE',
+			reason: 'Target inaccessible, outside scope, or check failed; no file contents or command output retained.',
+		};
+	}
+	return {
 		id: claim.id,
 		text: claim.text,
-		state,
-		reason,
+		...outcome,
 		checkedAt: new Date().toISOString(),
-	});
-	const [kind, arg, value, literal] = claim.check;
-	try {
-		if (claim.duty && kind !== 'artifact-newer-than')
-			return result('UNVERIFIABLE', 'Duties require an artifact-newer-than predicate.');
-		let matches: boolean;
-		if (
-			kind === 'artifact-newer-than' &&
-			claim.check.length === 3 &&
-			typeof value === 'number' &&
-			Number.isFinite(value) &&
-			value > 0 &&
-			value <= 365
-		) {
-			const stat = await lstat(await claimPath(arg, root));
-			const age = Date.now() - stat.mtimeMs;
-			if (!stat.isFile() || age < 0)
-				return result(
-					'UNVERIFIABLE',
-					'Artifact must be a regular file without a future timestamp.',
-				);
-			return result(
-				age <= value * 86400000 ? 'NOT-CONTRADICTED' : 'DISPUTED',
-				'Checks artifact modification time only; it does not establish that the duty was performed.',
-			);
-		} else if (
-			kind === 'room-message-says' &&
-			claim.check.length === 3 &&
-			Number.isSafeInteger(arg) &&
-			typeof value === 'string' &&
-			value.length > 0
-		) {
-			const event = (await localEvents()).find((item) => item.id === arg);
-			matches = event?.sender.kind === 'user' && event.text.includes(value);
-		} else if (kind === 'file-exists' && claim.check.length === 2) {
-			const path = await claimPath(arg, root);
-			try {
-				await lstat(path);
-			} catch (e: unknown) {
-				if (e instanceof Error && 'code' in e && e.code === 'ENOENT')
-					return result('DISPUTED', 'Declared path does not exist.');
-				throw e;
-			}
-			return result(
-				'WEAK',
-				'Existence alone does not establish identity, current configuration or behavior.',
-			);
-		} else if (
-			(kind === 'file-contains' && claim.check.length === 3) ||
-			(kind === 'file-line-equals' && claim.check.length === 4)
-		) {
-			const path = await claimPath(arg, root);
-			const stat = await lstat(path);
-			if (!stat.isFile() || stat.size > 512000)
-				return result('UNVERIFIABLE', 'Target is not a bounded text file.');
-			const text = await readFile(path, 'utf8');
-			if (text.includes('\0')) return result('UNVERIFIABLE', 'Binary target refused.');
-			if (kind === 'file-contains' && typeof value === 'string' && value.length > 0)
-				matches = text.includes(value);
-			else if (
-				kind === 'file-line-equals' &&
-				Number.isSafeInteger(value) &&
-				Number(value) > 0 &&
-				typeof literal === 'string'
-			)
-				matches = text.split(/\r?\n/)[Number(value) - 1] === literal;
-			else return result('UNVERIFIABLE', 'Invalid literal or line number.');
-		} else if (
-			kind === 'git-has-commit' &&
-			claim.check.length === 3 &&
-			typeof value === 'string' &&
-			/^[a-f0-9]{40}$/i.test(value)
-		) {
-			const path = await claimPath(arg, root);
-			try {
-				command('git', [
-					'--no-pager',
-					'-c',
-					'protocol.allow=never',
-					'-c',
-					'core.fsmonitor=false',
-					'-C',
-					path,
-					'cat-file',
-					'-e',
-					`${value}^{commit}`,
-				]);
-				matches = true;
-			} catch {
-				return result(
-					'UNVERIFIABLE',
-					'Git could not confirm this commit; unavailable repository and missing commit are not distinguished.',
-				);
-			}
-		} else if (
-			kind === 'tool-version' &&
-			claim.check.length === 3 &&
-			(arg === 'bun' || arg === 'git') &&
-			typeof value === 'string' &&
-			/^\d+\.\d+\.\d+$/.test(value)
-		) {
-			const version = arg === 'bun' ? Bun.version : command('git', ['--version']);
-			const actual = /\d+\.\d+\.\d+/.exec(version)?.[0];
-			if (!actual) return result('UNVERIFIABLE', 'Tool did not provide a numeric version.');
-			const parts = actual.split('.').map(Number),
-				minimum = value.split('.').map(Number);
-			const difference =
-				parts.map((part, i) => part - (minimum[i] ?? 0)).find((part) => part !== 0) ?? 0;
-			matches = difference >= 0;
-		} else if (
-			kind === 'env-equals' &&
-			claim.check.length === 3 &&
-			typeof arg === 'string' &&
-			['LANG', 'TZ', 'NODE_ENV', 'BUN_ENV', 'XDG_CONFIG_HOME'].includes(arg) &&
-			typeof value === 'string'
-		) {
-			if (process.platform !== 'win32')
-				return result('UNVERIFIABLE', 'HKCU environment is available only on Windows.');
-			const output = command(
-				resolve(process.env.SystemRoot ?? 'C:/Windows', 'System32/reg.exe'),
-				['query', 'HKCU\\Environment', '/v', arg],
-			);
-			const stored = /REG_(?:EXPAND_)?SZ\s+(.*)/.exec(output)?.[1];
-			matches = stored === value;
-		} else
-			return result(
-				'UNVERIFIABLE',
-				'Unsupported predicate, unsafe environment name or invalid arguments.',
-			);
-		return result(
-			matches ? 'NOT-CONTRADICTED' : 'DISPUTED',
-			matches ? 'Declared predicate matched.' : 'Declared predicate did not match.',
-		);
-	} catch {
-		return result(
-			'UNVERIFIABLE',
-			'Target inaccessible, outside scope, or check failed; no file contents or command output retained.',
-		);
-	}
+	};
 }
