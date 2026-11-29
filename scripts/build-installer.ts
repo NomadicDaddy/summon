@@ -80,6 +80,8 @@ await run(
 	[process.execPath, 'install', '--production', '--frozen-lockfile', '--ignore-scripts'],
 	application,
 );
+const { removeInstallerBinLinks } = await import('./installer-payload.ts');
+await removeInstallerBinLinks(application);
 // Ship application libraries, including Electron's runtime and licenses. Bun and pwsh are external.
 await cp(
 	join(root, 'node_modules/electron/dist'),

@@ -1,13 +1,23 @@
 import { afterAll, expect, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+	copyFile,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	rm,
+	rmdir,
+	writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { checkInstallerPayload } from '../scripts/installer-payload.ts';
+import { checkInstallerPayload, removeInstallerBinLinks } from '../scripts/installer-payload.ts';
 import { runtimePrerequisites } from '../src/runtime-prerequisites.ts';
 
+const extractZipLicense = 'node_modules/@electron-internal/extract-zip/LICENSE';
 const root = await mkdtemp(join(tmpdir(), 'summon-payload-contract-'));
 afterAll(async () => {
 	await rm(root, { recursive: true, force: true });
@@ -36,6 +46,9 @@ async function fixture() {
 		await mkdir(dirname(join(payload, path)), { recursive: true });
 		await writeFile(join(payload, path), 'fixture only; never executed or distributed');
 	}
+	const license = join(payload, 'app', extractZipLicense);
+	await mkdir(dirname(license), { recursive: true });
+	await copyFile(new URL(`../${extractZipLicense}`, import.meta.url), license);
 	return payload;
 }
 
@@ -60,9 +73,20 @@ async function manifest(payload: string) {
 test('payload check retains Electron/library license assets and verifies hashes', async () => {
 	const payload = await fixture();
 	await manifest(payload);
-	expect(await checkInstallerPayload(payload)).toBe(16);
+	expect(await checkInstallerPayload(payload)).toBe(17);
 	await writeFile(join(payload, 'app/src/cli.ts'), 'tampered');
 	await rejects(checkInstallerPayload(payload), /Payload mismatch/);
+});
+
+test('the extract-zip license must be present and complete even if the manifest agrees', async () => {
+	const payload = await fixture();
+	const license = join(payload, 'app', extractZipLicense);
+	await rm(license);
+	await manifest(payload);
+	await rejects(checkInstallerPayload(payload), /Missing library\/launch asset: .*extract-zip/);
+	await writeFile(license, 'MIT License\n');
+	await manifest(payload);
+	await rejects(checkInstallerPayload(payload), /Expected the complete upstream license/);
 });
 
 test('payload check refuses a runtime even when accurately included in the manifest', async () => {
@@ -77,6 +101,49 @@ test('payload check refuses a runtime even when accurately included in the manif
 		await manifest(payload);
 		await rejects(checkInstallerPayload(payload), /Bundled runtime\/shell\/CLI refused/);
 	}
+});
+
+test('staging removes the generated bin links and keeps the actual Electron executable', async () => {
+	const payload = await fixture();
+	const application = join(payload, 'app');
+	const bin = join(application, 'node_modules/.bin');
+	await mkdir(bin);
+	await writeFile(join(bin, 'electron.exe'), 'shim fixture');
+	await writeFile(join(bin, 'electron.bunx'), 'shim metadata fixture');
+	await removeInstallerBinLinks(application);
+	await rejects(readdir(bin), { code: 'ENOENT' });
+	await manifest(payload);
+	expect(await checkInstallerPayload(payload)).toBe(17);
+});
+
+test('payload check refuses an empty bin-link directory and loose shim metadata', async () => {
+	const payload = await fixture();
+	const bin = join(payload, 'app/node_modules/.BIN');
+	await mkdir(bin);
+	await manifest(payload);
+	await rejects(checkInstallerPayload(payload), /Bundled bin-link entry refused/);
+	await rmdir(bin);
+	await writeFile(
+		join(payload, 'app/node_modules/electron/launch.BUNX'),
+		'shim metadata fixture',
+	);
+	await manifest(payload);
+	await rejects(checkInstallerPayload(payload), /Bundled bin-link entry refused/);
+});
+
+test('payload check refuses the pinned Bun shim digest outside the bin-link directory', async () => {
+	const payload = await fixture();
+	const index = join(payload, 'installer-build.json');
+	await manifest(payload);
+	const original = await readFile(index, 'utf8');
+	await writeFile(
+		index,
+		original.replace(
+			/"sha256":"[a-f0-9]{64}"/,
+			'"sha256":"3575a371083c9257d492febad868169684f3fc6f2769b6b7b2b9bdab76a62146"',
+		),
+	);
+	await rejects(checkInstallerPayload(payload), /Bundled Bun bin-link shim refused/);
 });
 
 test('omitting Electron license material or adding an unmanifested file fails closed', async () => {
