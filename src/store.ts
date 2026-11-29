@@ -5,14 +5,15 @@ import type { ModelInfo } from './model-info.ts';
 
 import { claudeConfigDirectory, claudeSessionMatches } from './claude-config.ts';
 import { authorizeNewTeammate } from './claude-delivery.ts';
-import { atomicWrite, locked, missing, optionalText, type WriteProgress } from './mail-files.ts';
+import { locked, missing, type WriteProgress } from './mail-files.ts';
 import { effectiveMember } from './member-role.ts';
-import { assertNotesLimit } from './notes-limit.ts';
 import { writeMemberIdentity } from './operator-member-identity.ts';
 import { storageRoot } from './storage-root.ts';
+import { notesPath } from './store-notes.ts';
 import { isAgentRecord } from './store-validation.ts';
 
 export { storageRoot, teamLabel } from './storage-root.ts';
+export { appendNote, notesPath, readNotes } from './store-notes.ts';
 
 export const providers = ['codex', 'claude', 'grok', 'kilo'] as const;
 export type Provider = (typeof providers)[number];
@@ -106,30 +107,6 @@ export async function listAgentSlugs(): Promise<string[]> {
 		}
 	}
 	return slugs.sort((left, right) => left.localeCompare(right));
-}
-
-/** Markdown beside the record, holding the notes that accumulate as sessions run. */
-export function notesPath(slug: string): string {
-	return join(storageRoot(), `${slug}.md`);
-}
-
-/** Append to a teammate's durable notes under the shared notes lock. */
-export async function appendNote(slug: string, note: string): Promise<void> {
-	const target = notesPath(slug);
-	await locked(`${target}.lock`, async () => {
-		const existing = (await optionalText(target)) ?? '';
-		const separator = existing === '' || existing.endsWith('\n') ? '' : '\n';
-		const updated = `${existing}${separator}${note.trim()}\n`;
-		assertNotesLimit(updated);
-		await atomicWrite(target, updated);
-	});
-}
-
-/** Startup includes the complete bounded active notes; oversized files require owner compaction. */
-export async function readNotes(slug: string): Promise<string> {
-	const text = await readFile(notesPath(slug), 'utf8').catch(() => '');
-	assertNotesLimit(text);
-	return text;
 }
 
 export function newRecord(name: string, cwd: string, provider: Provider): AgentRecord {
