@@ -49,7 +49,9 @@ test('default selection is read-only until an empty installation initializes und
 	expect(await Bun.file(join(base, '.team-layout.json')).exists()).toBe(false);
 	await initializeStore();
 	expect(JSON.parse(await readFile(join(base, '.team-layout.json'), 'utf8'))).toEqual(ready);
-	expect(await readFile(join(selected, 'AGENTS.md'), 'utf8')).toContain('Join the summon team');
+	expect(await readFile(join(selected, 'JOIN TEAM.md'), 'utf8')).toContain(
+		'Join the summon team',
+	);
 	expect((await readdir(base)).sort()).toEqual(['.team-layout.json', 'team-default']);
 	await initializeStore();
 	expect((await readdir(base)).sort()).toEqual(['.team-layout.json', 'team-default']);
@@ -77,7 +79,9 @@ test('simultaneous cold starts leave one complete layout or an explicit safe ref
 	await assertStorageLayout();
 	expect(JSON.parse(await readFile(join(base, '.team-layout.json'), 'utf8'))).toEqual(ready);
 	expect((await readdir(base)).sort()).toEqual(['.team-layout.json', 'team-default']);
-	expect(await readFile(join(selected, 'AGENTS.md'), 'utf8')).toContain('Join the summon team');
+	expect(await readFile(join(selected, 'JOIN TEAM.md'), 'utf8')).toContain(
+		'Join the summon team',
+	);
 });
 
 test('a cold CLI initializes the new default path without requiring an explicit SUMMON_HOME', async () => {
@@ -100,7 +104,9 @@ test('a cold CLI initializes the new default path without requiring an explicit 
 	expect(code).toBe(0);
 	expect(output).toContain('summon <name>');
 	expect(await Bun.file(join(selected, 'AGENTS.md')).exists()).toBe(true);
+	expect(await Bun.file(join(selected, 'JOIN TEAM.md')).exists()).toBe(true);
 	expect(await Bun.file(join(base, 'AGENTS.md')).exists()).toBe(false);
+	expect(await Bun.file(join(base, 'JOIN TEAM.md')).exists()).toBe(false);
 });
 
 test('read-only CLI routing refuses legacy storage without initializing a second team', async () => {
@@ -151,6 +157,7 @@ test('pending, unsupported, malformed and oversized markers refuse without touch
 		await rejects(initializeStore(), /Team storage is not ready/);
 		expect(await readFile(join(selected, 'alpha.md'), 'utf8')).toBe('unchanged notes');
 		expect(await Bun.file(join(selected, 'AGENTS.md')).exists()).toBe(false);
+		expect(await Bun.file(join(selected, 'JOIN TEAM.md')).exists()).toBe(false);
 	}
 });
 
@@ -201,7 +208,7 @@ test('named stores remain siblings and pending base operations fence their start
 	await configureStorage(['--team', 'two']);
 	await initializeStore();
 	expect(storageRoot()).toBe(join(base, 'team-two'));
-	expect(await readdir(join(base, 'team-one'))).toEqual(['AGENTS.md']);
+	expect(await readdir(join(base, 'team-one'))).toEqual(['AGENTS.md', 'JOIN TEAM.md']);
 	await marked({ ...ready, state: 'pending' });
 	await rejects(configureStorage(['--team', 'one']), /incomplete/);
 });
@@ -212,7 +219,7 @@ test('custom selected stores are exact and named selection requires an explicit 
 	delete process.env.SUMMON_TEAMS_HOME;
 	await initializeStore();
 	expect(storageRoot()).toBe(custom);
-	expect(await readdir(custom)).toEqual(['AGENTS.md']);
+	expect(await readdir(custom)).toEqual(['AGENTS.md', 'JOIN TEAM.md']);
 	await configureStorage(['--team']);
 	expect(selectedTeamsBase()).toBeUndefined();
 	expect(process.env.SUMMON_TEAMS_HOME).toBeUndefined();
@@ -226,6 +233,7 @@ test('window startup rejects old arguments and retains a standalone custom store
 		/Open the team window/,
 	);
 	expect(await Bun.file(join(custom, 'AGENTS.md')).exists()).toBe(false);
+	expect(await Bun.file(join(custom, 'JOIN TEAM.md')).exists()).toBe(false);
 	expect(
 		await prepareTeamWindowStorage([custom, 'bun', 'cli', standaloneBaseArgument, 'receipt']),
 	).toEqual(['bun', 'cli', 'receipt']);

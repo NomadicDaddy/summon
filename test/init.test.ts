@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, rmdir, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
 const roots: string[] = [];
+const instructionFiles = ['AGENTS.md', 'JOIN TEAM.md'];
 
 afterEach(async () => {
 	for (const root of roots.splice(0)) {
@@ -32,37 +33,68 @@ async function initialize(root: string, args = ['--help']): Promise<number> {
 	return child.exited;
 }
 
-test('help installs missing instructions, replaces drift, and leaves matching copies untouched', async () => {
+async function expectBundledInstructions(root: string): Promise<void> {
+	for (const name of instructionFiles) {
+		expect(await readFile(join(root, name))).toEqual(
+			await readFile(resolve(import.meta.dir, '../templates', `${name}.template`)),
+		);
+	}
+}
+
+test('help installs both instructions, replaces drift, and leaves matching copies untouched', async () => {
 	const root = await fixture();
 	expect(await initialize(root)).toBe(0);
-	const destination = join(root, 'AGENTS.md');
-	expect(await readFile(destination, 'utf8')).toBe(
-		await readFile(resolve(import.meta.dir, '../templates/AGENTS.md.template'), 'utf8'),
-	);
-	await writeFile(destination, 'My local teammate instructions.\n');
+	await expectBundledInstructions(root);
+	for (const name of instructionFiles) {
+		await writeFile(join(root, name), 'My local teammate instructions.\n');
+	}
 	expect(await initialize(root)).toBe(0);
-	expect(await readFile(destination, 'utf8')).toBe(
-		await readFile(resolve(import.meta.dir, '../templates/AGENTS.md.template'), 'utf8'),
-	);
+	await expectBundledInstructions(root);
 	const oldTime = new Date('2000-01-01T00:00:00Z');
-	await utimes(destination, oldTime, oldTime);
-	const before = (await stat(destination)).mtimeMs;
+	const destinations = instructionFiles.map((name) => join(root, name));
+	await Promise.all(destinations.map((path) => utimes(path, oldTime, oldTime)));
+	const before = await Promise.all(destinations.map(async (path) => (await stat(path)).mtimeMs));
 	expect(await initialize(root, ['--skills', 'status'])).toBe(0);
-	expect((await stat(destination)).mtimeMs).toBe(before);
+	expect(await Promise.all(destinations.map(async (path) => (await stat(path)).mtimeMs))).toEqual(
+		before,
+	);
 });
 
-test('simultaneous initialization succeeds without replacing instructions', async () => {
+test('a blocked join guide preserves the previous instructions and a retry repairs both copies', async () => {
+	const root = await fixture();
+	const guide = join(root, 'JOIN TEAM.md');
+	const agents = join(root, 'AGENTS.md');
+	const previous = '# Join the summon team\n\nPrevious instructions.\n';
+	await mkdir(guide, { recursive: true });
+	await writeFile(agents, previous);
+	expect(await initialize(root)).toBe(1);
+	expect(await readFile(agents, 'utf8')).toBe(previous);
+	await rmdir(guide);
+	expect(await initialize(root)).toBe(0);
+	await expectBundledInstructions(root);
+});
+
+test('simultaneous initialization installs both complete instructions', async () => {
 	const root = await fixture();
 	expect(await Promise.all([initialize(root), initialize(root)])).toEqual([0, 0]);
-	expect(await readFile(join(root, 'AGENTS.md'), 'utf8')).toBe(
-		await readFile(resolve(import.meta.dir, '../templates/AGENTS.md.template'), 'utf8'),
-	);
+	await expectBundledInstructions(root);
+});
+
+test('initialization preserves the notes for a teammate named join', async () => {
+	const root = await fixture();
+	await mkdir(root);
+	const notesPath = join(root, 'join.md');
+	const notes = 'Existing teammate notes.\n';
+	await writeFile(notesPath, notes);
+	expect(await initialize(root)).toBe(0);
+	expect(await readFile(notesPath, 'utf8')).toBe(notes);
+	await expectBundledInstructions(root);
 });
 
 test('even an invalid invocation installs instructions and storage errors are reported', async () => {
 	const root = await fixture();
 	expect(await initialize(root, ['--unknown'])).toBe(1);
-	expect(await readFile(join(root, 'AGENTS.md'), 'utf8')).toContain('Join the summon team');
+	await expectBundledInstructions(root);
 	const blocked = await fixture();
 	await mkdir(dirname(blocked), { recursive: true });
 	await writeFile(blocked, 'A file cannot be a storage directory.');

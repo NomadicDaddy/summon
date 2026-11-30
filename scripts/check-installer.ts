@@ -22,7 +22,9 @@ await probe(
 );
 if (
 	!(await Bun.file(join(root, 'store/team-default/AGENTS.md')).exists()) ||
-	(await Bun.file(join(root, 'store/AGENTS.md')).exists())
+	!(await Bun.file(join(root, 'store/team-default/JOIN TEAM.md')).exists()) ||
+	(await Bun.file(join(root, 'store/AGENTS.md')).exists()) ||
+	(await Bun.file(join(root, 'store/JOIN TEAM.md')).exists())
 )
 	throw new Error('Installed CLI did not initialize the selected default-team subfolder.');
 await checkInstallerNative(payload);

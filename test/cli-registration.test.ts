@@ -54,6 +54,9 @@ describe('named CLI sessions', () => {
 		expect(await readFile(join(records, 'AGENTS.md'), 'utf8')).toBe(
 			await readFile(resolve(import.meta.dir, '../templates/AGENTS.md.template'), 'utf8'),
 		);
+		expect(await readFile(join(records, 'JOIN TEAM.md'), 'utf8')).toBe(
+			await readFile(resolve(import.meta.dir, '../templates/JOIN TEAM.md.template'), 'utf8'),
+		);
 		expect(result.code).toBe(0);
 		expect(result.stderr).toBe('');
 		expect(result.launches).toHaveLength(1);
@@ -242,7 +245,7 @@ describe('named CLI sessions', () => {
 			expect(result.code).toBe(1);
 			expect(result.stderr).toContain('--using must be claude, codex, grok, or kilo');
 			expect(result.launches).toEqual([]);
-			expect(await readdir(records)).toEqual(['AGENTS.md']);
+			expect(await readdir(records)).toEqual(['AGENTS.md', 'JOIN TEAM.md']);
 		}
 	});
 

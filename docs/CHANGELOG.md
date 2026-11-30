@@ -14,6 +14,13 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   parsing and launch logic separate. Team Maintenance, roster rows and Room message rendering
   have separate helpers for profile and message handling.
 
+## [1.2.16] - 2026-11-30
+
+### Changed
+
+- To register an already-running agent, point it at `JOIN TEAM.md` in the selected team registry.
+  `AGENTS.md` holds the standing teammate instructions and links to the join guide.
+
 ## [1.2.15] - 2026-11-30
 
 ### Added

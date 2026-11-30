@@ -19,14 +19,18 @@ afterEach(async () => {
 test('named team initializes only its own store, preserves default data, and reuses canonical names', async () => {
 	await fixture.seed('claude');
 	await writeFile(join(fixture.records, 'AGENTS.md'), 'default sentinel');
+	await writeFile(join(fixture.records, 'JOIN TEAM.md'), 'default guide sentinel');
 	const initial = await readFile(join(fixture.records, 'member.json'), 'utf8');
 	const launch = await fixture.invoke(['--team', 'Testing']);
 	expect(launch.code).toBe(0);
 	const target = join(fixture.teams, 'team-testing');
 	expect(launch.launches[0]?.cmd).toContain(target);
 	expect(await readFile(join(fixture.records, 'AGENTS.md'), 'utf8')).toBe('default sentinel');
+	expect(await readFile(join(fixture.records, 'JOIN TEAM.md'), 'utf8')).toBe(
+		'default guide sentinel',
+	);
 	expect(await readFile(join(fixture.records, 'member.json'), 'utf8')).toBe(initial);
-	expect((await readdir(target)).sort()).toEqual(['AGENTS.md', 'runtime']);
+	expect((await readdir(target)).sort()).toEqual(['AGENTS.md', 'JOIN TEAM.md', 'runtime']);
 	expect((await fixture.invoke(['--team', 'testing'])).launches[0]?.cmd).toContain(target);
 	expect((await fixture.invoke(['--team'])).launches[0]?.cmd).toContain(fixture.records);
 	for (const name of ['runtime', 'con']) {

@@ -235,10 +235,11 @@ package. It checks session locks, process identity, terminal or Electron team-wi
 `--same-window`, and provider wrappers may not be confirmed online; this report does not override
 summon's duplicate-session protection.
 
-Write-capable summon invocations synchronize teammate registration instructions at `~/.summon/team-default/AGENTS.md`
-(or under `SUMMON_HOME`) with the bundled `templates/AGENTS.md.template`. Missing or different copies
-are replaced; matching copies are left untouched. Point an already-running agent at this file to have
-it register itself as a teammate. Keep agent-specific context in its own record and notes.
+Write-capable summon invocations synchronize `AGENTS.md` and `JOIN TEAM.md` in the selected team registry
+with their bundled templates. The default registry is `~/.summon/team-default`, and `SUMMON_HOME`
+can select an exact store. Missing or different copies are replaced; matching copies are left untouched.
+To register an already-running agent as a teammate, point it at `JOIN TEAM.md` in the selected registry.
+Use `AGENTS.md` for standing teammate instructions and keep agent-specific context in its own record and notes.
 
 ```sh
 # Show registered agents without opening a session.

@@ -67,7 +67,7 @@ test.each(['', '\n', 'n\n', 'quit\n', 'maybe\n'])(
 		expect(result.stdout).toContain('Create a new agent?');
 		expect(result.stdout).toContain('Cancelled');
 		expect(result.launches).toEqual([]);
-		expect(await readdir(join(root, 'agents'))).toEqual(['AGENTS.md']);
+		expect(await readdir(join(root, 'agents'))).toEqual(['AGENTS.md', 'JOIN TEAM.md']);
 	},
 );
 

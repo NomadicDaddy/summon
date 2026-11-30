@@ -1,6 +1,6 @@
 {
 	"name": "summon",
-	"version": "1.2.15",
+	"version": "1.2.16",
 	"summonStorageLayout": 1,
 	"license": "FSL-1.1-ALv2",
 	"description": "Open named Claude Code, Codex, Grok Build, or Kilo sessions in a shared terminal window or team workspace.",
@@ -15,6 +15,7 @@
 		"src/desktop/*",
 		"src/*.ts",
 		"templates/AGENTS.md.template",
+		"templates/JOIN TEAM.md.template",
 		"scripts/require-bun.ts",
 		"scripts/installed-launch.ts",
 		"scripts/install-electron.ts",
