@@ -101,6 +101,33 @@ test('rest diagnostics retain only the slowest eight owners and account for the 
 	expect(diagnostic.otherOwnersMs).toBeGreaterThanOrEqual(0);
 }, 15000);
 
+test('rest diagnostics separate snapshot, evidence and recheck for ready owners', async () => {
+	expect((await fixture.run(['--rest', 'ready'], 'alpha')).code).toBe(0);
+	const saved = await readRest('alpha');
+	const team = new Team(
+		'bun',
+		'cli.ts',
+		() => {},
+		() => {
+			throw new Error('No diagnostic test may start a provider');
+		},
+	);
+	let diagnostic: RestScanDiagnostic | undefined;
+	await tickRest(team, undefined, (value) => {
+		diagnostic = value;
+	});
+	const alpha = diagnostic?.slowestOwners.find((owner) => owner.name === 'alpha');
+	const beta = diagnostic?.slowestOwners.find((owner) => owner.name === 'beta');
+	expect(alpha?.wakeChecks?.snapshotMs).toBeGreaterThanOrEqual(0);
+	expect(alpha?.wakeChecks?.evidenceMs).toBeGreaterThanOrEqual(0);
+	expect(alpha?.wakeChecks?.evidence.roomMs).toBeGreaterThanOrEqual(0);
+	expect(alpha?.wakeChecks?.recheckMs).toBeGreaterThanOrEqual(0);
+	expect(beta?.wakeChecks?.snapshotMs).toBeGreaterThanOrEqual(0);
+	expect(beta?.wakeChecks?.evidenceMs).toBeUndefined();
+	expect(beta?.wakeChecks?.recheckMs).toBeUndefined();
+	expect(await readRest('alpha')).toEqual(saved);
+});
+
 test('readiness with a configured PM and Telegram stays local and releases its lock', async () => {
 	const pm = await loadAgent('beta');
 	if (!pm) throw new Error('Missing fixture PM');

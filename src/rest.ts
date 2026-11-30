@@ -45,11 +45,25 @@ export async function readRest(name: string): Promise<RestState | undefined> {
 }
 const save = (name: string, state: RestState) => atomicWrite(path(name), JSON.stringify(state));
 
+export interface RestRefreshTiming {
+	evidence: RestEvidenceTiming;
+	snapshotMs?: number;
+	evidenceMs?: number;
+	recheckMs?: number;
+}
+
 export async function refreshRest(
 	name: string,
-	timing?: RestEvidenceTiming,
+	timing?: RestRefreshTiming,
 ): Promise<RestState | undefined> {
 	ownMailbox(name);
+	let started = timing ? performance.now() : 0;
+	const mark = (stage: 'snapshotMs' | 'evidenceMs' | 'recheckMs'): void => {
+		if (!timing) return;
+		const now = performance.now();
+		timing[stage] = Math.round(now - started);
+		started = now;
+	};
 	// Polling may skip writes, but must observe an existing confirmation lock before state.
 	const held = await optionalText(`${path(name)}.lock`).catch((error: unknown) => {
 		if (['EPERM', 'EBUSY', 'EACCES'].includes(errorCode(error) ?? '')) return 'uncertain';
@@ -57,7 +71,10 @@ export async function refreshRest(
 	});
 	if (held === undefined) {
 		const current = await readRest(name);
-		if (!current || !['ready', 'stopped'].includes(current.mode)) return current;
+		if (!current || !['ready', 'stopped'].includes(current.mode)) {
+			mark('snapshotMs');
+			return current;
+		}
 	}
 	// A short locked snapshot protects against an in-flight confirmation. The expensive evidence
 	// scan then runs outside the lock, so the Window poll cannot starve an explicit command.
@@ -65,10 +82,12 @@ export async function refreshRest(
 		state: await readRest(name),
 		version: await restVersion(name),
 	}));
+	mark('snapshotMs');
 	const state = observed.state;
 	if (!state || !['ready', 'stopped'].includes(state.mode)) return state;
-	const next = await refreshedState(name, state, timing);
-	return locked(`${path(name)}.lock`, async () => {
+	const next = await refreshedState(name, state, timing?.evidence);
+	mark('evidenceMs');
+	const result = await locked(`${path(name)}.lock`, async () => {
 		const current = await readRest(name);
 		if (
 			(await restVersion(name)) !== observed.version ||
@@ -78,6 +97,8 @@ export async function refreshRest(
 		if (next !== state) await save(name, next);
 		return next;
 	});
+	mark('recheckMs');
+	return result;
 }
 
 async function restVersion(name: string): Promise<string> {

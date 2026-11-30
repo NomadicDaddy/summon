@@ -1,5 +1,4 @@
-import type { RestEvidenceTiming } from '../rest-evidence.ts';
-import type { RestScanCache } from '../rest.ts';
+import type { RestRefreshTiming, RestScanCache } from '../rest.ts';
 import type { Team } from './team.ts';
 
 import { automaticInterruptionsPaused } from '../automatic-interruptions.ts';
@@ -15,12 +14,11 @@ import { nudgeRest } from './rest-nudge.ts';
 import { stopRestSession } from './rest-stop.ts';
 import { clearWakeError, reportWakeError } from './team-wake-errors.ts';
 
-interface RestWakeTiming {
+interface RestWakeTiming extends RestRefreshTiming {
 	interruptionsMs?: number;
 	hibernationMs?: number;
 	refreshMs?: number;
 	nudgeMs?: number;
-	evidence: RestEvidenceTiming;
 }
 
 export interface RestScanDiagnostic {
@@ -153,7 +151,7 @@ export async function tickRest(
 
 async function tickRestOwner(team: Team, name: string, timing?: RestWakeTiming): Promise<boolean> {
 	let started = timing ? performance.now() : 0;
-	const mark = (stage: Exclude<keyof RestWakeTiming, 'evidence'>): void => {
+	const mark = (stage: Exclude<keyof RestWakeTiming, keyof RestRefreshTiming>): void => {
 		if (!timing) return;
 		const now = performance.now();
 		timing[stage] = Math.round(now - started);
@@ -165,7 +163,7 @@ async function tickRestOwner(team: Team, name: string, timing?: RestWakeTiming):
 	const hibernated = await isHibernated(name);
 	mark('hibernationMs');
 	if (hibernated) return false;
-	const state = await refreshRest(name, timing?.evidence);
+	const state = await refreshRest(name, timing);
 	mark('refreshMs');
 	if (state?.mode === 'waking' && !processAlive(state.wakePid ?? 0)) {
 		await finishRestWake(

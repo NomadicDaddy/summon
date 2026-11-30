@@ -14,6 +14,13 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   parsing and launch logic separate. Team Maintenance, roster rows and Room message rendering
   have separate helpers for profile and message handling.
 
+## [1.2.15] - 2026-11-30
+
+### Added
+
+- The Team Window's mention-scan diagnostics report separate durations for the rest-state
+  snapshot, evidence scan, and final recheck.
+
 ## [1.2.14] - 2026-11-29
 
 ### Fixed
