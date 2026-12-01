@@ -109,9 +109,10 @@ It checks unused files, exports and dependencies alongside ESLint's local unused
 the manual `test/fixtures/team-terminal.ts` probe. Add an entry only for an actual independent
 command or process; do not exempt whole source or fixture directories to silence findings.
 Hook setup requires this repository's root and refuses a source folder inside another repository.
-This checkout uses the hooks in `.githooks`. Commits scan staged additions for likely secrets and
-private paths. Pushes prevent publishing aidd history to a configured remote and check screenshot
-evidence for tagged releases when the tagged tree opts into that requirement.
+This checkout uses the managed hooks in `scripts/smokestack/hooks`. Commits scan staged additions
+for likely secrets and private paths. Pushes prevent publishing aidd history to a configured
+remote and check screenshot evidence for tagged releases when the tagged tree opts into that
+requirement.
 For processes marked with `AIDD_AGENT`, pushes also reject remote ref deletions and updates
 whose existing tip is not an ancestor of the proposed tip, including unknown existing tips.
 This ancestry check allows new refs and fast-forward updates; it is inactive in ordinary

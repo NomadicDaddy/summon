@@ -44,7 +44,6 @@
 		"check:installer": "bun scripts/check-installer.ts",
 		"build:team": "bun scripts/build-team.ts",
 		"check:release-version": "bun scripts/check-release-version.ts",
-		"prepare": "bun ./scripts/smokestack/run-bash.ts scripts/smokestack/hooks/leak-guard-setup.sh",
 		"seal:team": "bun scripts/prepare-team-seal.ts",
 		"prepack": "bun run build:team && bun run check:licenses",
 		"check:licenses": "bun scripts/generate-third-party-notices.ts --check",

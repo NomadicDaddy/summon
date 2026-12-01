@@ -7,14 +7,13 @@ test('explicit hook setup rejects non-checkouts and parent repositories, then co
 	const outer = await mkdtemp(join(tmpdir(), 'summon-hooks-'));
 	const root = join(outer, 'source');
 	try {
-		await mkdir(join(root, 'scripts'), { recursive: true });
+		await mkdir(join(root, 'scripts/smokestack/hooks'), { recursive: true });
 		await mkdir(join(root, 'src'));
-		await mkdir(join(root, '.githooks'));
 		for (const file of [
 			'src/executable.ts',
 			'scripts/setup-hooks.ts',
 			'scripts/run-bash.ts',
-			'.githooks/leak-guard-setup.sh',
+			'scripts/smokestack/hooks/leak-guard-setup.sh',
 		])
 			await copyFile(resolve(file), join(root, file));
 		const patterns = join(outer, 'patterns');
@@ -51,7 +50,7 @@ test('explicit hook setup rejects non-checkouts and parent repositories, then co
 		expect(await invoke()).toEqual({ code: 0, error: '' });
 		expect(
 			git(root, ['config', '--local', '--get', 'core.hooksPath']).stdout.toString().trim(),
-		).toBe('.githooks');
+		).toBe('scripts/smokestack/hooks');
 		expect(
 			git(outer, ['config', '--local', '--get', 'core.hooksPath']).stdout.toString().trim(),
 		).toBe('keep-hooks');

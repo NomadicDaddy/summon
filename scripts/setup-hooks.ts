@@ -16,8 +16,12 @@ const normalize = (path: string): string =>
 if (normalize(top) !== normalize(root))
 	throw new Error('Refusing to change hooks in a parent repository.');
 for (const command of [
-	['git', 'config', '--local', 'core.hooksPath', '.githooks'],
-	[process.execPath, resolve(root, 'scripts/run-bash.ts'), '.githooks/leak-guard-setup.sh'],
+	['git', 'config', '--local', 'core.hooksPath', 'scripts/smokestack/hooks'],
+	[
+		process.execPath,
+		resolve(root, 'scripts/run-bash.ts'),
+		'scripts/smokestack/hooks/leak-guard-setup.sh',
+	],
 ]) {
 	const child = Bun.spawn(executableCommand(command), {
 		cwd: root,
