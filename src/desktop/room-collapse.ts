@@ -17,7 +17,7 @@ import { addressableText } from '../room-address.ts';
 const MENTION = /(?<![\w@])@([a-z0-9][a-z0-9._-]*)/giu;
 /** Anywhere in the body, these keep a post open. */
 const KEEP_OPEN = new Set(['operator', 'phillip', 'all', 'online', 'offline']);
-export const COLLAPSE_STORAGE_KEY = 'summon.room.collapseOthers';
+const COLLAPSE_STORAGE_KEY = 'summon.room.collapseOthers';
 
 /** The names a post @mentions, lower-cased, in first-seen order, without trailing punctuation. */
 export function mentionsIn(text: string): string[] {
@@ -50,7 +50,7 @@ export function collapsibleTo(
  * itself is CSS, keyed on the message list's `room-collapse-on` class, so turning the view on or
  * off redraws nothing. Clicking a folded post, or its control, opens it; the control closes it.
  */
-export function markCollapsible(item: HTMLElement, names: readonly string[]): void {
+function markCollapsible(item: HTMLElement, names: readonly string[]): void {
 	item.classList.add('room-collapsible');
 	const toggle = document.createElement('button');
 	toggle.type = 'button';

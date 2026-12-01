@@ -9,7 +9,7 @@ const DRIVE = /^[A-Za-z]:[\\/]/u;
 const CONTROL = /\p{Cc}/u;
 const FORBIDDEN = /[<>"|?*]/u;
 /** How long a launch may run before a nonzero exit no longer counts as a failed launch. */
-export const LAUNCH_SETTLE_MS = 1500;
+const LAUNCH_SETTLE_MS = 1500;
 
 const shown = (value: string): string => value.replace(/\p{Cc}/gu, '?');
 
