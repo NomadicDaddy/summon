@@ -15,10 +15,31 @@ import { stopRestSession } from './rest-stop.ts';
 import { clearWakeError, reportWakeError } from './team-wake-errors.ts';
 
 interface RestWakeTiming extends RestRefreshTiming {
+	claimMs?: number;
+	clearWakeErrorMs?: number;
+	failureFinishMs?: number;
+	finishMs?: number;
 	interruptionsMs?: number;
 	hibernationMs?: number;
-	refreshMs?: number;
 	nudgeMs?: number;
+	noticeMs?: number;
+	refreshMs?: number;
+	resumeMs?: number;
+}
+
+type WakeStep =
+	'claimMs' | 'clearWakeErrorMs' | 'failureFinishMs' | 'finishMs' | 'noticeMs' | 'resumeMs';
+
+function timeWakeStep<T>(
+	timing: RestWakeTiming | undefined,
+	step: WakeStep,
+	run: () => Promise<T>,
+): Promise<T> {
+	if (!timing) return run();
+	const started = performance.now();
+	return run().finally(() => {
+		timing[step] = Math.round(performance.now() - started);
+	});
 }
 
 export interface RestScanDiagnostic {
@@ -93,7 +114,9 @@ export async function tickRest(
 				try {
 					if (await tickRestOwner(team, name, wakeChecks)) {
 						outcome = 'woken';
-						await clearWakeError(`${name} rest wake`, name);
+						await timeWakeStep(wakeChecks, 'clearWakeErrorMs', () =>
+							clearWakeError(`${name} rest wake`, name),
+						);
 					}
 				} finally {
 					wakeMs = Math.round(performance.now() - wakeStarted);
@@ -166,10 +189,12 @@ async function tickRestOwner(team: Team, name: string, timing?: RestWakeTiming):
 	const state = await refreshRest(name, timing);
 	mark('refreshMs');
 	if (state?.mode === 'waking' && !processAlive(state.wakePid ?? 0)) {
-		await finishRestWake(
-			name,
-			state.id,
-			'Wake interrupted; inspect the session and resume manually.',
+		await timeWakeStep(timing, 'failureFinishMs', () =>
+			finishRestWake(
+				name,
+				state.id,
+				'Wake interrupted; inspect the session and resume manually.',
+			),
 		);
 		team.error(`${name}: interrupted rest wake requires inspection.`, name);
 		return false;
@@ -182,32 +207,37 @@ async function tickRestOwner(team: Team, name: string, timing?: RestWakeTiming):
 		return false;
 	}
 	if (!state.resume && team.sessions.get(name)?.agent.status !== 'running') return false;
-	const claimed = await claimRestWake(name, state.id);
+	const claimed = await timeWakeStep(timing, 'claimMs', () => claimRestWake(name, state.id));
 	if (!claimed) return false;
 	try {
 		if (claimed.reason !== 'Activity is not idle' || claimed.resume) {
-			if (claimed.resume) await team.start(name, false, 'rest-work');
+			if (claimed.resume)
+				await timeWakeStep(timing, 'resumeMs', () => team.start(name, false, 'rest-work'));
 			const session = team.sessions.get(name);
 			if (session?.agent.status !== 'running')
 				throw new Error(`${name}: session is not running in this Team Window.`);
 			const message = `Rest ended: ${claimed.reason}. Run summon --checkpoint with your retained receipt and check your own cards and schedules. Work only within existing authority.`;
-			await sendMessage(name, name, message, {
-				id: claimed.id,
-				system: {
-					purpose: 'rest-ended',
-					nonce: session.launch.nonce,
-					confirmation: claimed.id,
-					previousActivityNonce: session.previousActivityNonce ?? null,
-				},
-			});
+			await timeWakeStep(timing, 'noticeMs', () =>
+				sendMessage(name, name, message, {
+					id: claimed.id,
+					system: {
+						purpose: 'rest-ended',
+						nonce: session.launch.nonce,
+						confirmation: claimed.id,
+						previousActivityNonce: session.previousActivityNonce ?? null,
+					},
+				}),
+			);
 		}
-		await finishRestWake(name, claimed.id);
+		await timeWakeStep(timing, 'finishMs', () => finishRestWake(name, claimed.id));
 		return true;
 	} catch (error: unknown) {
-		await finishRestWake(
-			name,
-			claimed.id,
-			'Wake failed; inspect the session and resume manually.',
+		await timeWakeStep(timing, 'failureFinishMs', () =>
+			finishRestWake(
+				name,
+				claimed.id,
+				'Wake failed; inspect the session and resume manually.',
+			),
 		);
 		await reportWakeError(team, `${name} rest wake`, error, name);
 		return false;

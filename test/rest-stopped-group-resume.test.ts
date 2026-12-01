@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 
+import type { RestScanDiagnostic } from '../src/desktop/rest.ts';
+
 import { initializeActivity } from '../src/agent-activity.ts';
 import { tickRest } from '../src/desktop/rest.ts';
 import { appendLocalEvent } from '../src/local-room.ts';
@@ -81,7 +83,16 @@ test.each([
 	expect(state?.mode).toBe('wake-requested');
 	expect(state?.resume).toBe(true);
 	const h = presenceTeam();
-	await tickRest(h.team);
-	expect(h.launched()).toBe(1);
-	await h.close();
+	try {
+		let diagnostic: RestScanDiagnostic | undefined;
+		await tickRest(h.team, undefined, (value) => {
+			diagnostic = value;
+		});
+		expect(h.launched()).toBe(1);
+		const wake = diagnostic?.slowestOwners.find((owner) => owner.name === 'alpha');
+		expect(wake?.wakeChecks?.resumeMs).toBeGreaterThanOrEqual(0);
+		expect(wake?.wakeChecks?.noticeMs).toBeGreaterThanOrEqual(0);
+	} finally {
+		await h.close();
+	}
 });

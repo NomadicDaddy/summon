@@ -14,6 +14,13 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   parsing and launch logic separate. Team Maintenance, roster rows and Room message rendering
   have separate helpers for profile and message handling.
 
+## [1.2.17] - 2026-12-01
+
+### Added
+
+- Team Window diagnostics show how long a rest wake spends claiming the wake, resuming a session,
+  writing the notice, and finishing or recovering the wake.
+
 ## [1.2.16] - 2026-11-30
 
 ### Changed

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import type { RestScanDiagnostic } from '../src/desktop/rest.ts';
+
 import { initializeActivity } from '../src/agent-activity.ts';
 import { tickRest } from '../src/desktop/rest.ts';
 import { Team, type TerminalProcess } from '../src/desktop/team.ts';
@@ -61,8 +63,19 @@ test.each(['claude', 'codex', 'grok', 'kilo'] as const)(
 		});
 		await sendHuman('@alpha fresh work after rest');
 		// Keep the preceding launch's activity until the newly owned child initializes.
+		let diagnostic: RestScanDiagnostic | undefined;
+		await tickRest(team, undefined, (value) => {
+			diagnostic = value;
+		});
 		await tickRest(team);
-		await tickRest(team);
+		const wake = diagnostic?.slowestOwners.find((owner) => owner.name === 'alpha');
+		expect(wake?.outcome).toBe('woken');
+		expect(wake?.wakeChecks?.claimMs).toBeGreaterThanOrEqual(0);
+		expect(wake?.wakeChecks?.noticeMs).toBeGreaterThanOrEqual(0);
+		expect(wake?.wakeChecks?.finishMs).toBeGreaterThanOrEqual(0);
+		expect(wake?.wakeChecks?.clearWakeErrorMs).toBeGreaterThanOrEqual(0);
+		expect(wake?.wakeChecks?.resumeMs).toBeUndefined();
+		expect(wake?.wakeChecks?.failureFinishMs).toBeUndefined();
 		expect((await readRest('alpha'))?.mode).toBe('awake');
 		expect(await pendingMessages('alpha')).toHaveLength(1);
 		const confirmation = (await readRest('alpha'))?.id;
