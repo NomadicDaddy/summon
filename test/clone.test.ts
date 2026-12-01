@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { cloneAgent } from '../src/clone.ts';
+import { pmDomain } from '../src/member-role.ts';
 import { loadAgent, newRecord, notesPath, recordPath, saveAgent } from '../src/store.ts';
+import { profileFor, saveProfile } from '../src/team-maintenance.ts';
 
 let home: string | undefined;
 const previous = process.env.SUMMON_HOME;
@@ -109,4 +111,20 @@ test('a full expertise profile clones within the editable limit without changing
 	expect(copy?.expertise.startsWith('Copy is a codex clone of Source')).toBe(true);
 	expect(copy?.expertise.endsWith('…')).toBe(true);
 	expect((await loadAgent('source'))?.expertise).toBe(source.expertise);
+});
+
+test('a PM with a large multibyte domain supplement still clones its built-in domain', async () => {
+	home = await mkdtemp(join(tmpdir(), 'summon-clone-'));
+	process.env.SUMMON_HOME = home;
+	await saveAgent('source', { ...newRecord('Source', home, 'codex'), memberType: 'pm' });
+	const profile = await profileFor('source');
+	const supplement = '界'.repeat(6_000);
+	await saveProfile({ ...profile, domain: supplement }, 'source');
+
+	await cloneAgent('Source', 'Copy');
+	const notes = await readFile(notesPath('copy'), 'utf8');
+	expect(notes).toContain(pmDomain);
+	expect(notes).not.toContain('界');
+	expect((await loadAgent('source'))?.domain).toContain(supplement);
+	expect((await loadAgent('copy'))?.domain).toBeUndefined();
 });

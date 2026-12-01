@@ -394,8 +394,8 @@ summon --registration audit jimmy
   each edit needs its own approval.
 - The operator edits without a decision and does not use `request`. A decision the operator does
   give is checked the same way. A decision is recorded exactly as given.
-- PM targets, the PM itself included, are refused. Summon sets PM expertise and domain in code, so
-  stored text there would have no effect.
+- PM targets, the PM itself included, are refused. The operator can edit the PM's optional
+  **Supplemental domain** in Team Maintenance. Clearing the field leaves the built-in PM domain.
 - `--revision` covers both fields. If either field changes after you read it, through this command
   or a Team Maintenance save, the edit is refused, and the form checks the same revision. The
   update rereads the record under its lock, so session changes made at the same time are kept.
@@ -426,5 +426,7 @@ Summon does not inject the new text into a running session.
 In startup prompts, a teammate's own expertise and domain sit between `[begin registered …]` and
 `[end registered …]` markers keyed to a digest of the text, and each roster domain is quoted. The
 markers make the boundary explicit. They are a formatting boundary, not a guarantee about how a
-model behaves. A PM's expertise and domain are written by Summon, not registered, and are shown
-without markers.
+model behaves. Summon shows the built-in PM expertise and domain without markers. The full
+supplemental domain follows the built-in domain inside its own marked block. Other members see
+a 300-character summary of the combined domain in their startup rosters. Cloning a PM copies
+the built-in domain into the clone's notes.

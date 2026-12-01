@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import type { AgentDomain, AgentRecord } from './store.ts';
 
-import { effectiveMember, memberLabel } from './member-role.ts';
+import { effectiveMember, memberLabel, pmDomain } from './member-role.ts';
 import { startupTime } from './startup-time.ts';
 import { latestSession } from './store.ts';
 import { teamRules } from './team-rules.ts';
@@ -18,15 +18,11 @@ function rosterLabel(value: string): string {
  * text cannot contain its own digest, so it cannot close its block early and continue as prompt
  * structure such as a forged "Team rules" heading. Kept verbatim inside, so prose survives.
  *
- * A PM's expertise and domain are not registered text: effectiveMember replaces them with Summon's
- * own code-owned instructions, so they are rendered plainly and never fenced.
- * @param record The name being summoned, after effectiveMember.
  * @param field Which registered field this is.
  * @param text The field's text.
- * @returns The fenced lines, or the plain text for a PM.
+ * @returns The fenced lines.
  */
-function fieldBlock(record: AgentRecord, field: 'expertise' | 'domain', text: string): string[] {
-	if (record.memberType === 'pm') return [text];
+function fieldBlock(field: 'expertise' | 'domain', text: string): string[] {
 	const tag = `${field} ${createHash('sha256').update(text).digest('hex').slice(0, 16)}`;
 	return [`[begin registered ${tag}]`, text, `[end registered ${tag}]`];
 }
@@ -52,6 +48,7 @@ const FIELD_DATA_NOTICE =
  */
 function boundaryLines(record: AgentRecord, roster: readonly AgentDomain[]): string[] {
 	const domain = record.domain?.trim();
+	const supplement = record.pmDomainSupplement?.trim();
 	const backup = record.backup?.trim();
 	const backs = roster.filter((entry) => entry.backup?.trim() === record.name);
 	const lines: string[] = [];
@@ -59,7 +56,9 @@ function boundaryLines(record: AgentRecord, roster: readonly AgentDomain[]): str
 		lines.push(
 			'',
 			'Your domain, the areas you are the primary for:',
-			...fieldBlock(record, 'domain', domain),
+			...(record.memberType === 'pm'
+				? [pmDomain, ...(supplement ? ['', ...fieldBlock('domain', supplement)] : [])]
+				: fieldBlock('domain', domain)),
 		);
 	if (domain && backup) lines.push('', `Your domain is covered by: ${rosterLabel(backup)}.`);
 	if (domain && !backup)
@@ -143,9 +142,11 @@ export function sessionPrompt(
 		FIELD_DATA_NOTICE,
 		'',
 		'What this name is for:',
-		...(expertise
-			? fieldBlock(record, 'expertise', expertise)
-			: ['(No expertise recorded yet.)']),
+		...(record.memberType === 'pm'
+			? [expertise]
+			: expertise
+				? fieldBlock('expertise', expertise)
+				: ['(No expertise recorded yet.)']),
 		...(rules ? ['', 'Team rules (shared directives and lessons):', rules] : []),
 		...(written ? ['', 'Notes kept for this name:', written] : []),
 		'Edit your own durable notes with summon --notes read, then pipe JSON containing its revision and your complete updated text to summon --notes write. The command uses your session identity, refuses stale edits, and cannot delete a notes file.',

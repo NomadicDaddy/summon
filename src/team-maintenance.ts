@@ -14,7 +14,7 @@ import {
 import { atomicWrite, locked, missing, optionalText } from './mail-files.ts';
 import { operatorOnly } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
-import { applyFormText, profileTextRevision } from './profile-text.ts';
+import { applyFormText, editableProfileText, profileTextRevision } from './profile-text.ts';
 import { acquireSessionLock } from './session-lock.ts';
 import {
 	latestSession,
@@ -41,6 +41,7 @@ export async function profileFor(name: string): Promise<TeamProfile> {
 	const slug = slugFor(name);
 	const record = await loadAgent(slug);
 	if (!record) throw new Error('Agent no longer exists.');
+	const text = editableProfileText(record);
 	const notes = await readFile(join(storageRoot(), `${slug}.md`), 'utf8').catch(
 		(error: unknown) => {
 			if (missing(error)) return '';
@@ -58,12 +59,11 @@ export async function profileFor(name: string): Promise<TeamProfile> {
 		...(record.variant ? { variant: record.variant } : {}),
 		...(record.lmStudioUrl ? { lmStudioUrl: record.lmStudioUrl } : {}),
 		cwd: record.cwd,
-		expertise: record.expertise,
-		domain: record.domain ?? '',
+		...text,
 		backup: record.backup ?? '',
 		notes,
 		notesRevision: notesRevision(notes),
-		profileRevision: profileTextRevision(record),
+		profileRevision: profileTextRevision(text),
 		kiloSettingsRevision: kiloSettingsRevision(record),
 		sessionId: latestSession(record)?.id ?? '',
 	};

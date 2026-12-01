@@ -30,6 +30,8 @@ export interface AgentRecord {
 	memberType?: 'teammate' | 'pm';
 	displayName?: string;
 	canStopResting?: boolean;
+	/** Optional operator-provided context appended to the built-in PM domain. */
+	pmDomainSupplement?: string;
 	version: 3;
 	/** Operator-owned state; ordinary profile/session saves must preserve it. */
 	hibernation?: { active: boolean; revision: string; changedAt: number };
@@ -198,7 +200,9 @@ async function writeAgent(
 		throw new Error('Refusing to save an invalid agent record.');
 	}
 	record.updatedAt = new Date().toISOString();
-	await writeMemberIdentity(slug, record, progress);
+	const stored = record.memberType === 'pm' ? { ...record, expertise: '' } : record;
+	if (stored.memberType === 'pm') delete stored.domain;
+	await writeMemberIdentity(slug, stored, progress);
 }
 
 /**

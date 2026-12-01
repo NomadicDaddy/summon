@@ -210,7 +210,7 @@ test('missing targets and PM targets, including the PM itself, are refused uncha
 	const before = await readFile(recordPath('steward'), 'utf8');
 	const pm = ['edit', 'steward', '--revision', await revision('steward'), '--domain-file', path];
 	for (const work of [() => run(pm), () => asPm(() => run([...pm, '--decision', '1']))])
-		expect(await failure(work())).toContain('Summon sets PM expertise and domain in code');
+		expect(await failure(work())).toContain('supplemental domain in Team Maintenance');
 	expect(await readFile(recordPath('steward'), 'utf8')).toBe(before);
 	expect(await audit()).toEqual([]);
 });

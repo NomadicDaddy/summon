@@ -3,9 +3,8 @@ import type { TeamProfile } from '../team-maintenance.ts';
 /**
  * What kind of member this is, and the two things that answer differently because of it.
  *
- * A PM is not a teammate with a different job title. It has no domain and no expertise - Summon
- * supplies both - so the form asks for neither, and it carries a DISPLAY NAME that the operator can
- * change, which a teammate does not.
+ * Summon supplies the PM's baseline expertise and domain. The form lets the operator add domain
+ * context and change the PM's display name.
  *
  * WHY A SEPARATE NAME AT ALL. The registered name is the slug: the mailbox directory, the Board's
  * actor, the session record, every room reference that has ever named it. Renaming that would move
@@ -23,7 +22,7 @@ import type { TeamProfile } from '../team-maintenance.ts';
  * rather than relying on it.
  */
 export interface MemberTypeView {
-	/** What the form should submit, including the empty strings a PM supplies for Summon to fill. */
+	/** What the form should submit, with the PM's domain field carrying supplemental text only. */
 	apply: (profile: TeamProfile) => TeamProfile;
 	/**
 	 * Show the controls for an existing member, or for a new one.
@@ -47,16 +46,17 @@ export function setupMemberType(
 	const canStop = get('maint-can-stop-resting') as HTMLInputElement;
 	const provider = get('maint-provider') as HTMLSelectElement;
 	const name = get('maint-name') as HTMLInputElement;
+	const expertiseRow = get('maint-expertise-row');
+	const domainLabel = get('maint-domain-label');
 
 	const isPm = (): boolean => type.value === 'pm';
 	let creating = true;
 
-	/* Expertise and domain are not hidden to tidy the form: a PM has neither, and asking for them
-	   would invite the operator to write something Summon is about to overwrite. */
 	const paint = (): void => {
 		const pm = isPm();
 		displayRow.hidden = !pm || creating;
-		for (const id of ['maint-expertise-row', 'maint-domain-row']) get(id).hidden = pm;
+		expertiseRow.hidden = pm;
+		domainLabel.textContent = pm ? 'Supplemental domain (optional)' : 'Domain';
 		onChange();
 	};
 
@@ -78,7 +78,7 @@ export function setupMemberType(
 			const pm = isPm();
 			return {
 				...profile,
-				...(pm ? { expertise: '', domain: '' } : {}),
+				...(pm ? { expertise: '' } : {}),
 				memberType: pm ? 'pm' : 'teammate',
 				// A new PM is shown by the one name it was given; only an edit has a separate field.
 				...(pm

@@ -96,6 +96,6 @@ export async function parseEdit(args: string[]): Promise<Request> {
 export function refusePm(record: AgentRecord): void {
 	if (record.memberType === 'pm')
 		throw new Error(
-			`${record.name} is the PM. Summon sets PM expertise and domain in code and ignores stored text, so this edit would have no effect. Nothing changed.`,
+			`${record.name} is the PM. The operator can edit the PM's supplemental domain in Team Maintenance. Nothing changed.`,
 		);
 }

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 
 import { atomicWrite } from './mail-files.ts';
 import { operatorOnly } from './mail-identity.ts';
+import { pmDomain } from './member-role.ts';
 import { assertNotesLimit } from './notes-limit.ts';
 import { acquireSessionLock } from './session-lock.ts';
 import {
@@ -21,6 +22,7 @@ import {
  * notes file are the source's knowledge. The source's provider session is not copied: a Codex
  * session id cannot be resumed by Grok. Domain authority is not copied either, so the roster
  * still names the original as the primary. The source's domain text is quoted in the notes.
+ * For a PM, the clone inherits the built-in coordination text.
  */
 export async function cloneAgent(
 	sourceName: string,
@@ -85,7 +87,7 @@ function cloneNote(
 	provider: Provider,
 	at: string,
 ): string {
-	const domain = source.domain?.trim();
+	const domain = source.memberType === 'pm' ? pmDomain : source.domain?.trim();
 	return [
 		`## Clone identity ${at}`,
 		'',

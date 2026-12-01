@@ -4,11 +4,15 @@ export const pmExpertise = `Coordinate this Summon team using its actual workflo
 export const pmDomain =
 	'Summon team coordination: work routing, progress and dependency tracking, approval boundaries, and operator handoffs. Implementation remains with each project owner.';
 
-/** Effective instructions are owned by Summon, never by editable PM expertise fields. */
+/** The PM's built-in role is always present, with optional operator-provided context. */
 export function effectiveMember(record: AgentRecord): AgentRecord {
-	return record.memberType === 'pm'
-		? { ...record, expertise: pmExpertise, domain: pmDomain }
-		: record;
+	if (record.memberType !== 'pm') return record;
+	const supplement = record.pmDomainSupplement?.trim();
+	return {
+		...record,
+		expertise: pmExpertise,
+		domain: supplement ? `${pmDomain}\n\n${supplement}` : pmDomain,
+	};
 }
 
 export function memberLabel(record: AgentRecord): string {
@@ -21,6 +25,8 @@ export function validMemberFields(record: Record<string, unknown>): boolean {
 			record.memberType === 'teammate' ||
 			record.memberType === 'pm') &&
 		(record.canStopResting === undefined || typeof record.canStopResting === 'boolean') &&
+		(record.pmDomainSupplement === undefined ||
+			(record.memberType === 'pm' && typeof record.pmDomainSupplement === 'string')) &&
 		(record.displayName === undefined ||
 			(typeof record.displayName === 'string' &&
 				record.displayName.trim().length > 0 &&

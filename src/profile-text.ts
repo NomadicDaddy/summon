@@ -21,6 +21,13 @@ export function profileTextRevision(text: { expertise: string; domain?: string }
 
 export const textHash = (text: string): string => createHash('sha256').update(text).digest('hex');
 
+/** Maintenance exposes only the editable portion of a PM's domain. */
+export function editableProfileText(record: AgentRecord): { expertise: string; domain: string } {
+	return record.memberType === 'pm'
+		? { expertise: '', domain: record.pmDomainSupplement ?? '' }
+		: { expertise: record.expertise, domain: record.domain ?? '' };
+}
+
 /** A Team Maintenance form sends null while adding, and a sha256 hex revision when editing. */
 export function validFormRevision(revision: unknown, creating: boolean): boolean {
 	return creating
@@ -42,18 +49,25 @@ export function applyFormText(
 	input: { expertise: string; domain: string; profileRevision: string | null },
 	creating: boolean,
 ): void {
-	if (!creating && profileTextRevision(input) === input.profileRevision) return;
+	const pm = profile.memberType === 'pm';
+	const supplied = { expertise: pm ? '' : input.expertise, domain: input.domain };
+	if (!creating && profileTextRevision(supplied) === input.profileRevision) return;
 	const clean = (label: string, text: string): string =>
 		text.trim() ? validProfileText(label, text) : '';
 	const typed = {
-		expertise: clean('Expertise', input.expertise),
-		domain: clean('Domain', input.domain),
+		expertise: clean('Expertise', supplied.expertise),
+		domain: clean(pm ? 'Supplemental domain' : 'Domain', supplied.domain),
 	};
-	const stored = profileTextRevision(profile);
+	const stored = profileTextRevision(editableProfileText(profile));
 	if (!creating && stored !== input.profileRevision && stored !== profileTextRevision(typed))
 		throw new Error(profileTextStale);
-	profile.expertise = typed.expertise;
-	profile.domain = typed.domain;
+	if (pm) {
+		if (typed.domain) profile.pmDomainSupplement = typed.domain;
+		else delete profile.pmDomainSupplement;
+	} else {
+		profile.expertise = typed.expertise;
+		profile.domain = typed.domain;
+	}
 }
 
 /**
