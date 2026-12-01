@@ -13,6 +13,8 @@
 		"scripts/backfill-diary.ts",
 		"scripts/migrate-checkpoints.ts",
 		"scripts/migrate-schedule-state.ts",
+		// setup-hooks.ts calls the Bash wrapper through a resolved subprocess path.
+		"scripts/run-bash.ts",
 		// Installed CMD launcher runs this version guard before importing the CLI.
 		"scripts/installed-launch.ts",
 		// Bundled by setup:updater into a standing command outside the checkout.
