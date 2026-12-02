@@ -3,6 +3,11 @@ import { readdir, readFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { initializeActivity } from '../src/agent-activity.ts';
+import {
+	claudeInputSubmitted,
+	initializeClaudeTurn,
+	observeClaudeTurn,
+} from '../src/claude-turn-state.ts';
 import { atomicWrite } from '../src/mail-files.ts';
 import { readOwnChunk } from '../src/mail-read.ts';
 import { sendMessage } from '../src/mailbox.ts';
@@ -64,6 +69,59 @@ afterEach(async () => {
 	else process.env.SUMMON_NONCE = previous.nonce;
 	await fixture.dispose();
 });
+
+test.each(['suspected', 'predecessor-finished', 'no-write', 'running'] as const)(
+	'waiting Claude work reports pane input evidence for %s',
+	async (condition) => {
+		await initializeClaudeTurn('alpha', nonce, 'fixture-thread', 'fixture-observer');
+		for (const [index, kind] of ['attach', 'start'].entries())
+			await observeClaudeTurn('alpha', nonce, 'fixture-observer', {
+				session: 'fixture-thread',
+				epoch: 1,
+				sequence: index + 1,
+				kind,
+				turn: kind === 'start' ? 'predecessor' : null,
+				draft: true,
+				completed: false,
+			});
+		if (condition !== 'running')
+			await claudeInputSubmitted('alpha', nonce, () =>
+				condition === 'no-write' ? undefined : false,
+			);
+		if (condition === 'predecessor-finished')
+			await observeClaudeTurn('alpha', nonce, 'fixture-observer', {
+				session: 'fixture-thread',
+				epoch: 1,
+				sequence: 3,
+				kind: 'complete',
+				turn: 'predecessor',
+				draft: false,
+				completed: true,
+			});
+		await sendMessage('alpha', 'alpha', 'PRIVATE waiting work');
+		await evaluate();
+		expect(await messages()).toHaveLength(0);
+		now += 600000;
+		await evaluate();
+		const alerts = await messages();
+		expect(alerts).toHaveLength(1);
+		if (condition === 'suspected')
+			expect(alerts[0]).toContain('Suspected Claude pane input wedge');
+		else if (condition === 'predecessor-finished')
+			expect(alerts[0]).toContain(
+				'The previous Claude turn completed while notice delivery stayed held',
+			);
+		else {
+			expect(alerts[0]).toContain('A long working turn can cause this');
+			expect(alerts[0]).not.toContain('pane Enter');
+		}
+		if (condition === 'suspected' || condition === 'predecessor-finished')
+			expect(alerts[0]).toContain('pane Enter during a running turn, 10 min ago');
+		expect(alerts[0]).not.toContain('PRIVATE waiting work');
+		await evaluate();
+		expect(await messages()).toHaveLength(1);
+	},
+);
 
 for (const provider of ['claude', 'codex', 'grok', 'kilo'] as const) {
 	test(`${provider} progress hides attention without duplicating or resolving its PM alert`, async () => {

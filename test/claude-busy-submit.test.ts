@@ -1,8 +1,17 @@
 import { expect, test } from 'bun:test';
 
+import type { TerminalProcess } from '../src/desktop/team.ts';
+
 import { startClaudeTurnBridge } from '../src/claude-turn-bridge.ts';
 import { claudeTurnModule } from '../src/claude-turn-module.ts';
-import { claudeInputSubmitted, claudeNoticeAllowed, claudeTurn } from '../src/claude-turn-state.ts';
+import {
+	claudeNoticeAllowed,
+	claudeTurn,
+	initializeClaudeTurn,
+	observeClaudeTurn,
+} from '../src/claude-turn-state.ts';
+import { captureReceiverLaunch } from '../src/desktop/claude-receiver-launch.ts';
+import { inputToOwnedTerminal } from '../src/desktop/owned-terminal-input.ts';
 import { markReady, saveDelivery } from '../src/mail-session.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
@@ -20,7 +29,7 @@ type Handler = (
 ) => Promise<unknown>;
 type Module = { register: (on: (kind: string, handler: Handler) => void) => void };
 
-test.each(['same', 'newer', 'draft', 'aborted', 'early-completion'] as const)(
+test.each(['same', 'newer', 'draft', 'aborted', 'early-completion', 'missing-submit'] as const)(
 	'busy native submission preserves completion while guarding %s turn',
 	async (behavior) => {
 		const fixture = await mailHarness();
@@ -65,7 +74,80 @@ test.each(['same', 'newer', 'draft', 'aborted', 'early-completion'] as const)(
 			}
 			await emit('session.start');
 			await emit('turn.start', { turnId: 'running' });
-			await claudeInputSubmitted('alpha', nonce);
+			const writes: string[] = [];
+			const pty: TerminalProcess = {
+				pid: process.pid,
+				write: (data) => writes.push(String(data)),
+				onData: () => ({ dispose: () => {} }),
+				onExit: () => ({ dispose: () => {} }),
+				resize: () => {},
+				kill: () => {},
+			};
+			const session = {
+				agent: {
+					slug: 'alpha',
+					name: 'Alpha',
+					cwd: fixture.root,
+					status: 'running' as const,
+					provider: 'claude' as const,
+				},
+				pty,
+				terminalNotices: true,
+			};
+			captureReceiverLaunch(pty, nonce);
+			await inputToOwnedTerminal('alpha', 'fixture draft', true, () => session);
+			await emit('prompt.edit', { text: 'fixture draft' });
+			if (behavior === 'missing-submit') {
+				await inputToOwnedTerminal('alpha', '\r', true, () => session);
+				await inputToOwnedTerminal('alpha', '\r', true, () => session);
+				expect(writes).toEqual(['fixture draft', '\r', '\r']);
+				expect((await claudeTurn('alpha', nonce))?.pendingPaneInput?.predecessor).toBe(
+					'running',
+				);
+				for (let count = 0; count < 2; count++) await emit('session.compact');
+				await emit('turn.complete', {
+					turnId: 'running',
+					reason: 'answer',
+					isAborted: false,
+				});
+				await emit('classic.Notification', {
+					notification_type: 'idle_prompt',
+					session_id: 'exact',
+				});
+				const settled = await claudeTurn('alpha', nonce);
+				expect(settled?.compactions).toBe(0);
+				expect(settled?.pendingPaneInput?.predecessor).toBeNull();
+				expect(await claudeNoticeAllowed('alpha', nonce)).toBe(false);
+				await inputToOwnedTerminal('alpha', 'fixture paste\r', true, () => session);
+				await emit('classic.Notification', {
+					notification_type: 'idle_prompt',
+					session_id: 'exact',
+				});
+				expect(await claudeNoticeAllowed('alpha', nonce)).toBe(false);
+				await initializeClaudeTurn(
+					'alpha',
+					'fresh-launch',
+					'fresh-thread',
+					'fresh-observer',
+				);
+				for (const [index, kind] of ['attach', 'idle'].entries())
+					await observeClaudeTurn('alpha', 'fresh-launch', 'fresh-observer', {
+						session: 'fresh-thread',
+						epoch: 1,
+						sequence: index + 1,
+						kind,
+						turn: null,
+						draft: false,
+						completed: false,
+					});
+				expect(await claudeNoticeAllowed('alpha', 'fresh-launch')).toBe(true);
+				expect(await claudeNoticeAllowed('alpha', nonce)).toBe(false);
+				return;
+			}
+			await inputToOwnedTerminal('alpha', '\r', true, () => session);
+			expect((await claudeTurn('alpha', nonce))?.pendingPaneInput?.predecessor).toBe(
+				'running',
+			);
 			// A completion before the physical submission reaches native core cannot release it.
 			if (behavior === 'early-completion')
 				await emit('turn.complete', {
@@ -83,6 +165,7 @@ test.each(['same', 'newer', 'draft', 'aborted', 'early-completion'] as const)(
 					behavior === 'early-completion' ? null : 'running',
 				);
 				expect(await claudeNoticeAllowed('alpha', nonce)).toBe(false);
+				expect((await claudeTurn('alpha', nonce))?.pendingPaneInput).toBeUndefined();
 			}
 			if (behavior === 'newer' || behavior === 'early-completion')
 				await emit('turn.start', { turnId: 'newer' });

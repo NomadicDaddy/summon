@@ -50,10 +50,10 @@ export async function inputToOwnedTerminal(
 		const current = currentSession();
 		if (current !== session || current.agent.status !== 'running' || current.stopRequested)
 			return;
-		const writeEnter = (): boolean => {
+		const writeEnter = (): boolean | undefined => {
 			const latest = currentSession();
 			if (latest !== session || latest.agent.status !== 'running' || latest.stopRequested)
-				return false;
+				return undefined;
 			const sameDraft = terminalDraft(session.pty).version === submissionVersion;
 			session.pty.write(data);
 			// Concurrent typing owns a newer draft and must survive this older submission.

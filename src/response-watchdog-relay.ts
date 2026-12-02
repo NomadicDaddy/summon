@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { z } from 'zod';
 
+import { claudeTurn } from './claude-turn-state.ts';
 import { communicationState } from './communication-state.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
@@ -58,7 +59,8 @@ async function isPm(name: string): Promise<boolean> {
 export async function relayResponseWatchdog(name: string, nonce: string): Promise<void> {
 	ownMailbox(name);
 	// No self-escalation: unread PM alerts must not recursively generate more PM alerts.
-	const ownerIsPm = (await loadAgent(name))?.memberType === 'pm';
+	const owner = await loadAgent(name);
+	const ownerIsPm = owner?.memberType === 'pm';
 	const path = join(runtimePath(name), 'response-watchdog-relay.json');
 	await locked(`${path}.lock`, async () => {
 		const current = await responseStatus(name, nonce);
@@ -138,6 +140,23 @@ export async function relayResponseWatchdog(name: string, nonce: string): Promis
 				a.progressAt < b.progressAt ? a : b,
 			);
 			const minutes = Math.floor(Math.max(0, current.updatedAt - oldest.progressAt) / 60000);
+			const turn =
+				owner?.provider === 'claude' && ['waiting', 'blocked'].includes(oldest.condition)
+					? await claudeTurn(name, nonce).catch(() => undefined)
+					: undefined;
+			const paneInput = turn?.attached && turn.phase === 'busy' && turn.pendingPaneInput;
+			let diagnosis =
+				'A long working turn can cause this; it does not prove a crash or lost input. Inspect or ask the operator.';
+			if (paneInput) {
+				const age = Math.floor(
+					Math.max(0, current.updatedAt - Date.parse(paneInput.since)) / 60000,
+				);
+				const reason =
+					paneInput.predecessor === null
+						? 'The previous Claude turn completed while notice delivery stayed held'
+						: 'Suspected Claude pane input wedge';
+				diagnosis = `${reason}: pane Enter during a running turn, ${age} min ago. Ask the operator to inspect the pane and type there to resume if needed.`;
+			}
 			retained = {
 				version: 1,
 				owner: name,
@@ -146,7 +165,7 @@ export async function relayResponseWatchdog(name: string, nonce: string): Promis
 				recipients,
 				resolution: null,
 				alert: {
-					text: `Delivery watchdog alert for ${name}, observed ${new Date(current.updatedAt).toISOString()}: ${labels[oldest.condition]} ${minutes} min. Episode ${current.id}. A long working turn can cause this; it does not prove a crash or lost input. Inspect or ask the operator. No input retry, approval release or stop/restart is authorized. One alert is sent per episode; an update follows when it ends.`,
+					text: `Delivery watchdog alert for ${name}, observed ${new Date(current.updatedAt).toISOString()}: ${labels[oldest.condition]} ${minutes} min. Episode ${current.id}. ${diagnosis} No input retry, approval release or stop/restart is authorized. One alert is sent per episode; an update follows when it ends.`,
 				},
 			};
 			await save();

@@ -145,11 +145,11 @@ export async function reserveClaudeNotice(
 	});
 }
 
-/** A successful write returning true proves this Enter found the same empty tracked pane. */
+/** The writer returns undefined if it skipped the write, or true if the tracked pane was empty. */
 export async function claudeInputSubmitted(
 	name: string,
 	nonce: string,
-	writeEnter?: () => boolean,
+	writeEnter?: () => boolean | undefined,
 ): Promise<void> {
 	const path = pathFor(name, nonce);
 	await locked(`${path}.lock`, async () => {
@@ -168,8 +168,25 @@ export async function claudeInputSubmitted(
 		await atomicWrite(path, JSON.stringify(submitted));
 		await traceSwap(path, 'human-submit', state, submitted, 'busy until native start');
 		// Keep observation locked across the write so a failed or skipped Enter cannot arm recovery.
+		const input = writeEnter?.();
 		if (
-			writeEnter?.() &&
+			input !== undefined &&
+			state.attached &&
+			state.phase === 'busy' &&
+			state.turn &&
+			!state.pendingPaneInput
+		) {
+			const pendingPaneInput = {
+				since: new Date(Date.now()).toISOString(),
+				predecessor: state.turn,
+			};
+			// The input is already written. An unavailable diagnostic must not trigger a retry.
+			await atomicWrite(path, JSON.stringify({ ...submitted, pendingPaneInput })).catch(
+				() => {},
+			);
+		}
+		if (
+			input &&
 			state.attached &&
 			state.phase === 'idle' &&
 			state.turn === null &&
@@ -193,6 +210,7 @@ export async function invalidateClaudeTurn(
 		const next = {
 			...withoutRelease(state),
 			emptyEnter: undefined,
+			pendingPaneInput: undefined,
 			phase: 'unknown' as const,
 			turn: null,
 			attached: false,
@@ -244,13 +262,16 @@ export async function observeClaudeTurn(
 			next.phase = 'unknown';
 			next.turn = null;
 			next.attached = false;
+			next.pendingPaneInput = undefined;
 		} else if (event.kind === 'attach') {
 			next.phase = 'unknown';
 			next.turn = null;
 			next.attached = true;
+			next.pendingPaneInput = undefined;
 		} else if (state.attached && event.kind === 'start' && event.turn) {
 			next.phase = 'busy';
 			next.turn = event.turn;
+			next.pendingPaneInput = undefined;
 		} else if (
 			state.attached &&
 			event.kind === 'idle' &&
@@ -263,8 +284,10 @@ export async function observeClaudeTurn(
 		) {
 			next.phase = 'idle';
 			next.draft = false;
+			next.pendingPaneInput = undefined;
 		} else if (event.kind === 'submit') {
 			next.phase = 'busy';
+			next.pendingPaneInput = undefined;
 			// Only native submission can restore a turn invalidated before physical Enter.
 			next.turn = state.attached ? event.turn : null;
 		} else if (state.attached && event.kind === 'compact-start') {
@@ -283,6 +306,16 @@ export async function observeClaudeTurn(
 			next.phase = event.completed ? 'idle' : 'unknown';
 			next.turn = null;
 		}
+		if (
+			ordered &&
+			next.attached &&
+			next.phase === 'busy' &&
+			event.kind === 'complete' &&
+			event.completed &&
+			event.turn &&
+			next.pendingPaneInput?.predecessor === event.turn
+		)
+			next.pendingPaneInput = { ...next.pendingPaneInput, predecessor: null };
 		await atomicWrite(path, JSON.stringify(next));
 		await traceEvent(path, event, state, next, ordered ? 'ordered' : 'gap');
 	});

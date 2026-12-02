@@ -18,6 +18,13 @@ export const claudeTurnRecordSchema = z
 		compactions: z.number().int().nonnegative(),
 		release: releaseTokenSchema.optional(),
 		emptyEnter: z.literal(true).optional(),
+		pendingPaneInput: z
+			.object({
+				since: z.iso.datetime(),
+				predecessor: z.string().min(1).max(128).nullable(),
+			})
+			.strict()
+			.optional(),
 	})
 	.strict();
 
