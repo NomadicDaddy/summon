@@ -188,7 +188,7 @@ export async function claudeInputSubmitted(
 					predecessor: state.turn,
 					episode: watchdog?.expectations.length
 						? { when: 'current', id: watchdog.id }
-						: { when: 'next', after: watchdog?.id ?? null },
+						: { when: 'next', after: watchdog?.retiredEpisodeId ?? null },
 				};
 				await atomicWrite(path, JSON.stringify({ ...submitted, pendingPaneInput })).catch(
 					() => {},

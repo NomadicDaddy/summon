@@ -14,6 +14,13 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   parsing and launch logic separate. Team Maintenance, roster rows and Room message rendering
   have separate helpers for profile and message handling.
 
+## [1.2.21] - 2026-12-02
+
+### Fixed
+
+- The delivery watchdog keeps Claude pane Enter evidence through quiet polls so the first
+  waiting cohort can still report it.
+
 ## [1.2.20] - 2026-12-02
 
 ### Changed

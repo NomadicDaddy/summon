@@ -120,6 +120,26 @@ test.each(['suspected', 'predecessor-finished', 'no-write', 'running'] as const)
 	},
 );
 
+test.each(['before', 'after'] as const)(
+	'pane Enter %s a quiet watchdog poll is diagnosed for the first waiting cohort',
+	async (when) => {
+		await startPaneTurn();
+		if (when === 'after') await evaluate();
+		await claudeInputSubmitted('alpha', nonce, () => false);
+		if (when === 'before') await evaluate();
+		await evaluate();
+		expect(await messages()).toHaveLength(0);
+
+		await sendMessage('alpha', 'alpha', 'first waiting cohort');
+		await evaluate();
+		now += 600000;
+		await evaluate();
+		const alerts = await messages();
+		expect(alerts).toHaveLength(1);
+		expect(alerts[0]).toContain('Suspected Claude pane input wedge');
+	},
+);
+
 test('a retired watchdog cohort cannot lend its pane Enter to another cohort', async () => {
 	await startPaneTurn();
 	const old = await sendMessage('alpha', 'alpha', 'first cohort');

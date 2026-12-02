@@ -117,7 +117,8 @@ export async function updateResponseState(
 			episode,
 			// Only a transition from valid retained observations proves the old cohort retired.
 			retiredEpisodeId:
-				previous && (episode.id !== previous.episode.id || !episode.expectations.length)
+				previous?.episode.expectations.length &&
+				(episode.id !== previous.episode.id || !episode.expectations.length)
 					? previous.episode.id
 					: (previous?.retiredEpisodeId ?? null),
 			targets: observation.targets,
