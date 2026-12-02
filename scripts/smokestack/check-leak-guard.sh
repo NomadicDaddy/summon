@@ -22,11 +22,12 @@ set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=check-leak-guard-setup.sh disable=SC1091
 . "$(cd "$(dirname "$0")" && pwd)/check-leak-guard-setup.sh"
 
-# Cases 11 to 21 (check-leak-guard-cases.sh) and 22 to 41 (check-leak-guard-binary-cases.sh, binary
-# files) run as two lanes beside cases 1 to 10, each in its own scratch folder and repositories
-# (lane_begin), so the self-test takes about as long as its slowest lane rather than all three in
-# turn. A lane's output is held in $lanes and printed after case 10, in case order, and its failure
-# count is added to this one; a lane that wrote no count or exited non-zero is a failure too.
+# Cases 11 to 21 (check-leak-guard-cases.sh) and 22 to 41 and 63 to 66
+# (check-leak-guard-binary-cases.sh: binary files and warning placement) run as two lanes beside
+# cases 1 to 10, each in its own scratch folder and repositories (lane_begin), so the self-test
+# takes about as long as its slowest lane rather than all three in turn. A lane's output is held
+# in $lanes and printed after case 10, in case order, and its failure count is added to this one;
+# a lane that wrote no count or exited non-zero is a failure too.
 lanes="$(mktemp -d)"
 cases_lane() {
 	lane_out="$lanes/cases" && lane_begin
