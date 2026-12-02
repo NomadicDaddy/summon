@@ -7,6 +7,7 @@ import type { RestEvidenceTiming } from './rest-evidence.ts';
 import type { Provider } from './store.ts';
 
 import { readActivity, setOwnActivity } from './agent-activity.ts';
+import { headDownView } from './head-down-model.ts';
 import { isHibernated } from './hibernation.ts';
 import {
 	atomicWrite,
@@ -40,16 +41,46 @@ export type RestScanCache = Map<string, RestState | undefined>;
 const path = (name: string) => join(runtimePath(name), 'rest.json');
 export async function readRest(name: string): Promise<RestState | undefined> {
 	ownMailbox(name);
+	return readRestState(name);
+}
+
+async function readRestState(name: string): Promise<RestState | undefined> {
 	const raw = await optionalText(path(name));
 	return raw === undefined ? undefined : schema.parse(JSON.parse(raw) as unknown);
 }
 const save = (name: string, state: RestState) => atomicWrite(path(name), JSON.stringify(state));
+
+/** Head-down entry takes this lock before its own record lock. */
+export function withRestLock<T>(name: string, action: () => Promise<T>): Promise<T> {
+	return locked(`${path(name)}.lock`, action);
+}
+
+/** Call from the authorized head-down transition while holding the rest lock. */
+export async function assertRestAllowsHeadDown(name: string, nonce: string): Promise<void> {
+	const state = await readRestState(name);
+	if (
+		state?.nonce === nonce &&
+		['ready', 'stopped', 'wake-requested', 'waking'].includes(state.mode)
+	)
+		throw new Error(
+			'Cancel rest or wait for the rest wake to finish before entering head-down.',
+		);
+}
 
 export interface RestRefreshTiming {
 	evidence: RestEvidenceTiming;
 	snapshotMs?: number;
 	evidenceMs?: number;
 	recheckMs?: number;
+}
+
+function refreshableRest(state: RestState | undefined): state is RestState {
+	return (
+		state !== undefined &&
+		(state.mode === 'ready' ||
+			state.mode === 'stopped' ||
+			(state.mode === 'wake-requested' && !state.resume))
+	);
 }
 
 export async function refreshRest(
@@ -71,7 +102,7 @@ export async function refreshRest(
 	});
 	if (held === undefined) {
 		const current = await readRest(name);
-		if (!current || !['ready', 'stopped'].includes(current.mode)) {
+		if (!refreshableRest(current)) {
 			mark('snapshotMs');
 			return current;
 		}
@@ -84,7 +115,7 @@ export async function refreshRest(
 	}));
 	mark('snapshotMs');
 	const state = observed.state;
-	if (!state || !['ready', 'stopped'].includes(state.mode)) return state;
+	if (!refreshableRest(state)) return state;
 	const next = await refreshedState(name, state, timing?.evidence);
 	mark('evidenceMs');
 	const result = await locked(`${path(name)}.lock`, async () => {
@@ -119,7 +150,7 @@ async function refreshLockedRest(
 	ownMailbox(name);
 	const result = await locked(`${path(name)}.lock`, async () => {
 		const state = await readRest(name);
-		if (!state || !['ready', 'stopped'].includes(state.mode)) return state;
+		if (!refreshableRest(state)) return state;
 		// Reuse this scan's rest verdict only while the exact protected state is unchanged.
 		// An addressed event newer than the confirmation boundary still needs a fresh check.
 		if (
@@ -141,6 +172,9 @@ async function refreshedState(
 	state: RestState,
 	timing?: RestEvidenceTiming,
 ): Promise<RestState> {
+	const endedRest = await restEndedByHeadDown(name, state);
+	if (endedRest) return endedRest;
+	if (state.mode === 'wake-requested') return state;
 	if (await isHibernated(name))
 		return { ...state, mode: 'awake', resume: false, reason: 'Hibernated by operator' };
 	const evidence = await restEvidence(
@@ -165,6 +199,33 @@ async function refreshedState(
 	return reason
 		? { ...state, mode: 'wake-requested', resume: state.mode === 'stopped', reason }
 		: state;
+}
+
+async function restEndedByHeadDown(name: string, state: RestState): Promise<RestState | undefined> {
+	if (
+		(state.mode === 'ready' || (state.mode === 'wake-requested' && !state.resume)) &&
+		(await headDownView(name))?.phase === 'active' &&
+		(await readActivity(name))?.nonce === state.nonce
+	)
+		return {
+			...state,
+			mode: 'awake',
+			resume: false,
+			reason: 'Rest ended because head-down is active; queued notices remain held.',
+		};
+	return undefined;
+}
+
+/** A paused receiver can repair a legacy conflict without evaluating or delivering other work. */
+export async function recoverRestHeadDownConflict(name: string): Promise<void> {
+	const observed = await readRest(name);
+	if (!observed || !(await restEndedByHeadDown(name, observed))) return;
+	await withRestLock(name, async () => {
+		const state = await readRest(name);
+		if (state?.id !== observed.id) return;
+		const ended = await restEndedByHeadDown(name, state);
+		if (ended) await save(name, ended);
+	});
 }
 
 export async function restSuppressed(
@@ -242,6 +303,8 @@ export async function restCommand(args: string[]): Promise<void> {
 		if (!evidence.nonce || evidence.nonce !== process.env.SUMMON_NONCE)
 			throw new Error('Activity belongs to another launch.');
 		if (evidence.reason) throw new Error(`Cannot confirm rest: ${evidence.reason}.`);
+		if (await headDownView(name))
+			throw new Error('Head-down is pending or active. End it before confirming rest.');
 		// The idle write is conditional on the activity the evidence was based on: a status written
 		// in between (new work, a raised hand) must survive, and rest must not rest on stale evidence.
 		const priorActivity = await setOwnActivity(name, 'idle', 'Ready', (previous) =>
@@ -335,6 +398,11 @@ export async function claimRestWake(name: string, id: string): Promise<RestState
 		const state = await readRest(name);
 		if (state?.mode !== 'wake-requested' || state.id !== id || (await isHibernated(name)))
 			return;
+		const endedRest = await restEndedByHeadDown(name, state);
+		if (endedRest) {
+			await save(name, endedRest);
+			return;
+		}
 		await save(name, { ...state, mode: 'waking', wakePid: process.pid });
 		return state;
 	});

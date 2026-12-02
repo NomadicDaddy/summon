@@ -45,6 +45,27 @@ async function request() {
 	return { result, state: await readHeadDown('alpha') };
 }
 
+test('concurrent rest and auto head-down publish only one outcome', async () => {
+	await saveTeamSettings({ autoHeadDown: true });
+	const [rest, headDown] = await Promise.all([
+		fixture.run(['--rest', 'ready'], 'alpha'),
+		request(),
+	]);
+	expect([rest.code, headDown.result.code].sort()).toEqual([0, 1]);
+	const grants = (await localEvents()).filter((event) =>
+		event.text.includes('head-down auto-approved'),
+	);
+	if (rest.code === 0) {
+		expect(headDown.result.error).toContain('Cancel rest');
+		expect(grants).toHaveLength(0);
+		expect(headDown.state).toBeUndefined();
+	} else {
+		expect(rest.error).toContain('Head-down');
+		expect(grants).toHaveLength(1);
+		expect(headDown.state?.phase).toBe('active');
+	}
+});
+
 test('off by default; only the operator can switch it on, with a Room audit', async () => {
 	expect(await readAutoHeadDownSetting()).toEqual({ enabled: false, revision: 0 });
 	const manual = await request();

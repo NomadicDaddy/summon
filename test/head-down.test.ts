@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { initializeActivity } from '../src/agent-activity.ts';
 import { humanOrHeadDownSteering } from '../src/automatic-interruptions.ts';
 import { readPendingMentionWake } from '../src/desktop/mention-wakes.ts';
+import { tickRest } from '../src/desktop/rest.ts';
 import { tickSchedules } from '../src/desktop/schedules.ts';
 import { Team } from '../src/desktop/team.ts';
 import { canManageHeadDown, delegateHeadDown } from '../src/head-down-access.ts';
@@ -19,6 +20,7 @@ import { localEvents } from '../src/local-room.ts';
 import { atomicWrite, optionalText } from '../src/mail-files.ts';
 import { startMailWatcher } from '../src/mail-watcher.ts';
 import { sendMessage } from '../src/mailbox.ts';
+import { claimRestWake, readRest, refreshRest } from '../src/rest.ts';
 import { localCursorPath } from '../src/room-cursor.ts';
 import { answerRoom } from '../src/room-question-access.ts';
 import { encodeScheduleState, storeScheduleState } from '../src/schedule-store.ts';
@@ -75,6 +77,111 @@ test('request requires an explicit commitment and actual approval before muting'
 	expect((await readHeadDown('alpha'))?.approvedBy).toBe('operator');
 	expect((await readHeadDown('alpha'))?.decision).toBe('approved');
 });
+
+test('a pending head-down request prevents rest from publishing Ready', async () => {
+	const state = await request();
+	const before = await fixture.read('runtime/alpha/activity.json');
+	const rest = await fixture.run(['--rest', 'ready'], 'alpha');
+	expect(rest.code).toBe(1);
+	expect(rest.error).toContain('Head-down');
+	expect(await fixture.read('runtime/alpha/activity.json')).toBe(before);
+	await answerRoom(state.questionId, 0);
+	expect(await headDownActive('alpha')).toBe(true);
+});
+
+test('ready rest prevents a head-down request until the owner cancels rest', async () => {
+	expect((await fixture.run(['--rest', 'ready'], 'alpha')).code).toBe(0);
+	const rejected = await fixture.run(
+		['--head-down', 'request', 'Fixture goal', 'Fixture done', '--return-to-normal'],
+		'alpha',
+	);
+	expect(rejected.code).toBe(1);
+	expect(rejected.error).toContain('Cancel rest');
+	expect((await localEvents()).some((event) => event.question !== undefined)).toBe(false);
+	expect((await fixture.run(['--rest', 'cancel'], 'alpha')).code).toBe(0);
+	expect((await request()).phase).toBe('requested');
+});
+
+test.each(['ready', 'wake-requested', 'waking'] as const)(
+	'Room Yes refuses legacy %s and remains usable after rest cancel',
+	async (mode) => {
+		expect((await fixture.run(['--rest', 'ready'], 'alpha')).code).toBe(0);
+		const oldConfirmation = await readRest('alpha');
+		if (!oldConfirmation) throw new Error('Missing fixture rest confirmation');
+		expect((await fixture.run(['--rest', 'cancel'], 'alpha')).code).toBe(0);
+		const state = await request();
+		await atomicWrite(
+			join(fixture.records, 'runtime/alpha/rest.json'),
+			JSON.stringify({ ...oldConfirmation, mode }),
+		);
+		const cli = await fixture.run(['--head-down', 'approve', 'alpha', state.id]);
+		expect(cli.code).toBe(1);
+		expect(cli.error).toContain('Cancel rest');
+		const refusal = await answerRoom(state.questionId, 0).catch((error: unknown) => error);
+		expect(String(refusal)).toContain('Cancel rest');
+		const answers = async () =>
+			(await localEvents()).filter((event) => event.answer?.questionId === state.questionId);
+		expect(await answers()).toHaveLength(0);
+		expect((await headDownView('alpha'))?.phase).toBe('requested');
+		expect((await fixture.run(['--rest', 'cancel'], 'alpha')).code).toBe(0);
+		await answerRoom(state.questionId, 0);
+		expect(await answers()).toHaveLength(1);
+		expect(await headDownActive('alpha')).toBe(true);
+	},
+);
+
+test('Room No can decline a pending head-down despite a legacy rest confirmation', async () => {
+	expect((await fixture.run(['--rest', 'ready'], 'alpha')).code).toBe(0);
+	const oldConfirmation = await fixture.read('runtime/alpha/rest.json');
+	expect((await fixture.run(['--rest', 'cancel'], 'alpha')).code).toBe(0);
+	const state = await request();
+	await atomicWrite(join(fixture.records, 'runtime/alpha/rest.json'), oldConfirmation);
+	expect((await answerRoom(state.questionId, 1)).answer?.choice).toBe(1);
+	expect((await readHeadDown('alpha'))?.decision).toBe('declined');
+	expect((await readRest('alpha'))?.mode).toBe('ready');
+});
+
+test.each(['ready', 'wake-requested', 'waking'] as const)(
+	'legacy %s with active head-down preserves the grant and read cursor',
+	async (mode) => {
+		expect((await fixture.run(['--rest', 'ready'], 'alpha')).code).toBe(0);
+		const confirmation = await readRest('alpha');
+		if (!confirmation) throw new Error('Missing fixture rest confirmation');
+		expect((await fixture.run(['--rest', 'cancel'], 'alpha')).code).toBe(0);
+		const state = await request();
+		await answerRoom(state.questionId, 0);
+		await atomicWrite(
+			join(fixture.records, 'runtime/alpha/rest.json'),
+			JSON.stringify({ ...confirmation, mode }),
+		);
+		const cursor = await optionalText(localCursorPath('alpha'));
+		if (mode === 'ready') {
+			const errors: unknown[] = [];
+			const team = new Team(
+				'bun',
+				'cli.ts',
+				(error) => errors.push(error),
+				() => {
+					throw new Error('Conflict recovery must not launch a provider');
+				},
+			);
+			await tickRest(team);
+			expect(errors).toHaveLength(0);
+			expect((await readRest('alpha'))?.mode).toBe('awake');
+			expect(team.sessions.size).toBe(0);
+		}
+		if (mode === 'wake-requested')
+			expect(await claimRestWake('alpha', confirmation.id)).toBeUndefined();
+		const rest = await refreshRest('alpha');
+		if (mode === 'waking') expect(rest).toEqual({ ...confirmation, mode });
+		else {
+			expect(rest?.mode).toBe('awake');
+			expect(rest?.reason).toContain('head-down');
+		}
+		expect(await headDownActive('alpha')).toBe(true);
+		expect(await optionalText(localCursorPath('alpha'))).toBe(cursor);
+	},
+);
 
 test('delegation is operator controlled, narrow and revocable', async () => {
 	const state = await request();
@@ -175,10 +282,6 @@ test('overdue is liveness information, never an implicit goal deadline or stop',
 
 test('native mail receiver holds notices and preserves the body until return to Normal', async () => {
 	const state = await request();
-	expect(
-		(await fixture.run(['--status', 'idle', 'Waiting for head-down approval'], 'alpha')).code,
-	).toBe(0);
-	expect((await fixture.run(['--rest', 'ready'], 'alpha')).code).toBe(0);
 	await decideHeadDown('alpha', state.id, true);
 	const sent: string[] = [];
 	const stop = await startMailWatcher('alpha', 'test-launch', (text) => {

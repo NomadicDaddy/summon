@@ -56,16 +56,17 @@ export async function answerRoom(questionId: number, choice: number | null, text
 	if (!question) throw new Error('Question not found.');
 	const answerText = choice === null ? text.trim() : question.choices[choice];
 	if (answerText === undefined) throw new Error('Invalid question choice.');
-	const event = await appendLocalEvent({
-		sender: { kind: 'user', id: 'operator' },
-		text: answerText,
-		replyTo: questionId,
-		source: 'local',
-		answer: { questionId, choice },
-	});
+	const recordAnswer = () =>
+		appendLocalEvent({
+			sender: { kind: 'user', id: 'operator' },
+			text: answerText,
+			replyTo: questionId,
+			source: 'local',
+			answer: { questionId, choice },
+		});
 	if (question.kind === 'approval' && choice !== null) {
 		const { answerHeadDown } = await import('./head-down.ts');
-		await answerHeadDown(request.sender.id, questionId, choice === 0);
+		return answerHeadDown(request.sender.id, questionId, choice === 0, recordAnswer);
 	}
-	return event;
+	return recordAnswer();
 }

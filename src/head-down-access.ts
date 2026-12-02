@@ -63,9 +63,9 @@ async function requireHeadDownManager(target: string): Promise<string> {
 }
 
 /** Serialize delegated actions with revocation and registration removal. */
-export async function managedHeadDownAction(
+export async function managedHeadDownAction<T>(
 	target: string,
-	action: (actor: string) => Promise<void>,
-): Promise<void> {
-	await locked(`${path()}.lock`, async () => action(await requireHeadDownManager(target)));
+	action: (actor: string) => Promise<T>,
+): Promise<T> {
+	return locked(`${path()}.lock`, async () => action(await requireHeadDownManager(target)));
 }

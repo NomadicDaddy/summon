@@ -10,6 +10,7 @@ import { appendLocalEvent } from './local-room.ts';
 import { locked } from './mail-files.ts';
 import { currentAgent } from './mail-identity.ts';
 import { operatorViewing } from './operator-view.ts';
+import { assertRestAllowsHeadDown, withRestLock } from './rest.ts';
 import { answerRoom, askRoom } from './room-question-access.ts';
 import { slugFor } from './store.ts';
 
@@ -17,6 +18,11 @@ function bounded(value: string, maximum: number): string {
 	if (!value.trim() || value.length > maximum || /\p{Cc}/u.test(value))
 		throw new Error(`Text must contain 1–${maximum} characters and no control characters.`);
 	return value.trim();
+}
+
+/** Rest confirmation and head-down entry share the rest lock before taking the head-down lock. */
+function withHeadDownEntry<T>(name: string, action: () => Promise<T>): Promise<T> {
+	return withRestLock(name, () => locked(`${headDownPath(name)}.lock`, action));
 }
 
 export async function requestHeadDown(goal: string, completion: string, assurance: boolean) {
@@ -28,7 +34,7 @@ export async function requestHeadDown(goal: string, completion: string, assuranc
 	// Recover a broken prior auto grant before taking the request lock.
 	await headDownView(name);
 	return withAutoHeadDownSetting((setting) =>
-		locked(`${headDownPath(name)}.lock`, async () => {
+		withHeadDownEntry(name, async () => {
 			const prior = await readHeadDown(name);
 			if (prior?.recoveryPending)
 				throw new Error('Auto head-down recovery audit is pending.');
@@ -42,6 +48,7 @@ export async function requestHeadDown(goal: string, completion: string, assuranc
 				throw new Error('Cannot request head-down while hibernated.');
 			const nonce = process.env.SUMMON_NONCE;
 			if (!nonce) throw new Error('No current launch.');
+			await assertRestAllowsHeadDown(name, nonce);
 			if (setting.enabled) {
 				if (!setting.auditId) throw new Error('Auto head-down setting audit is missing.');
 				if (await operatorViewing(name))
@@ -101,18 +108,25 @@ export async function decideHeadDown(name: string, id: string, approve: boolean)
 		await answerRoom(state.questionId, approve ? 0 : 1);
 		return;
 	}
-	await applyHeadDownDecision(name, id, approve);
+	await applyHeadDownDecision(name, id, approve, () => Promise.resolve());
 }
 
-async function applyHeadDownDecision(name: string, id: string, approve: boolean): Promise<void> {
+async function applyHeadDownDecision<T>(
+	name: string,
+	id: string,
+	approve: boolean,
+	recordAnswer: () => Promise<T>,
+): Promise<T> {
 	const slug = slugFor(name);
-	await managedHeadDownAction(slug, (actor) =>
-		locked(`${headDownPath(slug)}.lock`, async () => {
+	return managedHeadDownAction(slug, (actor) =>
+		withHeadDownEntry(slug, async () => {
 			const state = await readHeadDown(slug);
 			if (!state || state.id !== id || state.phase !== 'requested')
 				throw new Error('Request is no longer pending.');
 			if (!(await headDownView(slug)))
 				throw new Error('Request belongs to a stopped or previous launch.');
+			if (approve) await assertRestAllowsHeadDown(slug, state.nonce);
+			const answer = await recordAnswer();
 			await saveHeadDown(slug, {
 				...state,
 				phase: approve ? 'active' : 'ended',
@@ -126,6 +140,7 @@ async function applyHeadDownDecision(name: string, id: string, approve: boolean)
 				replyTo: state.questionId,
 				source: 'local',
 			});
+			return answer;
 		}),
 	);
 }
@@ -233,14 +248,15 @@ export async function flushAutoHeadDownRecovery(name: string): Promise<void> {
 	});
 }
 
-export async function answerHeadDown(
+export async function answerHeadDown<T>(
 	name: string,
 	questionId: number,
 	approve: boolean,
-): Promise<void> {
+	recordAnswer: () => Promise<T>,
+): Promise<T> {
 	// The owner comes from the persisted question, never from an answer supplied by a peer.
 	const state = await locked(`${headDownPath(name)}.lock`, () => readHeadDown(name));
-	if (state?.questionId !== questionId || state.phase !== 'requested') return;
-	if ((await readActivity(name))?.nonce !== state.nonce) return;
-	await applyHeadDownDecision(name, state.id, approve);
+	if (state?.questionId !== questionId || state.phase !== 'requested') return recordAnswer();
+	if ((await readActivity(name))?.nonce !== state.nonce) return recordAnswer();
+	return applyHeadDownDecision(name, state.id, approve, recordAnswer);
 }

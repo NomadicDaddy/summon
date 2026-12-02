@@ -8,7 +8,14 @@ import { LockBusyError } from '../mail-files.ts';
 import { sendMessage } from '../mailbox.ts';
 import { processAlive } from '../process-owner.ts';
 import { processRestStops } from '../rest-stop.ts';
-import { claimRestWake, finishRestWake, readRest, refreshRest, stopForRest } from '../rest.ts';
+import {
+	claimRestWake,
+	finishRestWake,
+	readRest,
+	recoverRestHeadDownConflict,
+	refreshRest,
+	stopForRest,
+} from '../rest.ts';
 import { listAgentSlugs } from '../store.ts';
 import { nudgeRest } from './rest-nudge.ts';
 import { stopRestSession } from './rest-stop.ts';
@@ -182,7 +189,10 @@ async function tickRestOwner(team: Team, name: string, timing?: RestWakeTiming):
 	};
 	const paused = await automaticInterruptionsPaused(name);
 	mark('interruptionsMs');
-	if (paused) return false;
+	if (paused) {
+		await recoverRestHeadDownConflict(name);
+		return false;
+	}
 	const hibernated = await isHibernated(name);
 	mark('hibernationMs');
 	if (hibernated) return false;
