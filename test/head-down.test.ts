@@ -20,7 +20,7 @@ import { localEvents } from '../src/local-room.ts';
 import { atomicWrite, optionalText } from '../src/mail-files.ts';
 import { startMailWatcher } from '../src/mail-watcher.ts';
 import { sendMessage } from '../src/mailbox.ts';
-import { claimRestWake, readRest, refreshRest } from '../src/rest.ts';
+import { claimRestWake, finishRestWake, readRest, refreshRest } from '../src/rest.ts';
 import { localCursorPath } from '../src/room-cursor.ts';
 import { answerRoom } from '../src/room-question-access.ts';
 import { encodeScheduleState, storeScheduleState } from '../src/schedule-store.ts';
@@ -116,13 +116,15 @@ test.each(['ready', 'wake-requested', 'waking'] as const)(
 		);
 		const cli = await fixture.run(['--head-down', 'approve', 'alpha', state.id]);
 		expect(cli.code).toBe(1);
-		expect(cli.error).toContain('Cancel rest');
+		const expected = mode === 'waking' ? 'wake is in progress' : 'Cancel rest';
+		expect(cli.error).toContain(expected);
 		const refusal = await answerRoom(state.questionId, 0).catch((error: unknown) => error);
-		expect(String(refusal)).toContain('Cancel rest');
+		expect(String(refusal)).toContain(expected);
 		const answers = async () =>
 			(await localEvents()).filter((event) => event.answer?.questionId === state.questionId);
 		expect(await answers()).toHaveLength(0);
 		expect((await headDownView('alpha'))?.phase).toBe('requested');
+		if (mode === 'waking') await finishRestWake('alpha', oldConfirmation.id);
 		expect((await fixture.run(['--rest', 'cancel'], 'alpha')).code).toBe(0);
 		await answerRoom(state.questionId, 0);
 		expect(await answers()).toHaveLength(1);

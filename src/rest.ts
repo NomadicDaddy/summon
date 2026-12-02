@@ -58,13 +58,17 @@ export function withRestLock<T>(name: string, action: () => Promise<T>): Promise
 /** Call from the authorized head-down transition while holding the rest lock. */
 export async function assertRestAllowsHeadDown(name: string, nonce: string): Promise<void> {
 	const state = await readRestState(name);
-	if (
-		state?.nonce === nonce &&
-		['ready', 'stopped', 'wake-requested', 'waking'].includes(state.mode)
-	)
+	assertRestWakeFinished(state);
+	if (state?.nonce === nonce && ['ready', 'stopped', 'wake-requested'].includes(state.mode))
 		throw new Error(
 			'Cancel rest or wait for the rest wake to finish before entering head-down.',
 		);
+}
+
+function assertRestWakeFinished(state: RestState | undefined): void {
+	// A claimed wake can resume the seat under a new nonce before it finishes sending the notice.
+	if (state?.mode === 'waking')
+		throw new Error('A rest wake is in progress. Wait for the wake to finish.');
 }
 
 export interface RestRefreshTiming {
@@ -290,9 +294,10 @@ export async function restCommand(args: string[]): Promise<void> {
 		return;
 	}
 	await locked(`${path(name)}.lock`, async () => {
+		const previous = await readRest(name);
+		assertRestWakeFinished(previous);
 		if (args[0] === 'cancel') {
-			const state = await readRest(name);
-			if (state) await save(name, { ...state, mode: 'awake', resume: false });
+			if (previous) await save(name, { ...previous, mode: 'awake', resume: false });
 			return;
 		}
 		if (await isHibernated(name)) throw new Error('Hibernation takes precedence over rest.');
@@ -318,7 +323,6 @@ export async function restCommand(args: string[]): Promise<void> {
 			priorActivity === 'needs-user' ? evidence.activitySnapshot : undefined;
 		const waitingScheduleIds =
 			priorActivity === 'needs-user' ? evidence.dueScheduleIds : undefined;
-		const previous = await readRest(name);
 		const id =
 			previous?.mode === 'ready' &&
 			previous.nonce === evidence.nonce &&

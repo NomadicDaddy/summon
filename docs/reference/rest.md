@@ -30,6 +30,11 @@ Ready cards can remain after the owner checks their scope, including cards await
 approval. Confirming rest does not approve or complete those cards. Blocked, Backlog and Review
 cards can remain too. This verifies the recorded queue, not completeness
 of the agent's knowledge. `summon --rest cancel` withdraws consent; `--rest status` inspects it.
+End a pending or active head-down request before confirming rest. If rest is already confirmed,
+cancel it before requesting head-down. Once the Team Window has claimed a wake, wait for it to
+finish before confirming or cancelling rest or entering head-down. This also applies if the wake
+has already started a new launch.
+
 Status retains the confirmation's original `nonce` and identifies the latest recorded activity
 launch separately as `currentLaunchNonce`. `confirmationIsCurrentLaunch` is false for an older
 confirmation, or null when no activity launch is known. A true value only matches launch records;
