@@ -14,6 +14,14 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   parsing and launch logic separate. Team Maintenance, roster rows and Room message rendering
   have separate helpers for profile and message handling.
 
+## [1.2.19] - 2026-12-02
+
+### Fixed
+
+- Summon prevents a seat from confirming rest while head-down is pending or active. The Team
+  Window clears existing conflicting rest confirmations while preserving active head-down grants
+  and wakes that have already been claimed.
+
 ## [1.2.18] - 2026-12-01
 
 ### Added
