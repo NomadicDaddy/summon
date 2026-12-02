@@ -184,7 +184,6 @@ export async function claudeInputSubmitted(
 			// The input is already written. An unavailable diagnostic must not trigger a retry.
 			if (watchdog !== undefined) {
 				const pendingPaneInput = {
-					generation: submitted.generation,
 					since,
 					predecessor: state.turn,
 					episode: watchdog?.expectations.length

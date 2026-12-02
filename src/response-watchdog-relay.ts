@@ -12,6 +12,10 @@ import { responseStatus } from './response-watchdog-store.ts';
 import { listAgentSlugs, loadAgent, slugFor } from './store.ts';
 
 const publication = z.object({ text: z.string().min(1).max(2048) }).strict();
+// Each of up to 256 recipients can retain a distinct alert chosen just before publication.
+const relayByteLimit = 600000;
+const ordinaryDiagnosis =
+	'A long working turn can cause this; it does not prove a crash or lost input. Inspect or ask the operator.';
 const relaySchema = z
 	.object({
 		version: z.literal(1),
@@ -19,17 +23,13 @@ const relaySchema = z
 		nonce: z.string().regex(/^[a-z0-9-]+$/i),
 		episode: z.uuid(),
 		alert: publication,
-		paneAlert: z
-			.object({ generation: z.number().int().nonnegative(), alert: publication })
-			.strict()
-			.optional(),
 		recipients: z
 			.array(
 				z
 					.object({
 						name: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/),
 						alertId: z.uuid(),
-						usesPaneAlert: z.boolean().optional(),
+						alert: publication.optional(),
 						resolutionId: z.uuid(),
 						sent: z.boolean(),
 						cleared: z.boolean(),
@@ -41,14 +41,13 @@ const relaySchema = z
 	})
 	.strict();
 type Relay = z.infer<typeof relaySchema>;
-type Recipient = Relay['recipients'][number];
 type CurrentEpisode = NonNullable<Awaited<ReturnType<typeof responseStatus>>>;
 
-function recipientAlert(relay: Relay, recipient: Recipient) {
-	return recipient.usesPaneAlert ? (relay.paneAlert?.alert ?? relay.alert) : relay.alert;
-}
+const oldestExpectation = (episode: CurrentEpisode) =>
+	episode.expectations.reduce((a, b) => (a.progressAt < b.progressAt ? a : b));
 
 async function episodePaneInput(name: string, nonce: string, current: CurrentEpisode) {
+	if (!['waiting', 'blocked'].includes(oldestExpectation(current).condition)) return;
 	const turn = await claudeTurn(name, nonce).catch(() => undefined);
 	if (!turn?.attached || turn.phase !== 'busy' || !turn.pendingPaneInput) return;
 	const input = turn.pendingPaneInput;
@@ -58,6 +57,18 @@ async function episodePaneInput(name: string, nonce: string, current: CurrentEpi
 			? episode.id === current.id
 			: episode.after === current.retiredEpisodeId && episode.after !== current.id;
 	return matches ? input : undefined;
+}
+
+async function paneAlert(name: string, nonce: string, current: CurrentEpisode, base: string) {
+	const input = await episodePaneInput(name, nonce, current);
+	if (!input) return undefined;
+	const minutes = Math.floor(Math.max(0, Date.now() - Date.parse(input.since)) / 60000);
+	const reason =
+		input.predecessor === null
+			? 'The previous Claude turn completed while notice delivery stayed held'
+			: 'Suspected Claude pane input wedge';
+	const diagnosis = `${reason}: pane Enter during a running turn, ${minutes} min ago. Ask the operator to inspect the pane and type there to resume if needed.`;
+	return { text: base.replace(ordinaryDiagnosis, diagnosis) };
 }
 
 const labels = {
@@ -89,7 +100,8 @@ export async function relayResponseWatchdog(name: string, nonce: string): Promis
 		const current = await responseStatus(name, nonce);
 		if (!current || current.suspended) return;
 		const raw = await optionalText(path);
-		if (raw && Buffer.byteLength(raw) > 65536) throw new Error('Response relay is oversized.');
+		if (raw && Buffer.byteLength(raw) > relayByteLimit)
+			throw new Error('Response relay is oversized.');
 		let retained: Relay | null = raw
 			? relaySchema.nullable().parse(JSON.parse(raw) as unknown)
 			: null;
@@ -128,7 +140,7 @@ export async function relayResponseWatchdog(name: string, nonce: string): Promis
 						!(await messageWasPublished(
 							name,
 							recipient.name,
-							recipientAlert(retained, recipient).text,
+							(recipient.alert ?? retained.alert).text,
 							recipient.alertId,
 						))
 					)
@@ -159,33 +171,8 @@ export async function relayResponseWatchdog(name: string, nonce: string): Promis
 					});
 			}
 			if (!recipients.length) return;
-			const oldest = current.expectations.reduce((a, b) =>
-				a.progressAt < b.progressAt ? a : b,
-			);
+			const oldest = oldestExpectation(current);
 			const minutes = Math.floor(Math.max(0, current.updatedAt - oldest.progressAt) / 60000);
-			const paneInput =
-				owner?.provider === 'claude' && ['waiting', 'blocked'].includes(oldest.condition)
-					? await episodePaneInput(name, nonce, current)
-					: undefined;
-			const alert = (diagnosis: string) => ({
-				text: `Delivery watchdog alert for ${name}, observed ${new Date(current.updatedAt).toISOString()}: ${labels[oldest.condition]} ${minutes} min. Episode ${current.id}. ${diagnosis} No input retry, approval release or stop/restart is authorized. One alert is sent per episode; an update follows when it ends.`,
-			});
-			let paneAlert: Relay['paneAlert'];
-			if (paneInput) {
-				const age = Math.floor(
-					Math.max(0, current.updatedAt - Date.parse(paneInput.since)) / 60000,
-				);
-				const reason =
-					paneInput.predecessor === null
-						? 'The previous Claude turn completed while notice delivery stayed held'
-						: 'Suspected Claude pane input wedge';
-				paneAlert = {
-					generation: paneInput.generation,
-					alert: alert(
-						`${reason}: pane Enter during a running turn, ${age} min ago. Ask the operator to inspect the pane and type there to resume if needed.`,
-					),
-				};
-			}
 			retained = {
 				version: 1,
 				owner: name,
@@ -193,10 +180,9 @@ export async function relayResponseWatchdog(name: string, nonce: string): Promis
 				episode: current.id,
 				recipients,
 				resolution: null,
-				alert: alert(
-					'A long working turn can cause this; it does not prove a crash or lost input. Inspect or ask the operator.',
-				),
-				paneAlert,
+				alert: {
+					text: `Delivery watchdog alert for ${name}, observed ${new Date(current.updatedAt).toISOString()}: ${labels[oldest.condition]} ${minutes} min. Episode ${current.id}. ${ordinaryDiagnosis} No input retry, approval release or stop/restart is authorized. One alert is sent per episode; an update follows when it ends.`,
+				},
 			};
 			await save();
 		}
@@ -204,16 +190,15 @@ export async function relayResponseWatchdog(name: string, nonce: string): Promis
 			if (current.phase !== 'attention') return;
 			for (const recipient of retained.recipients) {
 				if (recipient.sent || !(await isPm(recipient.name))) continue;
-				if (retained.paneAlert) {
+				if (owner?.provider === 'claude' || recipient.alert) {
 					// Recover a publish-then-crash before choosing any different text for this ID.
 					if (
-						recipient.usesPaneAlert !== undefined &&
-						(await messageWasPublished(
+						await messageWasPublished(
 							name,
 							recipient.name,
-							recipientAlert(retained, recipient).text,
+							(recipient.alert ?? retained.alert).text,
 							recipient.alertId,
-						))
+						)
 					) {
 						recipient.sent = true;
 						await save();
@@ -223,13 +208,15 @@ export async function relayResponseWatchdog(name: string, nonce: string): Promis
 					const fresh = await responseStatus(name, nonce);
 					if (!fresh || fresh.id !== retained.episode || fresh.phase !== 'attention')
 						return;
-					const input = await episodePaneInput(name, nonce, fresh);
-					recipient.usesPaneAlert = input?.generation === retained.paneAlert.generation;
+					recipient.alert =
+						owner?.provider === 'claude'
+							? await paneAlert(name, nonce, fresh, retained.alert.text)
+							: undefined;
 					await save();
 				}
 				if (
 					!(await send(
-						recipientAlert(retained, recipient),
+						recipient.alert ?? retained.alert,
 						recipient.name,
 						recipient.alertId,
 					))

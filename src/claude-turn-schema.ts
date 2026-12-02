@@ -20,7 +20,6 @@ export const claudeTurnRecordSchema = z
 		emptyEnter: z.literal(true).optional(),
 		pendingPaneInput: z
 			.object({
-				generation: z.number().int().nonnegative(),
 				since: z.iso.datetime(),
 				predecessor: z.string().min(1).max(128).nullable(),
 				episode: z.discriminatedUnion('when', [

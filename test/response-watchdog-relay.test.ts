@@ -143,13 +143,13 @@ test('a retired watchdog cohort cannot lend its pane Enter to another cohort', a
 	expect(latest).not.toContain('pane Enter');
 });
 
-test.each(['submit', 'start'] as const)(
-	'a pending alert rechecks the pane after a paused native %s',
+test.each(['submit', 'start', 'enter', 'complete'] as const)(
+	'a pending alert rechecks pane evidence after a paused %s',
 	async (kind) => {
 		await startPaneTurn();
 		await sendMessage('alpha', 'alpha', 'pending work');
 		await evaluate();
-		await claudeInputSubmitted('alpha', nonce, () => false);
+		if (kind !== 'enter') await claudeInputSubmitted('alpha', nonce, () => false);
 		const comms = join(fixture.records, 'communications/state.json');
 		const pause = (paused: boolean) =>
 			atomicWrite(
@@ -167,14 +167,22 @@ test.each(['submit', 'start'] as const)(
 		);
 		await relayResponseWatchdog('alpha', nonce);
 		expect(await messages()).toHaveLength(0);
-		await observePaneTurn(3, kind, kind === 'submit' ? 'predecessor' : 'replacement');
+		if (kind === 'enter') await claudeInputSubmitted('alpha', nonce, () => false);
+		else await observePaneTurn(3, kind, kind === 'start' ? 'replacement' : 'predecessor');
 		await pause(false);
 		await relayResponseWatchdog('alpha', nonce);
 		await relayResponseWatchdog('alpha', nonce);
 		const alerts = await messages();
 		expect(alerts).toHaveLength(1);
-		expect(alerts[0]).toContain('A long working turn can cause this');
-		expect(alerts[0]).not.toContain('pane Enter');
+		if (kind === 'enter') expect(alerts[0]).toContain('Suspected Claude pane input wedge');
+		else if (kind === 'complete')
+			expect(alerts[0]).toContain(
+				'The previous Claude turn completed while notice delivery stayed held',
+			);
+		else {
+			expect(alerts[0]).toContain('A long working turn can cause this');
+			expect(alerts[0]).not.toContain('pane Enter');
+		}
 	},
 );
 
