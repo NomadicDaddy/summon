@@ -176,14 +176,25 @@ export async function claudeInputSubmitted(
 			state.turn &&
 			!state.pendingPaneInput
 		) {
-			const pendingPaneInput = {
-				since: new Date(Date.now()).toISOString(),
-				predecessor: state.turn,
-			};
+			const since = new Date(Date.now()).toISOString();
+			// The watchdog reads turn state too. Defer loading its store until an actual pane write.
+			const watchdog = await import('./response-watchdog-store.ts')
+				.then(({ responseStatus }) => responseStatus(name, nonce))
+				.catch(() => undefined);
 			// The input is already written. An unavailable diagnostic must not trigger a retry.
-			await atomicWrite(path, JSON.stringify({ ...submitted, pendingPaneInput })).catch(
-				() => {},
-			);
+			if (watchdog !== undefined) {
+				const pendingPaneInput = {
+					generation: submitted.generation,
+					since,
+					predecessor: state.turn,
+					episode: watchdog?.expectations.length
+						? { when: 'current', id: watchdog.id }
+						: { when: 'next', after: watchdog?.id ?? null },
+				};
+				await atomicWrite(path, JSON.stringify({ ...submitted, pendingPaneInput })).catch(
+					() => {},
+				);
+			}
 		}
 		if (
 			input &&

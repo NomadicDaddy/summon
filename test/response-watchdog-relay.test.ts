@@ -41,6 +41,21 @@ const messages = async () =>
 			.filter((p) => p.endsWith('.md'))
 			.map((p) => readFile(join(inbox(), p), 'utf8')),
 	);
+const observePaneTurn = (sequence: number, kind: string, turn: string | null) =>
+	observeClaudeTurn('alpha', nonce, 'fixture-observer', {
+		session: 'fixture-thread',
+		epoch: 1,
+		sequence,
+		kind,
+		turn,
+		draft: false,
+		completed: kind === 'complete',
+	});
+async function startPaneTurn() {
+	await initializeClaudeTurn('alpha', nonce, 'fixture-thread', 'fixture-observer');
+	await observePaneTurn(1, 'attach', null);
+	await observePaneTurn(2, 'start', 'predecessor');
+}
 
 beforeEach(async () => {
 	fixture = await mailHarness();
@@ -73,31 +88,13 @@ afterEach(async () => {
 test.each(['suspected', 'predecessor-finished', 'no-write', 'running'] as const)(
 	'waiting Claude work reports pane input evidence for %s',
 	async (condition) => {
-		await initializeClaudeTurn('alpha', nonce, 'fixture-thread', 'fixture-observer');
-		for (const [index, kind] of ['attach', 'start'].entries())
-			await observeClaudeTurn('alpha', nonce, 'fixture-observer', {
-				session: 'fixture-thread',
-				epoch: 1,
-				sequence: index + 1,
-				kind,
-				turn: kind === 'start' ? 'predecessor' : null,
-				draft: true,
-				completed: false,
-			});
+		await startPaneTurn();
 		if (condition !== 'running')
 			await claudeInputSubmitted('alpha', nonce, () =>
 				condition === 'no-write' ? undefined : false,
 			);
 		if (condition === 'predecessor-finished')
-			await observeClaudeTurn('alpha', nonce, 'fixture-observer', {
-				session: 'fixture-thread',
-				epoch: 1,
-				sequence: 3,
-				kind: 'complete',
-				turn: 'predecessor',
-				draft: false,
-				completed: true,
-			});
+			await observePaneTurn(3, 'complete', 'predecessor');
 		await sendMessage('alpha', 'alpha', 'PRIVATE waiting work');
 		await evaluate();
 		expect(await messages()).toHaveLength(0);
@@ -122,6 +119,88 @@ test.each(['suspected', 'predecessor-finished', 'no-write', 'running'] as const)
 		expect(await messages()).toHaveLength(1);
 	},
 );
+
+test('a retired watchdog cohort cannot lend its pane Enter to another cohort', async () => {
+	await startPaneTurn();
+	const old = await sendMessage('alpha', 'alpha', 'first cohort');
+	await evaluate();
+	await claudeInputSubmitted('alpha', nonce, () => false);
+	now += 600000;
+	await evaluate();
+	expect((await messages())[0]).toContain('Suspected Claude pane input wedge');
+	const episode = (await responseStatus('alpha', nonce))?.id;
+	await readOwnChunk('alpha', old, 0, 32768);
+	await evaluate();
+	await sendMessage('alpha', 'alpha', 'new cohort, same launch');
+	await evaluate();
+	now += 600000;
+	await evaluate();
+	const current = (await responseStatus('alpha', nonce))?.id;
+	expect(current).toBeDefined();
+	expect(current).not.toBe(episode);
+	const latest = (await messages()).find((text) => text.includes(`Episode ${current}.`));
+	expect(latest).toContain('A long working turn can cause this');
+	expect(latest).not.toContain('pane Enter');
+});
+
+test.each(['submit', 'start'] as const)(
+	'a pending alert rechecks the pane after a paused native %s',
+	async (kind) => {
+		await startPaneTurn();
+		await sendMessage('alpha', 'alpha', 'pending work');
+		await evaluate();
+		await claudeInputSubmitted('alpha', nonce, () => false);
+		const comms = join(fixture.records, 'communications/state.json');
+		const pause = (paused: boolean) =>
+			atomicWrite(
+				comms,
+				JSON.stringify({ paused, changedAt: now, source: 'test', updates: {} }),
+			);
+		await pause(true);
+		now += 600000;
+		await updateResponseState('alpha', nonce, (previous) =>
+			Promise.resolve({
+				observations: previous?.episode.expectations ?? [],
+				targets: previous?.targets ?? {},
+				suspended: false,
+			}),
+		);
+		await relayResponseWatchdog('alpha', nonce);
+		expect(await messages()).toHaveLength(0);
+		await observePaneTurn(3, kind, kind === 'submit' ? 'predecessor' : 'replacement');
+		await pause(false);
+		await relayResponseWatchdog('alpha', nonce);
+		await relayResponseWatchdog('alpha', nonce);
+		const alerts = await messages();
+		expect(alerts).toHaveLength(1);
+		expect(alerts[0]).toContain('A long working turn can cause this');
+		expect(alerts[0]).not.toContain('pane Enter');
+	},
+);
+
+test('pane recovery preserves a published alert when its journal acknowledgement was interrupted', async () => {
+	await startPaneTurn();
+	const id = await sendMessage('alpha', 'alpha', 'pending work');
+	await evaluate();
+	await claudeInputSubmitted('alpha', nonce, () => false);
+	now += 600000;
+	await evaluate();
+	const alerts = await messages();
+	expect(alerts[0]).toContain('Suspected Claude pane input wedge');
+	const journal = JSON.parse(await readFile(relayPath(), 'utf8')) as {
+		recipients: { sent: boolean }[];
+	};
+	for (const recipient of journal.recipients) recipient.sent = false;
+	await atomicWrite(relayPath(), JSON.stringify(journal));
+	await observePaneTurn(3, 'start', 'replacement');
+	await relayResponseWatchdog('alpha', nonce);
+	expect(await messages()).toEqual(alerts);
+	await readOwnChunk('alpha', id, 0, 32768);
+	await evaluate();
+	expect((await messages()).filter((text) => text.includes('episode has resolved'))).toHaveLength(
+		1,
+	);
+});
 
 for (const provider of ['claude', 'codex', 'grok', 'kilo'] as const) {
 	test(`${provider} progress hides attention without duplicating or resolving its PM alert`, async () => {

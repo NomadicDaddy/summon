@@ -19,12 +19,17 @@ const relaySchema = z
 		nonce: z.string().regex(/^[a-z0-9-]+$/i),
 		episode: z.uuid(),
 		alert: publication,
+		paneAlert: z
+			.object({ generation: z.number().int().nonnegative(), alert: publication })
+			.strict()
+			.optional(),
 		recipients: z
 			.array(
 				z
 					.object({
 						name: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/),
 						alertId: z.uuid(),
+						usesPaneAlert: z.boolean().optional(),
 						resolutionId: z.uuid(),
 						sent: z.boolean(),
 						cleared: z.boolean(),
@@ -36,6 +41,24 @@ const relaySchema = z
 	})
 	.strict();
 type Relay = z.infer<typeof relaySchema>;
+type Recipient = Relay['recipients'][number];
+type CurrentEpisode = NonNullable<Awaited<ReturnType<typeof responseStatus>>>;
+
+function recipientAlert(relay: Relay, recipient: Recipient) {
+	return recipient.usesPaneAlert ? (relay.paneAlert?.alert ?? relay.alert) : relay.alert;
+}
+
+async function episodePaneInput(name: string, nonce: string, current: CurrentEpisode) {
+	const turn = await claudeTurn(name, nonce).catch(() => undefined);
+	if (!turn?.attached || turn.phase !== 'busy' || !turn.pendingPaneInput) return;
+	const input = turn.pendingPaneInput;
+	const episode = input.episode;
+	const matches =
+		episode.when === 'current'
+			? episode.id === current.id
+			: episode.after === current.retiredEpisodeId && episode.after !== current.id;
+	return matches ? input : undefined;
+}
 
 const labels = {
 	waiting: 'Work waiting, no delivery attempted',
@@ -105,7 +128,7 @@ export async function relayResponseWatchdog(name: string, nonce: string): Promis
 						!(await messageWasPublished(
 							name,
 							recipient.name,
-							retained.alert.text,
+							recipientAlert(retained, recipient).text,
 							recipient.alertId,
 						))
 					)
@@ -140,13 +163,14 @@ export async function relayResponseWatchdog(name: string, nonce: string): Promis
 				a.progressAt < b.progressAt ? a : b,
 			);
 			const minutes = Math.floor(Math.max(0, current.updatedAt - oldest.progressAt) / 60000);
-			const turn =
+			const paneInput =
 				owner?.provider === 'claude' && ['waiting', 'blocked'].includes(oldest.condition)
-					? await claudeTurn(name, nonce).catch(() => undefined)
+					? await episodePaneInput(name, nonce, current)
 					: undefined;
-			const paneInput = turn?.attached && turn.phase === 'busy' && turn.pendingPaneInput;
-			let diagnosis =
-				'A long working turn can cause this; it does not prove a crash or lost input. Inspect or ask the operator.';
+			const alert = (diagnosis: string) => ({
+				text: `Delivery watchdog alert for ${name}, observed ${new Date(current.updatedAt).toISOString()}: ${labels[oldest.condition]} ${minutes} min. Episode ${current.id}. ${diagnosis} No input retry, approval release or stop/restart is authorized. One alert is sent per episode; an update follows when it ends.`,
+			});
+			let paneAlert: Relay['paneAlert'];
 			if (paneInput) {
 				const age = Math.floor(
 					Math.max(0, current.updatedAt - Date.parse(paneInput.since)) / 60000,
@@ -155,7 +179,12 @@ export async function relayResponseWatchdog(name: string, nonce: string): Promis
 					paneInput.predecessor === null
 						? 'The previous Claude turn completed while notice delivery stayed held'
 						: 'Suspected Claude pane input wedge';
-				diagnosis = `${reason}: pane Enter during a running turn, ${age} min ago. Ask the operator to inspect the pane and type there to resume if needed.`;
+				paneAlert = {
+					generation: paneInput.generation,
+					alert: alert(
+						`${reason}: pane Enter during a running turn, ${age} min ago. Ask the operator to inspect the pane and type there to resume if needed.`,
+					),
+				};
 			}
 			retained = {
 				version: 1,
@@ -164,9 +193,10 @@ export async function relayResponseWatchdog(name: string, nonce: string): Promis
 				episode: current.id,
 				recipients,
 				resolution: null,
-				alert: {
-					text: `Delivery watchdog alert for ${name}, observed ${new Date(current.updatedAt).toISOString()}: ${labels[oldest.condition]} ${minutes} min. Episode ${current.id}. ${diagnosis} No input retry, approval release or stop/restart is authorized. One alert is sent per episode; an update follows when it ends.`,
-				},
+				alert: alert(
+					'A long working turn can cause this; it does not prove a crash or lost input. Inspect or ask the operator.',
+				),
+				paneAlert,
 			};
 			await save();
 		}
@@ -174,7 +204,37 @@ export async function relayResponseWatchdog(name: string, nonce: string): Promis
 			if (current.phase !== 'attention') return;
 			for (const recipient of retained.recipients) {
 				if (recipient.sent || !(await isPm(recipient.name))) continue;
-				if (!(await send(retained.alert, recipient.name, recipient.alertId))) return;
+				if (retained.paneAlert) {
+					// Recover a publish-then-crash before choosing any different text for this ID.
+					if (
+						recipient.usesPaneAlert !== undefined &&
+						(await messageWasPublished(
+							name,
+							recipient.name,
+							recipientAlert(retained, recipient).text,
+							recipient.alertId,
+						))
+					) {
+						recipient.sent = true;
+						await save();
+						continue;
+					}
+					if ((await communicationState()).paused) return;
+					const fresh = await responseStatus(name, nonce);
+					if (!fresh || fresh.id !== retained.episode || fresh.phase !== 'attention')
+						return;
+					const input = await episodePaneInput(name, nonce, fresh);
+					recipient.usesPaneAlert = input?.generation === retained.paneAlert.generation;
+					await save();
+				}
+				if (
+					!(await send(
+						recipientAlert(retained, recipient),
+						recipient.name,
+						recipient.alertId,
+					))
+				)
+					return;
 				recipient.sent = true;
 				await save();
 			}
