@@ -14,6 +14,13 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   parsing and launch logic separate. Team Maintenance, roster rows and Room message rendering
   have separate helpers for profile and message handling.
 
+## [1.2.20] - 2026-12-02
+
+### Changed
+
+- When Claude notice delivery stays held after Enter in a busy pane, the watchdog reports the
+  elapsed time and asks the operator to check the pane.
+
 ## [1.2.19] - 2026-12-02
 
 ### Fixed
