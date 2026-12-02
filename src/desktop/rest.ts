@@ -14,6 +14,7 @@ import {
 	readRest,
 	recoverRestHeadDownConflict,
 	refreshRest,
+	REST_WAKE_INTERRUPTED,
 	stopForRest,
 } from '../rest.ts';
 import { listAgentSlugs } from '../store.ts';
@@ -200,11 +201,7 @@ async function tickRestOwner(team: Team, name: string, timing?: RestWakeTiming):
 	mark('refreshMs');
 	if (state?.mode === 'waking' && !processAlive(state.wakePid ?? 0)) {
 		await timeWakeStep(timing, 'failureFinishMs', () =>
-			finishRestWake(
-				name,
-				state.id,
-				'Wake interrupted; inspect the session and resume manually.',
-			),
+			finishRestWake(name, state.id, REST_WAKE_INTERRUPTED),
 		);
 		team.error(`${name}: interrupted rest wake requires inspection.`, name);
 		return false;

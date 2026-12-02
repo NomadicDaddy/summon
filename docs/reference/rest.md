@@ -33,7 +33,8 @@ of the agent's knowledge. `summon --rest cancel` withdraws consent; `--rest stat
 End a pending or active head-down request before confirming rest. If rest is already confirmed,
 cancel it before requesting head-down. Once the Team Window has claimed a wake, wait for it to
 finish before confirming or cancelling rest or entering head-down. This also applies if the wake
-has already started a new launch.
+has already started a new launch. If the wake owner has exited, `summon --rest cancel` records the
+interrupted wake for manual inspection.
 
 Status retains the confirmation's original `nonce` and identifies the latest recorded activity
 launch separately as `currentLaunchNonce`. `confirmationIsCurrentLaunch` is false for an older

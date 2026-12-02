@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { join } from 'node:path';
 
 import { initializeActivity } from '../src/agent-activity.ts';
 import { sessionHeartbeat } from '../src/head-down-model.ts';
 import { sendHuman } from '../src/local-room-access.ts';
+import { atomicWrite } from '../src/mail-files.ts';
+import { pendingMessages } from '../src/mailbox.ts';
+import { processAlive } from '../src/process-owner.ts';
 import { claimRestWake, finishRestWake, readRest, refreshRest, stopForRest } from '../src/rest.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
@@ -66,4 +70,26 @@ test('a resumed launch cannot enter head-down until the preceding launch finishe
 	expect(await readRest('alpha')).toMatchObject({ id, mode: 'waking', nonce: 'test-launch' });
 	await finishRestWake('alpha', id);
 	expect((await requestHeadDown(nonce)).code).toBe(0);
+});
+
+test('the owner can record a dead wake claimant as interrupted without a desktop receiver', async () => {
+	const id = await claimWake();
+	const claimed = await readRest('alpha');
+	if (!claimed) throw new Error('Missing claimed wake');
+	const child = Bun.spawn([process.execPath, '--version'], { stdout: 'ignore' });
+	expect(await child.exited).toBe(0);
+	expect(processAlive(child.pid)).toBe(false);
+	const path = join(fixture.records, 'runtime/alpha/rest.json');
+	await atomicWrite(path, JSON.stringify({ ...claimed, wakePid: child.pid }));
+	const cursor = await fixture.read('runtime/alpha/room.cursor');
+	const refused = await requestHeadDown();
+	expect(refused.code).toBe(1);
+	expect(refused.error).toContain('summon --rest cancel');
+	const recovered = await fixture.run(['--rest', 'cancel'], 'alpha');
+	expect(recovered.code).toBe(0);
+	expect(recovered.out).toContain('Wake interrupted');
+	expect(await readRest('alpha')).toMatchObject({ id, mode: 'uncertain', resume: false });
+	expect(await pendingMessages('alpha')).toHaveLength(0);
+	expect(await fixture.read('runtime/alpha/room.cursor')).toBe(cursor);
+	expect((await requestHeadDown()).code).toBe(0);
 });

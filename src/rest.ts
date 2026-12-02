@@ -19,6 +19,7 @@ import {
 } from './mail-files.ts';
 import { currentAgent, operatorOnly, ownMailbox } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
+import { processAlive } from './process-owner.ts';
 import { restEvidence } from './rest-evidence.ts';
 import { requestRestStop, requireRestStopper, restStopStatus } from './rest-stop.ts';
 import { assertRestStopTurn, RestStopRefusedError } from './rest-turn.ts';
@@ -49,6 +50,7 @@ async function readRestState(name: string): Promise<RestState | undefined> {
 	return raw === undefined ? undefined : schema.parse(JSON.parse(raw) as unknown);
 }
 const save = (name: string, state: RestState) => atomicWrite(path(name), JSON.stringify(state));
+export const REST_WAKE_INTERRUPTED = 'Wake interrupted; inspect the session and resume manually.';
 
 /** Head-down entry takes this lock before its own record lock. */
 export function withRestLock<T>(name: string, action: () => Promise<T>): Promise<T> {
@@ -67,8 +69,18 @@ export async function assertRestAllowsHeadDown(name: string, nonce: string): Pro
 
 function assertRestWakeFinished(state: RestState | undefined): void {
 	// A claimed wake can resume the seat under a new nonce before it finishes sending the notice.
-	if (state?.mode === 'waking')
-		throw new Error('A rest wake is in progress. Wait for the wake to finish.');
+	if (state?.mode !== 'waking') return;
+	if (restWakeOwnerExited(state))
+		throw new Error(
+			'The rest wake owner exited. Run summon --rest cancel to record the interrupted wake.',
+		);
+	throw new Error('A rest wake is in progress. Wait for the wake to finish.');
+}
+
+function restWakeOwnerExited(
+	state: RestState | undefined,
+): state is RestState & { mode: 'waking'; wakePid: number } {
+	return state?.mode === 'waking' && state.wakePid !== undefined && !processAlive(state.wakePid);
 }
 
 export interface RestRefreshTiming {
@@ -293,12 +305,16 @@ export async function restCommand(args: string[]): Promise<void> {
 		);
 		return;
 	}
-	await locked(`${path(name)}.lock`, async () => {
+	const result = await locked(`${path(name)}.lock`, async () => {
 		const previous = await readRest(name);
+		if (args[0] === 'cancel' && restWakeOwnerExited(previous)) {
+			await save(name, finishedRestWake(previous, REST_WAKE_INTERRUPTED));
+			return REST_WAKE_INTERRUPTED;
+		}
 		assertRestWakeFinished(previous);
 		if (args[0] === 'cancel') {
 			if (previous) await save(name, { ...previous, mode: 'awake', resume: false });
-			return;
+			return 'Rest confirmation cancelled.';
 		}
 		if (await isHibernated(name)) throw new Error('Hibernation takes precedence over rest.');
 		// Resting is one command: every other reason is checked first, and only then is the
@@ -343,12 +359,9 @@ export async function restCommand(args: string[]): Promise<void> {
 			...(waitingActivity === undefined ? {} : { waitingActivity }),
 			...(waitingScheduleIds === undefined ? {} : { waitingScheduleIds }),
 		});
+		return 'Ready to rest confirmed. The operator or a delegated teammate can stop this session.';
 	});
-	console.log(
-		args[0] === 'ready'
-			? 'Ready to rest confirmed. The operator or a delegated teammate can stop this session.'
-			: 'Rest confirmation cancelled.',
-	);
+	console.log(result);
 }
 
 /** Revalidate the exact confirmation shown in the UI before invoking the ordinary stop action. */
@@ -417,11 +430,15 @@ export async function finishRestWake(name: string, id: string, failure?: string)
 	await locked(`${path(name)}.lock`, async () => {
 		const state = await readRest(name);
 		if (state?.id !== id || state.mode !== 'waking') return;
-		await save(name, {
-			...state,
-			mode: failure ? 'uncertain' : 'awake',
-			resume: false,
-			reason: failure ?? state.reason,
-		});
+		await save(name, finishedRestWake(state, failure));
 	});
+}
+
+function finishedRestWake(state: RestState, failure?: string): RestState {
+	return {
+		...state,
+		mode: failure ? 'uncertain' : 'awake',
+		resume: false,
+		reason: failure ?? state.reason,
+	};
 }
