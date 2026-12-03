@@ -2,6 +2,13 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [1.2.23] - 2026-12-03
+
+### Fixed
+
+- The Room folds posts only for registered teammate mentions. Posts with only unregistered
+  words such as `@layer` stay open. Folds follow roster changes and preserve posts you opened.
+
 ## [1.2.22] - 2026-12-03
 
 ### Fixed

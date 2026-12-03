@@ -15,6 +15,7 @@ interface RoomMessageControls {
 	error: HTMLElement;
 	styleSender: (node: HTMLElement, id: string, human: boolean) => void;
 	renderText: (node: HTMLElement, text: string) => void;
+	recipients: (text: string) => string[];
 	replyTo: (id: number) => void;
 	findAgent: (slug: string) => TeamAgent | undefined;
 	copy: (text: string) => Promise<void>;
@@ -31,6 +32,7 @@ export function roomMessageAppender(controls: RoomMessageControls) {
 		error,
 		styleSender,
 		renderText,
+		recipients,
 		replyTo,
 		findAgent,
 		copy,
@@ -40,7 +42,8 @@ export function roomMessageAppender(controls: RoomMessageControls) {
 		refresh,
 		keepFollowing,
 	} = controls;
-	return (event: LocalEvent, before?: Element | null): void => {
+	const drawn = new WeakMap<Element, LocalEvent>();
+	const append = (event: LocalEvent, before?: Element | null): void => {
 		if (document.getElementById(`room-message-${event.id}`)) return;
 		// Drawn on the message it approves rather than as a post of its own. Falls through to an
 		// ordinary post when that message is not on screen, because an approval must never vanish.
@@ -77,7 +80,8 @@ export function roomMessageAppender(controls: RoomMessageControls) {
 		appendRoomActions(item, event, error, refresh);
 		if (event.image) appendRoomImage(item, event.image, keepFollowing);
 		renderRoomQuestion(item, event);
-		foldIfForOthers(item, event);
+		foldIfForOthers(item, event, recipients);
+		drawn.set(item, event);
 		if (before) messages.insertBefore(item, before);
 		else messages.append(item);
 		while (messages.childElementCount > 300) {
@@ -85,4 +89,11 @@ export function roomMessageAppender(controls: RoomMessageControls) {
 			else messages.firstElementChild?.remove();
 		}
 	};
+	const refold = (): void => {
+		for (const item of messages.children) {
+			const event = drawn.get(item);
+			if (event && item instanceof HTMLElement) foldIfForOthers(item, event, recipients);
+		}
+	};
+	return { append, refold };
 }

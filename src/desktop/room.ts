@@ -13,12 +13,13 @@ import { setupCollapseToggle } from './room-collapse.ts';
 import { setupRoomHistory } from './room-history-place.ts';
 import { renderRoomLinks, roomLinkOpeners } from './room-links.ts';
 import { roomMessageAppender } from './room-message.ts';
-import { roomNames } from './room-names.ts';
+import { roomFoldRecipients, roomNames } from './room-names.ts';
 import { setupRoomReadPlace } from './room-read-place.ts';
 import { linkReferences, setupRoomReferences } from './room-references.ts';
 
 export function setupRoom(): (snapshot: TeamSnapshot) => void {
 	let names = roomNames([]);
+	let recipients = roomFoldRecipients([]);
 	let rosterKey = '';
 	// The roster as last seen, read at copy time so a Shift+click reports the teammate's model as
 	// the window currently knows it (model metadata changes without the roster key changing).
@@ -124,11 +125,12 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 		if (!room.hidden) place.captureLeave();
 	});
 	get('room-cancel-reply').addEventListener('click', () => selectReply(null));
-	const append = roomMessageAppender({
+	const { append, refold } = roomMessageAppender({
 		messages,
 		error,
 		styleSender: (node, id, human) => names.sender(node, id, human),
 		renderText,
+		recipients: (text) => recipients(text),
 		replyTo: (id) => {
 			selectReply(id);
 			input.focus();
@@ -252,6 +254,8 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 		if (key === rosterKey) return;
 		rosterKey = key;
 		names = roomNames(snapshot.agents, snapshot.operator);
+		recipients = roomFoldRecipients(snapshot.agents);
 		for (const text of messages.querySelectorAll('p')) renderText(text, text.textContent);
+		refold();
 	};
 }

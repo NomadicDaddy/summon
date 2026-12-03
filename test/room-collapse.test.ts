@@ -1,8 +1,21 @@
 import { describe, expect, test } from 'bun:test';
 
-import { collapsibleTo, mentionsIn } from '../src/desktop/room-collapse.ts';
+import { collapsibleTo as foldPost, mentionsIn } from '../src/desktop/room-collapse.ts';
+import { roomFoldRecipients } from '../src/desktop/room-names.ts';
 
-type Post = Parameters<typeof collapsibleTo>[0];
+type Post = Parameters<typeof foldPost>[0];
+const roster = [
+	{ name: 'Morticia', slug: 'morticia' },
+	{ name: 'Roger Reviewer', slug: 'roger' },
+	{ name: 'Steward', slug: 'steward' },
+];
+const recipients = roomFoldRecipients(roster);
+const collapsibleTo = (
+	post: Post,
+	replyToOperator: boolean | undefined,
+	forUser: boolean,
+	resolve = recipients,
+): string[] | null => foldPost(post, replyToOperator, forUser, resolve);
 const agent = (text: string, extra: Partial<Post> = {}): Post => ({
 	replyTo: null,
 	sender: { id: 'carl', kind: 'agent' },
@@ -33,6 +46,57 @@ describe('collapsibleTo', () => {
 			sender: { id: 'CLI', kind: 'cli' },
 		});
 		expect(collapsibleTo(notice, undefined, false)).toEqual(['steward']);
+	});
+
+	test('ignores unregistered words and keeps the first mention of each registered slug', () => {
+		expect(
+			collapsibleTo(agent('@layer @supports @media @types/node'), undefined, false),
+		).toBeNull();
+		expect(
+			collapsibleTo(agent('@Roger Reviewer, @layer @MORTICIA @roger.'), undefined, false),
+		).toEqual(['roger', 'morticia']);
+		expect(
+			collapsibleTo(
+				agent('@roger.variant @roger/path roger@example.test @@roger'),
+				undefined,
+				false,
+			),
+		).toBeNull();
+	});
+
+	test('a roster addition and removal change the same post in both directions', () => {
+		const post = agent('@newcomer');
+		const upcoming = roomFoldRecipients([...roster, { name: 'Newcomer', slug: 'newcomer' }]);
+		expect(collapsibleTo(post, undefined, false)).toBeNull();
+		expect(collapsibleTo(post, undefined, false, upcoming)).toEqual(['newcomer']);
+		expect(collapsibleTo(post, undefined, false, roomFoldRecipients(roster))).toBeNull();
+	});
+
+	test('an ambiguous display name addresses nobody in either roster order', () => {
+		const members = [
+			{ name: 'Shared Name', slug: 'first' },
+			{ name: 'shared name', slug: 'second' },
+		];
+		for (const agents of [members, [...members].reverse()]) {
+			const fold = roomFoldRecipients(agents);
+			expect(collapsibleTo(agent('@Shared Name'), undefined, false, fold)).toBeNull();
+			expect(collapsibleTo(agent('@Shared Name @second'), undefined, false, fold)).toEqual([
+				'second',
+			]);
+		}
+	});
+
+	test("a member's slug wins over another member's display name in either order", () => {
+		const members = [
+			{ name: 'Actual Name', slug: 'name' },
+			{ name: 'Name', slug: 'alias' },
+		];
+		for (const agents of [members, [...members].reverse()]) {
+			const fold = roomFoldRecipients(agents);
+			expect(collapsibleTo(agent('@NAME @Actual Name'), undefined, false, fold)).toEqual([
+				'name',
+			]);
+		}
 	});
 
 	test('a post naming the operator, everyone, a group or Phillip stays open', () => {

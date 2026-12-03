@@ -93,7 +93,7 @@ test('Room posts for teammates fold to one line, open on click and keep the swit
 			const stderr = await Bun.file(join(root, 'stderr.txt')).text();
 			expect({ code, error, stderr }).toEqual({ code: 0, error: '', stderr: '' });
 			const result = JSON.parse(await Bun.file(join(root, 'result.json')).text()) as Record<
-				'off' | 'on' | 'reloadedOff' | 'reloadedOn',
+				'changedRoster' | 'emptyRoster' | 'off' | 'on' | 'reloadedOff' | 'reloadedOn',
 				Record<string, PostState>
 			> & { captures: string[]; closed: PostState; opened: PostState; pressedOff: string };
 			const open: PostState = {
@@ -127,6 +127,9 @@ test('Room posts for teammates fold to one line, open on click and keep the swit
 				'14': open,
 				'15': open,
 				'16': open,
+				'17': open,
+				'18': folded('→ @roger'),
+				'19': open,
 			};
 			const allOpen = Object.fromEntries(
 				Object.keys(expectedOn).map((id) => [
@@ -134,11 +137,16 @@ test('Room posts for teammates fold to one line, open on click and keep the swit
 					{
 						...open,
 						approval: id === '5',
-						expanded: ['5', '6', '9', '12'].includes(id) ? 'false' : null,
+						expanded: ['5', '6', '9', '12', '18'].includes(id) ? 'false' : null,
 					},
 				]),
 			);
 			expect(result.pressedOff).toBe('false');
+			expect(
+				Object.values(result.emptyRoster).every(
+					({ expanded, text }) => expanded === null && text,
+				),
+			).toBe(true);
 			expect(result.off).toEqual(allOpen);
 			expect(result.on).toEqual(expectedOn);
 			expect(result.opened).toEqual({
@@ -147,6 +155,13 @@ test('Room posts for teammates fold to one line, open on click and keep the swit
 				text: true,
 			});
 			expect(result.closed).toEqual(folded('→ @morticia @roger'));
+			expect(result.changedRoster['9']).toEqual({
+				...folded('→ @morticia'),
+				expanded: 'true',
+				text: true,
+			});
+			expect(result.changedRoster['18']).toEqual(open);
+			expect(result.changedRoster['19']).toEqual(folded('→ @newcomer'));
 			expect(result.reloadedOn).toEqual(expectedOn);
 			expect(result.reloadedOff).toEqual(allOpen);
 			expect(result.captures).toHaveLength(4);

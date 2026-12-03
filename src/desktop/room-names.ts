@@ -6,6 +6,33 @@ interface RoomName {
 	human: boolean;
 }
 
+const escapeName = (name: string): string => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const longestFirst = (left: string, right: string): number => right.length - left.length;
+
+/** Resolve explicit mentions for Room folding using the current registered roster. */
+export function roomFoldRecipients(agents: readonly Pick<TeamAgent, 'name' | 'slug'>[]) {
+	const slugs = new Map(agents.map(({ slug }) => [slug.toLowerCase(), slug]));
+	const names = new Map<string, string | null>(slugs);
+	for (const { name, slug } of agents) {
+		const alias = name.trim().toLowerCase();
+		if (alias && !slugs.has(alias)) names.set(alias, names.has(alias) ? null : slug);
+	}
+	if (names.size === 0) return (): string[] => [];
+	const alternatives = [...names.keys()].sort(longestFirst).map(escapeName).join('|');
+	const pattern = new RegExp(
+		`(?<![\\p{L}\\p{N}_@])@(${alternatives})(?![\\p{L}\\p{N}_/-]|\\.+[\\p{L}\\p{N}_-])`,
+		'giu',
+	);
+	return (text: string): string[] => {
+		const recipients = new Set<string>();
+		for (const [, label] of text.matchAll(pattern)) {
+			const slug = names.get(label?.toLowerCase() ?? '');
+			if (slug) recipients.add(slug);
+		}
+		return [...recipients];
+	};
+}
+
 function styleName(node: HTMLElement, name: RoomName): void {
 	node.className = name.human ? 'room-name room-name-human' : 'room-name';
 	if (!name.human) {
@@ -58,8 +85,6 @@ export function roomNameMatcher(
 		if (operator?.mentionOnly.some((item) => item.toLowerCase() === key)) mentionOnly.add(key);
 	}
 
-	const escape = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-	const longestFirst = (left: string, right: string) => right.length - left.length;
 	/*
 	 * An empty group is left out rather than written as `@(?:)`, which matches a bare `@` and would
 	 * start marking punctuation the moment a list emptied. Neither list can be empty today, which is
@@ -67,7 +92,9 @@ export function roomNameMatcher(
 	 * the version nobody notices has broken.
 	 */
 	const group = (keys: string[], prefix: string): string[] =>
-		keys.length === 0 ? [] : [`${prefix}(?:${keys.sort(longestFirst).map(escape).join('|')})`];
+		keys.length === 0
+			? []
+			: [`${prefix}(?:${keys.sort(longestFirst).map(escapeName).join('|')})`];
 	const alternatives = [
 		'@all',
 		...group([...mentionOnly], '@'),

@@ -12,9 +12,9 @@ app.disableHardwareAcceleration();
 
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const step = (name: string): Promise<void> => writeFile(join(root, 'progress.txt'), name);
-const FOLDED = [5, 6, 9, 12];
+const FOLDED = [5, 6, 9, 12, 18];
 // #13 is the operator's approval of #5, drawn on #5 rather than as a post of its own.
-const ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16];
+const ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19];
 
 void app.whenReady().then(async () => {
 	await step('app ready');
@@ -77,7 +77,7 @@ void app.whenReady().then(async () => {
 		await window.loadFile(join(root, 'index.html'));
 		await step('page loaded');
 		await until("document.title === 'ROOM_COLLAPSE_READY'");
-		await until("document.querySelectorAll('#room-messages article').length === 15");
+		await until(`document.querySelectorAll('#room-messages article').length === ${ALL.length}`);
 		await click('#room-toggle');
 		await delay(100);
 	};
@@ -86,6 +86,8 @@ void app.whenReady().then(async () => {
 		await load();
 		await size(2250, 1309);
 		await step('room open');
+		const emptyRoster = await state();
+		await run("window.roomCollapseSetRoster('initial')");
 		const off = await state();
 		const pressedOff = await run<string>(
 			"document.getElementById('room-collapse-toggle').getAttribute('aria-pressed')",
@@ -102,6 +104,9 @@ void app.whenReady().then(async () => {
 			await size(width, height);
 			for (const theme of ['dark', 'light']) {
 				await run(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+				await run(
+					"document.getElementById('room-message-17').scrollIntoView({ block: 'nearest' })",
+				);
 				await delay(100);
 				const name = `collapse-on-${String(width)}x${String(height)}-${theme}.png`;
 				await capture(name);
@@ -115,14 +120,19 @@ void app.whenReady().then(async () => {
 		await delay(100);
 		const opened = (await state())['9'];
 		await capture('collapse-opened-9-2250x1309.png');
+		await run("window.roomCollapseSetRoster('updated')");
+		const changedRoster = await state();
+		await run("window.roomCollapseSetRoster('initial')");
 		await click('#room-message-9 .room-collapse-target');
 		await delay(100);
 		const closed = (await state())['9'];
 		// The switch is kept for the window: still on after a reload, and still off after one.
 		await load();
+		await run("window.roomCollapseSetRoster('initial')");
 		const reloadedOn = await state();
 		await click('#room-collapse-toggle');
 		await load();
+		await run("window.roomCollapseSetRoster('initial')");
 		const reloadedOff = await state();
 		await writeFile(
 			join(root, 'result.json'),
@@ -130,7 +140,9 @@ void app.whenReady().then(async () => {
 				ALL,
 				FOLDED,
 				captures,
+				changedRoster,
 				closed,
+				emptyRoster,
 				off,
 				on,
 				opened,

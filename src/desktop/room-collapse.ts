@@ -37,43 +37,41 @@ export function collapsibleTo(
 	event: Pick<LocalEvent, 'question' | 'replyTo' | 'sender' | 'text'>,
 	replyToOperator: boolean | undefined,
 	forUser: boolean,
+	recipients: (text: string) => string[],
 ): string[] | null {
 	if (event.sender.kind === 'user' || event.question || forUser) return null;
 	if (event.replyTo !== null && replyToOperator !== false) return null;
 	if (mentionsIn(event.text).some((name) => KEEP_OPEN.has(name))) return null;
-	const names = mentionsIn(addressableText(event.text));
+	const names = recipients(addressableText(event.text));
 	return names.length ? names : null;
 }
 
 /**
- * Marks a drawn post as foldable and adds its "→ @names" control after the header. The fold
- * itself is CSS, keyed on the message list's `room-collapse-on` class, so turning the view on or
- * off redraws nothing. Clicking a folded post, or its control, opens it; the control closes it.
+ * Refresh a drawn post's fold control without replacing the post or forgetting that it was opened.
  */
-function markCollapsible(item: HTMLElement, names: readonly string[]): void {
-	item.classList.add('room-collapsible');
-	const toggle = document.createElement('button');
+function syncFoldControl(item: HTMLElement, names: readonly string[] | null): void {
+	const existing = item.querySelector<HTMLButtonElement>(':scope > .room-collapse-target');
+	item.classList.toggle('room-collapsible', names !== null);
+	if (!names) {
+		existing?.remove();
+		return;
+	}
+	const toggle = existing ?? document.createElement('button');
+	const label = `→ ${names.map((name) => `@${name}`).join(' ')}`;
+	if (toggle.textContent !== label) toggle.textContent = label;
+	toggle.setAttribute('aria-expanded', String(item.classList.contains('room-expanded')));
+	if (existing) return;
 	toggle.type = 'button';
 	toggle.className = 'room-collapse-target';
-	toggle.textContent = `→ ${names.map((name) => `@${name}`).join(' ')}`;
-	toggle.setAttribute('aria-expanded', 'false');
-	const set = (open: boolean): void => {
-		item.classList.toggle('room-expanded', open);
-		toggle.setAttribute('aria-expanded', String(open));
-	};
-	toggle.addEventListener('click', (click) => {
-		click.stopPropagation();
-		set(!item.classList.contains('room-expanded'));
-	});
-	item.addEventListener('click', () => {
-		if (!item.classList.contains('room-expanded') && isCollapsedView(item)) set(true);
-	});
-	const header = item.querySelector(':scope > p');
-	item.insertBefore(toggle, header);
+	item.insertBefore(toggle, item.querySelector(':scope > p'));
 }
 
 /** Folds a drawn post when it is for others; the post it replies to is looked up on screen. */
-export function foldIfForOthers(item: HTMLElement, event: LocalEvent): void {
+export function foldIfForOthers(
+	item: HTMLElement,
+	event: LocalEvent,
+	recipients: (text: string) => string[],
+): void {
 	const target =
 		event.replyTo === null ? null : document.getElementById(`room-message-${event.replyTo}`);
 	// An operator approval is drawn as an anchor inside the post it approves; a reply to it is a
@@ -81,12 +79,14 @@ export function foldIfForOthers(item: HTMLElement, event: LocalEvent): void {
 	const replyToOperator = target
 		? target.classList.contains('user') || target.classList.contains('room-reaction-anchor')
 		: undefined;
-	const names = collapsibleTo(event, replyToOperator, item.classList.contains('room-for-user'));
-	if (names) markCollapsible(item, names);
+	const names = collapsibleTo(
+		event,
+		replyToOperator,
+		item.classList.contains('room-for-user'),
+		recipients,
+	);
+	syncFoldControl(item, names);
 }
-
-const isCollapsedView = (item: HTMLElement): boolean =>
-	item.parentElement?.classList.contains('room-collapse-on') === true;
 
 /** The header switch: on or off at once, kept for this window in local preferences. */
 export function setupCollapseToggle(
@@ -98,6 +98,18 @@ export function setupCollapseToggle(
 		messages.classList.toggle('room-collapse-on', on);
 		button.setAttribute('aria-pressed', String(on));
 	};
+	messages.addEventListener('click', ({ target }) => {
+		if (!(target instanceof Element) || !messages.classList.contains('room-collapse-on'))
+			return;
+		const item = target.closest<HTMLElement>('.room-collapsible');
+		if (item?.parentElement !== messages) return;
+		const toggle = item.querySelector<HTMLButtonElement>(':scope > .room-collapse-target');
+		if (!toggle) return;
+		const open = item.classList.contains('room-expanded');
+		if (open && !toggle.contains(target)) return;
+		item.classList.toggle('room-expanded', !open);
+		toggle.setAttribute('aria-expanded', String(!open));
+	});
 	let on = false;
 	try {
 		on = localStorage.getItem(COLLAPSE_STORAGE_KEY) === 'true';

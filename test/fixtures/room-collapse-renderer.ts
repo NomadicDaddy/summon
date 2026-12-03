@@ -45,6 +45,14 @@ const events: LocalEvent[] = [
 	post(15, 'agent', 'alice', 'Bumped `@types/node` to 24; nothing for anyone.'),
 	// A group broadcast stays open like @all (Phillip, in console).
 	post(16, 'agent', 'steward', '@online please post your status.'),
+	post(
+		17,
+		'agent',
+		'roger',
+		'R23 REVISE on exact 5aa53e4 (tree 7336018). 5Q-3: findRuleWithSelector skips a merged predecessor and can delete an earlier unrelated exact selector. For .x{color:red}@layer utilities{.a,.x{color:blue}@supports (display:grid){.x{color:green}}}, it skips the merged tail and removes the unlayered red rule, changing cascade precedence. Only remove an exact fallback that immediately precedes its @supports as a sibling in the same block. Add that mixed-layer fixture and retain the first-rule-in-layer case. I verified the gate wiring and did not run the gate. Report: .aidd/reports/spirit/20261203-css-fallback-strip-5aa53e4-roger.md.',
+	),
+	post(18, 'agent', 'alice', '@roger That leaves the earlier @layer rule intact.'),
+	post(19, 'agent', 'roger', '@newcomer Welcome.'),
 ];
 
 const bridge = {
@@ -67,5 +75,22 @@ const bridge = {
 };
 Object.assign(window, { team: bridge });
 const update = setupRoom();
-update({ agents: [], operator: null, team: undefined } as unknown as TeamSnapshot);
+const roster = ['alice', 'carl', 'morticia', 'roger', 'steward'].map((slug) => ({
+	name: slug,
+	slug,
+}));
+const setRoster = (stage: 'empty' | 'initial' | 'updated'): void => {
+	const agents =
+		stage === 'empty'
+			? []
+			: stage === 'initial'
+				? roster
+				: [
+						...roster.filter(({ slug }) => slug !== 'roger'),
+						{ name: 'Newcomer', slug: 'newcomer' },
+					];
+	update({ agents, operator: null, team: undefined } as unknown as TeamSnapshot);
+};
+Object.assign(window, { roomCollapseSetRoster: setRoster });
+setRoster('empty');
 document.title = 'ROOM_COLLAPSE_READY';
