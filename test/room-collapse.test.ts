@@ -5,6 +5,8 @@ import { roomFoldRecipients } from '../src/desktop/room-names.ts';
 
 type Post = Parameters<typeof foldPost>[0];
 const roster = [
+	{ name: 'Alice', slug: 'alice' },
+	{ name: 'Carl', slug: 'carl' },
 	{ name: 'Morticia', slug: 'morticia' },
 	{ name: 'Roger Reviewer', slug: 'roger' },
 	{ name: 'Steward', slug: 'steward' },
@@ -112,15 +114,13 @@ describe('collapsibleTo', () => {
 
 	test('names in code, quotes or quoted text address nobody (Morticia #67874)', () => {
 		for (const text of [
-			'Bumped `@types/node` to 24; nothing for anyone.',
+			'The code uses `@steward` as a fixture string.',
 			'Done. Phillip said "thanks @roger" earlier.',
 			'> @carl wrote this\nAnd that is all.',
 			'```\n@alice in a fence\n```',
 		])
 			expect(collapsibleTo(agent(text), undefined, false)).toBeNull();
-		expect(collapsibleTo(agent('@roger see `@types/node`'), undefined, false)).toEqual([
-			'roger',
-		]);
+		expect(collapsibleTo(agent('@roger see `@steward`'), undefined, false)).toEqual(['roger']);
 	});
 
 	test('the operator or a team address named anywhere keeps a post open, even quoted', () => {
