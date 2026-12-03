@@ -2,7 +2,23 @@ import { readActivity } from './agent-activity.ts';
 import { claudeNoticeHoldDetail } from './claude-notice-hold.ts';
 import { claudeNoticeAllowed, reserveClaudeNotice } from './claude-turn-state.ts';
 import { startMailWatcher } from './mail-watcher.ts';
-import { assertInputCurrent, NotificationNotSentError } from './notification-delivery.ts';
+import { NotificationNotSentError } from './notification-delivery.ts';
+
+const CHANNEL_WRITE_LIMIT_MS = 1_000;
+
+async function writeChannelNotice(send: () => Promise<void>): Promise<void> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		const timedOut = new Promise<never>((_resolve, reject) => {
+			timer = setTimeout(() => {
+				reject(new Error('Claude channel write timed out; input may have begun.'));
+			}, CHANNEL_WRITE_LIMIT_MS);
+		});
+		await Promise.race([send(), timedOut]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
 
 /** Reserve before the channel write; an uncertain transport write never restores idle. */
 export async function deliverClaudeChannelNotice(
@@ -17,8 +33,7 @@ export async function deliverClaudeChannelNotice(
 		});
 	});
 	try {
-		if (revalidate) await assertInputCurrent(revalidate);
-		await reservation.submit(send);
+		await reservation.submit(() => writeChannelNotice(send), revalidate);
 	} catch (error: unknown) {
 		if (error instanceof NotificationNotSentError) await reservation();
 		throw error;

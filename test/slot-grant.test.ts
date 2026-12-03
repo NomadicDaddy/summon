@@ -3,11 +3,19 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
 import { initializeActivity } from '../src/agent-activity.ts';
+import { deliverClaudeChannelNotice } from '../src/claude-channel-delivery.ts';
+import {
+	claudeTurn,
+	initializeClaudeTurn,
+	observeClaudeTurn,
+	pathFor,
+	reserveClaudeNotice,
+} from '../src/claude-turn-state.ts';
 import { setCommunicationPause } from '../src/communication-state.ts';
 import { saveHeadDown, sessionHeartbeat } from '../src/head-down-model.ts';
 import { setHibernation } from '../src/hibernation.ts';
 import { sendHuman } from '../src/local-room-access.ts';
-import { atomicWrite, optionalText } from '../src/mail-files.ts';
+import { atomicWrite, locked, optionalText } from '../src/mail-files.ts';
 import { sendMessage } from '../src/mailbox.ts';
 import { NotificationNotSentError } from '../src/notification-delivery.ts';
 import { saveOperatorView } from '../src/operator-view.ts';
@@ -222,4 +230,99 @@ test('definitely unsent grants retry and uncertain input never repeats', async (
 	expect((failure as Error).message).toBe('Unknown fixture outcome');
 	expect(await deliverSlotGrant('alpha', nonce, uncertain, allowed)).toBe(false);
 	expect((await currentSlotRequest('alpha'))?.grant?.state).toBe('attempted');
+});
+
+const observeClaude = (
+	kind: 'attach' | 'idle' | 'start',
+	sequence: number,
+	turn: string | null = null,
+) =>
+	observeClaudeTurn('alpha', nonce, 'fixture-observer', {
+		session: 'fixture-thread',
+		epoch: 1,
+		sequence,
+		kind,
+		turn,
+		draft: false,
+		completed: false,
+	});
+
+async function idleClaude(): Promise<void> {
+	await initializeClaudeTurn('alpha', nonce, 'fixture-thread', 'fixture-observer');
+	await observeClaude('attach', 1);
+	await observeClaude('idle', 2);
+}
+
+test('a withdrawal while the Claude turn lock is held prevents provider input', async () => {
+	const { id } = await request();
+	expect((await issue(id)).code).toBe(0);
+	await idleClaude();
+	let sends = 0;
+	const result = await deliverSlotGrant(
+		'alpha',
+		nonce,
+		async (_text, _before, current) => {
+			const reserved = await reserveClaudeNotice('alpha', nonce);
+			let pending: Promise<unknown> | undefined;
+			await locked(`${pathFor('alpha', nonce)}.lock`, async () => {
+				pending = reserved
+					.submit(() => {
+						sends++;
+						return Promise.resolve();
+					}, current)
+					.catch((error: unknown) => error);
+				expect(
+					(await fixture.run(['--slot-grant', 'withdraw', 'alpha', id], 'steward')).code,
+				).toBe(0);
+			});
+			const outcome = await pending;
+			if (!(outcome instanceof NotificationNotSentError))
+				throw new Error('Expected the grant to be withheld.');
+			await reserved();
+			throw outcome;
+		},
+		allowed,
+	);
+	expect(result).toBe(false);
+	expect(sends).toBe(0);
+	expect((await currentSlotRequest('alpha'))?.grant?.state).toBe('withdrawn');
+});
+
+test('a stalled Claude channel frees the turn lock without replaying the grant', async () => {
+	const { id } = await request();
+	expect((await issue(id)).code).toBe(0);
+	await idleClaude();
+	const writeStarted = Promise.withResolvers<undefined>();
+	const write = Promise.withResolvers<undefined>();
+	let sends = 0;
+	const deliver = () =>
+		deliverSlotGrant(
+			'alpha',
+			nonce,
+			(_text, _before, current) =>
+				deliverClaudeChannelNotice(
+					'alpha',
+					nonce,
+					() => {
+						sends++;
+						writeStarted.resolve(undefined);
+						return write.promise;
+					},
+					current,
+				),
+			allowed,
+		);
+	const outcome = deliver().catch((error: unknown) => error);
+	try {
+		await writeStarted.promise;
+		const trace = observeClaude('start', 3, 'next-turn');
+		expect(await outcome).toBeInstanceOf(Error);
+		await trace;
+		expect((await claudeTurn('alpha', nonce))?.turn).toBe('next-turn');
+		expect((await currentSlotRequest('alpha'))?.grant?.state).toBe('attempted');
+		expect(await deliver()).toBe(false);
+		expect(sends).toBe(1);
+	} finally {
+		write.resolve(undefined);
+	}
 });

@@ -3,9 +3,13 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import type { TerminalProcess } from '../src/desktop/team.ts';
 
 import { initializeActivity } from '../src/agent-activity.ts';
-import { deliverClaudeChannelNotice, startClaudeChannel } from '../src/claude-channel-delivery.ts';
+import { startClaudeChannel } from '../src/claude-channel-delivery.ts';
 import { claudeNoticeHold } from '../src/claude-notice-hold.ts';
-import { initializeClaudeTurn, observeClaudeTurn } from '../src/claude-turn-state.ts';
+import {
+	initializeClaudeTurn,
+	observeClaudeTurn,
+	reserveClaudeNotice,
+} from '../src/claude-turn-state.ts';
 import { claudeNoticeSender, recordClaudeInput } from '../src/desktop/claude-terminal-input.ts';
 import { deliveryView, markReady, saveDelivery } from '../src/mail-session.ts';
 import { sendMessage } from '../src/mailbox.ts';
@@ -166,17 +170,14 @@ test.each(['draft', 'start'] as const)(
 			});
 		await observe('attach', 1);
 		await observe('idle', 2);
+		const reservation = await reserveClaudeNotice('alpha', nonce);
+		await observe(kind, 3, kind === 'draft', kind === 'start' ? 'new-turn' : null);
 		let sends = 0;
 		const send = () => {
 			sends++;
 			return Promise.resolve();
 		};
-		const error = await refusal(
-			deliverClaudeChannelNotice('alpha', nonce, send, async () => {
-				await observe(kind, 3, kind === 'draft', kind === 'start' ? 'new-turn' : null);
-				return true;
-			}),
-		);
+		const error = await refusal(reservation.submit(send));
 		expect(error).toBeInstanceOf(NotificationNotSentError);
 		expect(sends).toBe(0);
 	},

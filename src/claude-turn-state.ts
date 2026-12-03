@@ -6,7 +6,7 @@ import { traceEvent, traceSwap } from './claude-turn-trace.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
-import { NotificationNotSentError } from './notification-delivery.ts';
+import { assertInputCurrent, NotificationNotSentError } from './notification-delivery.ts';
 
 export { claudeTurnEventSchema };
 
@@ -116,7 +116,7 @@ export async function reserveClaudeNotice(
 ): Promise<
 	(() => Promise<void>) & {
 		token?: string | undefined;
-		submit: (send: () => Promise<void>) => Promise<void>;
+		submit: (send: () => Promise<void>, revalidate?: () => Promise<boolean>) => Promise<void>;
 	}
 > {
 	const path = pathFor(name, nonce);
@@ -147,7 +147,10 @@ export async function reserveClaudeNotice(
 				);
 			});
 		};
-		const submit = (send: () => Promise<void>): Promise<void> =>
+		const submit = (
+			send: () => Promise<void>,
+			revalidate?: () => Promise<boolean>,
+		): Promise<void> =>
 			locked(`${path}.lock`, async () => {
 				const current = await claudeTurn(name, nonce).catch((error: unknown) => {
 					throw new NotificationNotSentError(
@@ -159,6 +162,7 @@ export async function reserveClaudeNotice(
 				});
 				if (current?.generation !== state.generation + 1 || current.draft)
 					throw new NotificationNotSentError('Claude reservation changed before input.');
+				if (revalidate) await assertInputCurrent(revalidate);
 				await send();
 			});
 		return Object.assign(rollback, { token: reserved.release?.token, submit });
