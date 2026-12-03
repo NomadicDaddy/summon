@@ -57,9 +57,9 @@ export async function startMailWatcher(
 	let stopped = false;
 	let cleanup: (() => Promise<void>) | undefined;
 	let pending: Promise<void> | undefined;
-	const deliver: WakeSend = async (text, revalidate) => {
+	const deliver: WakeSend = async (text, revalidate, revalidateAfterReservation) => {
 		await assertNotificationOpen();
-		await send(text, revalidate);
+		await send(text, revalidate, revalidateAfterReservation);
 	};
 	const attempt = async (): Promise<void> => {
 		if (!stopped && !cleanup)

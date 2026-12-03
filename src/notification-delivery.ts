@@ -1,6 +1,17 @@
 /** Raised only when no provider input has been written or provider process started. */
 export class NotificationNotSentError extends Error {}
 
+export async function assertInputCurrent(revalidate: () => Promise<boolean>): Promise<void> {
+	try {
+		if (await revalidate()) return;
+	} catch (error: unknown) {
+		throw new NotificationNotSentError('Notice could not be revalidated before input.', {
+			cause: error,
+		});
+	}
+	throw new NotificationNotSentError('Notice is no longer current.');
+}
+
 /** Automatic submission stopped after paste; preserve the input until human inspection. */
 export class NotificationUnsubmittedError extends Error {
 	constructor(cause: unknown) {

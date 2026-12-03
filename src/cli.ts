@@ -38,6 +38,7 @@ import { scheduleCommand } from './schedule-command.ts';
 import { acquireSessionLock, alreadyRunning, isAgentRunning } from './session-lock.ts';
 import { runSession } from './session.ts';
 import { skillsCommand } from './skills.ts';
+import { slotGrantCommand } from './slot-grant-command.ts';
 import { configureStorage } from './storage-startup.ts';
 import {
 	appendNote,
@@ -87,6 +88,10 @@ async function main(args: string[]): Promise<void> {
 	}
 	if (args[0] === '--head-down') {
 		await headDownCommand(args.slice(1));
+		return;
+	}
+	if (args[0] === '--slot-grant') {
+		await slotGrantCommand(args.slice(1));
 		return;
 	}
 	if (args[0] === '--rest') {

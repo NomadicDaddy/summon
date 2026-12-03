@@ -220,6 +220,15 @@ The current request's approval or decline gets one separate response, so a teamm
 permission can learn the decision. Human pauses, hibernation, provider busy turns, unsent drafts
 and communications halt still hold it. The response asks the teammate to check its own head-down
 status and grants no other permission. An uncertain delivery is not automatically repeated.
+
+For work that requires a slot, run `summon --slot-grant request "<work>"` and give Steward the returned
+request ID in the Room. Steward records the decision with
+`summon --slot-grant issue <name> <request-id> <A|B|C>`. Summon can deliver this grant as a separate
+notice to the matching launch even if it is already head-down. Existing provider and session holds
+still apply. Check `summon --slot-grant status` before acting. Steward can invalidate a grant with
+`summon --slot-grant withdraw <name> <request-id>`. Continue to wait for the slot grant before
+requesting head-down. These commands record a decision for one request.
+
 Ordinary messages remain unread. Direct session input still works. The goal replaces the roster status
 line while the existing activity dot retains its meaning. The heartbeat reports session liveness,
 not progress; an overdue heartbeat is visible without inventing a task deadline or stopping work.

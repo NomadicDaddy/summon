@@ -73,6 +73,8 @@ Team window and local conversation:
   summon --head-down approve|decline <name> <request-id>
   summon --head-down end|steer <name> <request-id> <reason>
   summon --head-down delegate <name> on|off  Operator: grant only head-down management.
+  summon --slot-grant request <work> | status
+  summon --slot-grant issue <name> <request-id> <A|B|C> | withdraw <name> <request-id>
   summon --rest candidates         Operator or delegated teammate: list rest confirmations.
   summon --rest stop <name> <confirmation>  Queue a revalidated stop in the owning Team Window.
   summon --rest stop-status <name>  Read your queued stop result.

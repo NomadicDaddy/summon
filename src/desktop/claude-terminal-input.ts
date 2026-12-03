@@ -3,6 +3,7 @@ import { setTimeout } from 'node:timers/promises';
 import type { TerminalProcess } from './team.ts';
 
 import {
+	assertInputCurrent,
 	NotificationEnterWithheldError,
 	NotificationNotSentError,
 	NotificationUnsubmittedError,
@@ -21,12 +22,13 @@ export function claudeNoticeSender(
 	pty: TerminalProcess,
 	assertReady: () => Promise<void>,
 	wait: () => Promise<void> = () => setTimeout(SUBMIT_DELAY_MS),
-): (text: string) => Promise<void> {
+): (text: string, revalidate?: () => Promise<boolean>) => Promise<void> {
 	let pending = Promise.resolve();
-	return (text) => {
+	return (text, revalidate) => {
 		const delivery = pending.then(async () => {
 			try {
 				await assertReady();
+				if (revalidate) await assertInputCurrent(revalidate);
 			} catch (error: unknown) {
 				throw new NotificationNotSentError(
 					error instanceof Error ? error.message : 'Claude terminal is unavailable.',
@@ -46,9 +48,10 @@ export function claudeNoticeSender(
 			} catch (error: unknown) {
 				throw new NotificationUnsubmittedError(error);
 			}
-			// Only these two refusals come after the paste and before any Enter is written.
+			// After paste, a refusal must withhold Enter and preserve the input boundary.
 			try {
 				await assertReady();
+				if (revalidate) await assertInputCurrent(revalidate);
 				if (terminalDraft(pty).version !== version)
 					throw new Error('Human input changed before the Claude notice could submit.');
 			} catch (error: unknown) {

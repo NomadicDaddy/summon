@@ -2,7 +2,12 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
-## [Unreleased]
+## [1.2.22] - 2026-12-03
+
+### Fixed
+
+- An awake teammate in head-down can receive Steward's recorded work slot grant for its current
+  request. Human drafts, busy providers and operator holds still defer the notice.
 
 ### Changed
 

@@ -23,6 +23,7 @@ import {
 import { deliveryStatus } from '../mail-session.ts';
 import { startMailWatcher, wakeMailWatcher } from '../mail-watcher.ts';
 import {
+	assertInputCurrent,
 	NotificationEnterWithheldError,
 	NotificationNotSentError,
 	NotificationUnsubmittedError,
@@ -123,7 +124,7 @@ async function syncOwnedReceivers(team: Team): Promise<void> {
 			const deliver =
 				session.agent.provider === 'claude'
 					? claudeNoticeSender(session.pty, assertReady)
-					: async (text: string): Promise<void> => {
+					: async (text: string, revalidate?: () => Promise<boolean>): Promise<void> => {
 							try {
 								await assertReady();
 							} catch (error: unknown) {
@@ -134,13 +135,17 @@ async function syncOwnedReceivers(team: Team): Promise<void> {
 									{ cause: error },
 								);
 							}
+							if (revalidate) await assertInputCurrent(revalidate);
 							assertTerminalDraftClear(session.pty);
 							// Grok drops embedded line breaks; preserve their boundary as a space.
 							session.pty.write(`${text.replace(/\r\n?|\n/g, ' ')}\r`);
 						};
-			const send = async (text: string): Promise<void> => {
+			const send = async (
+				text: string,
+				revalidate?: () => Promise<boolean>,
+			): Promise<void> => {
 				try {
-					await deliver(text);
+					await deliver(text, revalidate);
 					await clearWakeError(`${slug} unsubmitted notice`, slug);
 				} catch (error: unknown) {
 					if (error instanceof NotificationUnsubmittedError)
@@ -153,7 +158,7 @@ async function syncOwnedReceivers(team: Team): Promise<void> {
 				stop: startMailWatcher(
 					slug,
 					activity.nonce,
-					async (text) => {
+					async (text, _revalidate, revalidateAfterReservation) => {
 						let restore: (() => Promise<void>) | undefined;
 						let token: string | undefined;
 						if (['claude', 'grok', 'kilo'].includes(session.agent.provider)) {
@@ -182,7 +187,7 @@ async function syncOwnedReceivers(team: Team): Promise<void> {
 							}
 						}
 						try {
-							await send(text);
+							await send(text, revalidateAfterReservation);
 						} catch (error: unknown) {
 							if (error instanceof NotificationNotSentError) await restore?.();
 							else if (

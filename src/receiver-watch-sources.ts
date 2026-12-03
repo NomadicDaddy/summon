@@ -4,6 +4,7 @@ import { localRoomPath } from './local-room.ts';
 import { optionalText } from './mail-files.ts';
 import { runtimePath } from './mail-session.ts';
 import { mailboxPath } from './mailbox.ts';
+import { slotGrantFile } from './slot-grant.ts';
 import { storageRoot } from './store.ts';
 import { telegramConfig } from './telegram-api.ts';
 import { roomRoot } from './telegram-room.ts';
@@ -32,6 +33,7 @@ export async function receiverWatchSources(name: string): Promise<ReceiverWatchS
 				file.endsWith('.grok-turn') ||
 				file.endsWith('.kilo-turn') ||
 				file === 'activity.json' ||
+				file === slotGrantFile ||
 				file === 'wake-delivery-unresolved.json' ||
 				file === 'head-down.json',
 		},

@@ -2,7 +2,7 @@ import { readActivity } from './agent-activity.ts';
 import { claudeNoticeHoldDetail } from './claude-notice-hold.ts';
 import { claudeNoticeAllowed, reserveClaudeNotice } from './claude-turn-state.ts';
 import { startMailWatcher } from './mail-watcher.ts';
-import { NotificationNotSentError } from './notification-delivery.ts';
+import { assertInputCurrent, NotificationNotSentError } from './notification-delivery.ts';
 
 /** Reserve before the channel write; an uncertain transport write never restores idle. */
 export function startClaudeChannel(
@@ -13,7 +13,7 @@ export function startClaudeChannel(
 	return startMailWatcher(
 		name,
 		nonce,
-		async (text) => {
+		async (text, _revalidate, revalidateAfterReservation) => {
 			let rollback: () => Promise<void>;
 			try {
 				rollback = await reserveClaudeNotice(name, nonce);
@@ -23,6 +23,8 @@ export function startClaudeChannel(
 				});
 			}
 			try {
+				if (revalidateAfterReservation)
+					await assertInputCurrent(revalidateAfterReservation);
 				await send(text);
 			} catch (error: unknown) {
 				if (error instanceof NotificationNotSentError) await rollback();

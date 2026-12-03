@@ -11,6 +11,7 @@ import { deliveryView, markReady, saveDelivery } from '../src/mail-session.ts';
 import { sendMessage } from '../src/mailbox.ts';
 import {
 	NotificationEnterWithheldError,
+	NotificationNotSentError,
 	NotificationUnsubmittedError,
 } from '../src/notification-delivery.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
@@ -39,7 +40,7 @@ async function refusal(result: Promise<void>): Promise<unknown> {
 	throw new Error('Expected the notice to be refused.');
 }
 
-test('only the two refusals between paste and Enter are typed as a withheld Enter', async () => {
+test('refusals between paste and Enter are typed as a withheld Enter', async () => {
 	const human = terminal();
 	const typed = await refusal(
 		claudeNoticeSender(
@@ -91,6 +92,28 @@ test('only the two refusals between paste and Enter are typed as a withheld Ente
 	);
 	expect(failedPaste).toBeInstanceOf(NotificationUnsubmittedError);
 	expect(failedPaste).not.toBeInstanceOf(NotificationEnterWithheldError);
+});
+
+test('a stale grant cannot paste or submit a Claude notification', async () => {
+	const stale = terminal();
+	const invalidBeforePaste = claudeNoticeSender(stale.pty, () => Promise.resolve());
+	const beforePaste = await refusal(invalidBeforePaste('grant', () => Promise.resolve(false)));
+	expect(beforePaste).toBeInstanceOf(NotificationNotSentError);
+	expect(stale.writes).toHaveLength(0);
+
+	const withdrawn = terminal();
+	let current = true;
+	const invalidBeforeEnter = claudeNoticeSender(
+		withdrawn.pty,
+		() => Promise.resolve(),
+		() => {
+			current = false;
+			return Promise.resolve();
+		},
+	);
+	const beforeEnter = await refusal(invalidBeforeEnter('grant', () => Promise.resolve(current)));
+	expect(beforeEnter).toBeInstanceOf(NotificationEnterWithheldError);
+	expect(withdrawn.writes).toEqual(['\u001b[200~grant\u001b[201~']);
 });
 
 let fixture: Awaited<ReturnType<typeof mailHarness>>;
