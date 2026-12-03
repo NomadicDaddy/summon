@@ -1,3 +1,4 @@
+import { withActiveSeatWrite } from './agent-activity.ts';
 import { currentAgent, messageId } from './mail-identity.ts';
 import { currentSlotRequest, decideSlotGrant, requestSlot, wyrdSlot } from './slot-grant.ts';
 
@@ -8,7 +9,11 @@ export async function slotGrantCommand(args: string[]): Promise<void> {
 		return;
 	}
 	if (action === 'status' && args.length === 1) {
-		console.log(JSON.stringify((await currentSlotRequest(currentAgent())) ?? null));
+		const name = currentAgent();
+		const nonce = process.env.SUMMON_NONCE;
+		await withActiveSeatWrite(async () => {
+			console.log(JSON.stringify((await currentSlotRequest(name, nonce)) ?? null));
+		});
 		return;
 	}
 	if (target && id && action === 'issue' && args.length === 4) {

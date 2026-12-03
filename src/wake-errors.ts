@@ -21,6 +21,8 @@ const stageSchema = z.enum([
 	'telegram inventory',
 	'approval inventory',
 	'checkpoint inventory',
+	'slot grant inventory',
+	'slot grant delivery',
 ]);
 const nonceSchema = z
 	.string()

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import type { TerminalProcess } from '../src/desktop/team.ts';
 
 import { initializeActivity } from '../src/agent-activity.ts';
-import { startClaudeChannel } from '../src/claude-channel-delivery.ts';
+import { deliverClaudeChannelNotice, startClaudeChannel } from '../src/claude-channel-delivery.ts';
 import { claudeNoticeHold } from '../src/claude-notice-hold.ts';
 import { initializeClaudeTurn, observeClaudeTurn } from '../src/claude-turn-state.ts';
 import { claudeNoticeSender, recordClaudeInput } from '../src/desktop/claude-terminal-input.ts';
@@ -145,6 +145,42 @@ afterEach(async () => {
 	else process.env.SUMMON_NONCE = oldNonce;
 	await fixture.dispose();
 });
+
+test.each(['draft', 'start'] as const)(
+	'live-channel reservation cannot submit after a newer %s event',
+	async (kind) => {
+		const observe = (
+			kind: string,
+			sequence: number,
+			draft = false,
+			turn: string | null = null,
+		) =>
+			observeClaudeTurn('alpha', nonce, 'owned-observer', {
+				session: 'exact-thread',
+				epoch: 1,
+				sequence,
+				kind,
+				turn,
+				draft,
+				completed: false,
+			});
+		await observe('attach', 1);
+		await observe('idle', 2);
+		let sends = 0;
+		const send = () => {
+			sends++;
+			return Promise.resolve();
+		};
+		const error = await refusal(
+			deliverClaudeChannelNotice('alpha', nonce, send, async () => {
+				await observe(kind, 3, kind === 'draft', kind === 'start' ? 'new-turn' : null);
+				return true;
+			}),
+		);
+		expect(error).toBeInstanceOf(NotificationNotSentError);
+		expect(sends).toBe(0);
+	},
+);
 
 test('a live-channel Claude seat held by a busy turn says why, like a terminal seat', async () => {
 	let sequence = 0;

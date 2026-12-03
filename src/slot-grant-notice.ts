@@ -7,6 +7,36 @@ import { NotificationNotSentError } from './notification-delivery.ts';
 import { operatorViewing } from './operator-view.ts';
 import { restSuppressed } from './rest.ts';
 import { currentSlotRequest, markSlotGrant } from './slot-grant.ts';
+import { recoverWakeError, retainWakeError } from './wake-errors.ts';
+
+class SlotGrantInventoryError extends NotificationNotSentError {}
+
+/** Keep a grant failure out of the ordinary receiver cycle and retain its own diagnostic. */
+export async function processSlotGrant(
+	...args: Parameters<typeof deliverSlotGrant>
+): Promise<boolean> {
+	const [name] = args;
+	let submitted: boolean;
+	try {
+		submitted = await deliverSlotGrant(...args);
+	} catch (error: unknown) {
+		const stage =
+			error instanceof SlotGrantInventoryError
+				? 'slot grant inventory'
+				: 'slot grant delivery';
+		try {
+			const { changed } = await retainWakeError(name, stage, error);
+			if (changed) console.error(`${name}: ${stage} failed; inspect own mail status.`);
+		} catch {
+			console.error(`${name}: could not retain the ${stage} diagnostic.`);
+		}
+		return false;
+	}
+	await recoverWakeError(name, 'slot grant inventory').catch(() => {
+		console.error(`${name}: could not mark slot grant inventory recovered.`);
+	});
+	return submitted;
+}
 
 export async function deliverSlotGrant(
 	name: string,
@@ -16,7 +46,11 @@ export async function deliverSlotGrant(
 	providerAllowed?: () => Promise<boolean>,
 ): Promise<boolean> {
 	ownMailbox(name);
-	const request = await currentSlotRequest(name, nonce);
+	const request = await currentSlotRequest(name, nonce).catch((error: unknown) => {
+		throw new SlotGrantInventoryError('Slot grant inventory could not be read.', {
+			cause: error,
+		});
+	});
 	const grant = request?.grant;
 	if (!request || grant?.state !== 'pending') return false;
 

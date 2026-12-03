@@ -227,7 +227,8 @@ request ID in the Room. Steward records the decision with
 notice to the matching launch even if it is already head-down. Existing provider and session holds
 still apply. Check `summon --slot-grant status` before acting. Steward can invalidate a grant with
 `summon --slot-grant withdraw <name> <request-id>`. Continue to wait for the slot grant before
-requesting head-down. These commands record a decision for one request.
+requesting head-down. Codex can still show a notice that was queued before withdrawal. Check that
+the current status shows a grant for the same request before acting on the notice.
 
 Ordinary messages remain unread. Direct session input still works. The goal replaces the roster status
 line while the existing activity dot retains its meaning. The heartbeat reports session liveness,

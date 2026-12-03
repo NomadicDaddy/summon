@@ -5,6 +5,26 @@ import { startMailWatcher } from './mail-watcher.ts';
 import { assertInputCurrent, NotificationNotSentError } from './notification-delivery.ts';
 
 /** Reserve before the channel write; an uncertain transport write never restores idle. */
+export async function deliverClaudeChannelNotice(
+	name: string,
+	nonce: string,
+	send: () => Promise<void>,
+	revalidate?: () => Promise<boolean>,
+): Promise<void> {
+	const reservation = await reserveClaudeNotice(name, nonce).catch((error: unknown) => {
+		throw new NotificationNotSentError('Claude awaits verified native completion.', {
+			cause: error,
+		});
+	});
+	try {
+		if (revalidate) await assertInputCurrent(revalidate);
+		await reservation.submit(send);
+	} catch (error: unknown) {
+		if (error instanceof NotificationNotSentError) await reservation();
+		throw error;
+	}
+}
+
 export function startClaudeChannel(
 	name: string,
 	nonce: string,
@@ -13,24 +33,8 @@ export function startClaudeChannel(
 	return startMailWatcher(
 		name,
 		nonce,
-		async (text, _revalidate, revalidateAfterReservation) => {
-			let rollback: () => Promise<void>;
-			try {
-				rollback = await reserveClaudeNotice(name, nonce);
-			} catch (error: unknown) {
-				throw new NotificationNotSentError('Claude awaits verified native completion.', {
-					cause: error,
-				});
-			}
-			try {
-				if (revalidateAfterReservation)
-					await assertInputCurrent(revalidateAfterReservation);
-				await send(text);
-			} catch (error: unknown) {
-				if (error instanceof NotificationNotSentError) await rollback();
-				throw error;
-			}
-		},
+		(text, _revalidate, revalidateAfterReservation) =>
+			deliverClaudeChannelNotice(name, nonce, () => send(text), revalidateAfterReservation),
 		{
 			controlSend: send,
 			readinessReminder: false,

@@ -6,6 +6,7 @@ import { traceEvent, traceSwap } from './claude-turn-trace.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
+import { NotificationNotSentError } from './notification-delivery.ts';
 
 export { claudeTurnEventSchema };
 
@@ -112,7 +113,12 @@ export async function reserveClaudeNotice(
 	name: string,
 	nonce: string,
 	releasable = false,
-): Promise<(() => Promise<void>) & { token?: string | undefined }> {
+): Promise<
+	(() => Promise<void>) & {
+		token?: string | undefined;
+		submit: (send: () => Promise<void>) => Promise<void>;
+	}
+> {
 	const path = pathFor(name, nonce);
 	return locked(`${path}.lock`, async () => {
 		const found = await claudeTurn(name, nonce);
@@ -141,7 +147,21 @@ export async function reserveClaudeNotice(
 				);
 			});
 		};
-		return Object.assign(rollback, { token: reserved.release?.token });
+		const submit = (send: () => Promise<void>): Promise<void> =>
+			locked(`${path}.lock`, async () => {
+				const current = await claudeTurn(name, nonce).catch((error: unknown) => {
+					throw new NotificationNotSentError(
+						'Claude reservation could not be verified.',
+						{
+							cause: error,
+						},
+					);
+				});
+				if (current?.generation !== state.generation + 1 || current.draft)
+					throw new NotificationNotSentError('Claude reservation changed before input.');
+				await send();
+			});
+		return Object.assign(rollback, { token: reserved.release?.token, submit });
 	});
 }
 

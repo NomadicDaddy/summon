@@ -24,7 +24,7 @@ import { NotificationNotSentError } from './notification-delivery.ts';
 import { trackResponseSafely } from './response-watchdog-safety.ts';
 import { evaluateResponseWatchdog } from './response-watchdog.ts';
 import { roomWakePolicy } from './room-wake-policy.ts';
-import { deliverSlotGrant } from './slot-grant-notice.ts';
+import { processSlotGrant } from './slot-grant-notice.ts';
 import { pollWakeTelegram, prepareTelegramNotice } from './telegram-live.ts';
 import { wakeDeliveryRetained } from './wake-delivery-store.ts';
 import { deliverWakeParts } from './wake-delivery.ts';
@@ -175,7 +175,7 @@ export function createWakeCoordinator(
 		)
 			return;
 		if (
-			await deliverSlotGrant(
+			await processSlotGrant(
 				name,
 				nonce,
 				send,

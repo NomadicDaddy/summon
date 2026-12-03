@@ -7,13 +7,15 @@ import { setCommunicationPause } from '../src/communication-state.ts';
 import { saveHeadDown, sessionHeartbeat } from '../src/head-down-model.ts';
 import { setHibernation } from '../src/hibernation.ts';
 import { sendHuman } from '../src/local-room-access.ts';
-import { optionalText } from '../src/mail-files.ts';
+import { atomicWrite, optionalText } from '../src/mail-files.ts';
+import { sendMessage } from '../src/mailbox.ts';
 import { NotificationNotSentError } from '../src/notification-delivery.ts';
 import { saveOperatorView } from '../src/operator-view.ts';
 import { deliverSlotGrant } from '../src/slot-grant-notice.ts';
 import { currentSlotRequest } from '../src/slot-grant.ts';
 import { newRecord, saveAgent } from '../src/store.ts';
 import { createWakeCoordinator } from '../src/wake-coordinator.ts';
+import { wakeErrors } from '../src/wake-errors.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
 const nonce = 'test-launch';
@@ -103,6 +105,57 @@ test('wrong requester, seat, request, and launch cannot issue or deliver grants'
 	expect(await deliverSlotGrant('alpha', nonce, send, allowed)).toBe(false);
 	expect(await deliverSlotGrant('alpha', 'replacement-launch', send, allowed)).toBe(false);
 	expect((await issue(id)).code).toBe(1);
+});
+
+test('slot-grant status shows only the calling launch’s request', async () => {
+	const prior = await request();
+	await initializeActivity('alpha', 'replacement-launch');
+	const opts = { SUMMON_NONCE: 'replacement-launch' };
+	expect((await fixture.run(['--slot-grant', 'request', 'New work'], 'alpha', opts)).code).toBe(
+		0,
+	);
+	const replacement = await currentSlotRequest('alpha');
+	if (!replacement) throw new Error('Missing replacement request');
+	expect(replacement.id).not.toBe(prior.id);
+	expect((await issue(replacement.id)).code).toBe(0);
+	const stale = await fixture.run(['--slot-grant', 'status'], 'alpha');
+	expect(stale.code).toBe(1);
+	expect(stale.out).not.toContain(replacement.id);
+	const current = await fixture.run(['--slot-grant', 'status'], 'alpha', opts);
+	expect(current.code).toBe(0);
+	expect(current.out).toContain(replacement.id);
+});
+
+test('invalid grant inventory keeps ordinary mail moving and records recovery', async () => {
+	const path = join(fixture.records, 'runtime/alpha/slot-grant.json');
+	await atomicWrite(path, '{invalid');
+	await sendMessage('beta', 'alpha', 'ordinary work');
+	const sent: string[] = [];
+	const tick = createWakeCoordinator(
+		'alpha',
+		nonce,
+		(text) => {
+			sent.push(text);
+			return Promise.resolve();
+		},
+		() => true,
+		allowed,
+		{ noticeAllowed: allowed },
+	);
+	await tick();
+	expect(sent.join('\n')).toContain('new mailbox');
+	expect(sent.join('\n')).not.toContain('work slot');
+	const error = (await wakeErrors('alpha')).find(({ stage }) => stage === 'slot grant inventory');
+	expect(error?.certainty).toBe('not-sent');
+	await atomicWrite(
+		path,
+		JSON.stringify({ id: randomUUID(), requester: 'alpha', nonce, work: 'Fixture work' }),
+	);
+	await tick();
+	const recovered = (await wakeErrors('alpha')).find(
+		({ stage }) => stage === 'slot grant inventory',
+	);
+	expect(recovered?.recoveredByNonce).toBe(nonce);
 });
 
 test.each(['provider', 'operator', 'halt', 'rest', 'hibernation', 'receiver'] as const)(
