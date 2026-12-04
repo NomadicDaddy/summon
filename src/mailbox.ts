@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { link, mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
+import type { CommunicationSendTiming } from './communication-gate.ts';
 import type { OperatorAwayView } from './operator-away.ts';
 import type { SystemMail } from './system-mail.ts';
 
@@ -51,6 +52,7 @@ export interface MessageOptions {
 	id?: string;
 	/** Durable outbox retry: compare exact content in inbox and archive before publishing. */
 	replaySafe?: boolean;
+	sendTiming?: CommunicationSendTiming;
 	system?: SystemMail;
 }
 
@@ -95,8 +97,10 @@ export async function sendMessage(
 	options: MessageOptions = {},
 ): Promise<string> {
 	ownMailbox(from);
-	return communicationSend('send the mail message', () =>
-		deliverMessage(from, to, text, options),
+	return communicationSend(
+		'send the mail message',
+		() => deliverMessage(from, to, text, options),
+		options.sendTiming,
 	);
 }
 

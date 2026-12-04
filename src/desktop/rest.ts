@@ -1,3 +1,4 @@
+import type { CommunicationSendTiming } from '../communication-gate.ts';
 import type { RestRefreshTiming, RestScanCache } from '../rest.ts';
 import type { Team } from './team.ts';
 
@@ -30,6 +31,7 @@ interface RestWakeTiming extends RestRefreshTiming {
 	interruptionsMs?: number;
 	hibernationMs?: number;
 	nudgeMs?: number;
+	notice?: CommunicationSendTiming;
 	noticeMs?: number;
 	refreshMs?: number;
 	resumeMs?: number;
@@ -182,7 +184,7 @@ export async function tickRest(
 
 async function tickRestOwner(team: Team, name: string, timing?: RestWakeTiming): Promise<boolean> {
 	let started = timing ? performance.now() : 0;
-	const mark = (stage: Exclude<keyof RestWakeTiming, keyof RestRefreshTiming>): void => {
+	const mark = (stage: 'hibernationMs' | 'interruptionsMs' | 'nudgeMs' | 'refreshMs'): void => {
 		if (!timing) return;
 		const now = performance.now();
 		timing[stage] = Math.round(now - started);
@@ -224,9 +226,11 @@ async function tickRestOwner(team: Team, name: string, timing?: RestWakeTiming):
 			if (session?.agent.status !== 'running')
 				throw new Error(`${name}: session is not running in this Team Window.`);
 			const message = `Rest ended: ${claimed.reason}. Run summon --checkpoint with your retained receipt and check your own cards and schedules. Work only within existing authority.`;
+			const sendTiming = timing ? (timing.notice = {}) : undefined;
 			await timeWakeStep(timing, 'noticeMs', () =>
 				sendMessage(name, name, message, {
 					id: claimed.id,
+					...(sendTiming ? { sendTiming } : {}),
 					system: {
 						purpose: 'rest-ended',
 						nonce: session.launch.nonce,

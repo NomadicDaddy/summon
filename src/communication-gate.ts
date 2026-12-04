@@ -47,11 +47,12 @@ export class CommunicationRefreshError extends Error {
 	}
 }
 
-/** Refresh human signals before sending, then check the shared latch at the send boundary. */
-export async function communicationSend<T>(
-	operation: CommunicationOperation,
-	send: () => Promise<T>,
-): Promise<T> {
+export interface CommunicationSendTiming {
+	guardMs?: number;
+	publishMs?: number;
+}
+
+async function checkCommunicationSend(operation: CommunicationOperation): Promise<void> {
 	// Poll even while paused: authenticated proceed is the only remote way to resume.
 	try {
 		if (await optionalText(join(storageRoot(), 'integrations', 'telegram.json'))) {
@@ -68,5 +69,25 @@ export async function communicationSend<T>(
 		throw new CommunicationRefreshError(operation, error);
 	}
 	await assertCommunicationsOpen();
-	return send();
+}
+
+/** Refresh human signals and check the shared latch before invoking publication. */
+export async function communicationSend<T>(
+	operation: CommunicationOperation,
+	send: () => Promise<T>,
+	timing?: CommunicationSendTiming,
+): Promise<T> {
+	const guardStarted = timing ? performance.now() : 0;
+	try {
+		await checkCommunicationSend(operation);
+	} finally {
+		if (timing) timing.guardMs = Math.round(performance.now() - guardStarted);
+	}
+	if (!timing) return send();
+	const publishStarted = performance.now();
+	try {
+		return await send();
+	} finally {
+		timing.publishMs = Math.round(performance.now() - publishStarted);
+	}
 }

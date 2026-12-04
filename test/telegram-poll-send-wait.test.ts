@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import type { CommunicationSendTiming } from '../src/communication-gate.ts';
+
 import { communicationSend } from '../src/communication-gate.ts';
 import { communicationState } from '../src/communication-state.ts';
 import {
@@ -74,10 +76,15 @@ test('a Room send fetches again after an older poll and observes a later Halt', 
 	const polling = syncTelegram(config);
 	await until(() => requests === 1);
 	let sent = false;
-	const sending = communicationSend('send the Room post', () => {
-		sent = true;
-		return Promise.resolve();
-	}).catch((error: unknown) => error);
+	const timing: CommunicationSendTiming = {};
+	const sending = communicationSend(
+		'send the Room post',
+		() => {
+			sent = true;
+			return Promise.resolve();
+		},
+		timing,
+	).catch((error: unknown) => error);
 	try {
 		await Bun.sleep(1_300);
 		expect(sent).toBe(false);
@@ -90,8 +97,27 @@ test('a Room send fetches again after an older poll and observes a later Halt', 
 	expect((await communicationState()).paused).toBe(true);
 	expect(sent).toBe(false);
 	expect(requests).toBe(2);
+	expect(timing.guardMs).toBeGreaterThanOrEqual(0);
+	expect(timing.publishMs).toBeUndefined();
 	expect(await fixture.read('integrations/telegram-state/123/offset')).toBe('2');
 }, 10_000);
+
+test('publication failure retains both timings and the original error', async () => {
+	globalThis.fetch = Object.assign(
+		() => Promise.resolve(Response.json({ ok: true, result: [] })),
+		{ preconnect: originalFetch.preconnect },
+	);
+	const timing: CommunicationSendTiming = {};
+	const error = new Error('Publication failed.');
+	const result = await communicationSend(
+		'send the mail message',
+		() => Promise.reject(error),
+		timing,
+	).catch((failure: unknown) => failure);
+	expect(result).toBe(error);
+	expect(timing.guardMs).toBeGreaterThanOrEqual(0);
+	expect(timing.publishMs).toBeGreaterThanOrEqual(0);
+});
 
 test('a read reports cached-only promptly while another poll is still pending', async () => {
 	const first = Promise.withResolvers<Response>();

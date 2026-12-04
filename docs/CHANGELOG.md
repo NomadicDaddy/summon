@@ -2,6 +2,13 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [1.2.26] - 2026-12-04
+
+### Changed
+
+- Team Window scan diagnostics time the communication check and the publication of a rest-ended
+  notice separately.
+
 ## [1.2.25] - 2026-12-04
 
 ### Fixed

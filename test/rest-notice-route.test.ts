@@ -72,6 +72,8 @@ test.each(['claude', 'codex', 'grok', 'kilo'] as const)(
 		expect(wake?.outcome).toBe('woken');
 		expect(wake?.wakeChecks?.claimMs).toBeGreaterThanOrEqual(0);
 		expect(wake?.wakeChecks?.noticeMs).toBeGreaterThanOrEqual(0);
+		expect(wake?.wakeChecks?.notice?.guardMs).toBeGreaterThanOrEqual(0);
+		expect(wake?.wakeChecks?.notice?.publishMs).toBeGreaterThanOrEqual(0);
 		expect(wake?.wakeChecks?.finishMs).toBeGreaterThanOrEqual(0);
 		expect(wake?.wakeChecks?.clearWakeErrorMs).toBeGreaterThanOrEqual(0);
 		expect(wake?.wakeChecks?.resumeMs).toBeUndefined();
