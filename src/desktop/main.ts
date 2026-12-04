@@ -24,7 +24,7 @@ import { headDownIpc } from './head-down-ipc.ts';
 import { maintenanceIpc } from './maintenance-ipc.ts';
 import { createMentionScanRecorder } from './mention-scan-metrics.ts';
 import { notepadIpc } from './notepad-ipc.ts';
-import { DEFAULT_HOLD_POLICY } from './notification-pause.ts';
+import { DEFAULT_HOLD_POLICY, pauseIntent } from './notification-pause.ts';
 import { operatorAwayIpc } from './operator-away.ts';
 import { registerOperatorIpc } from './operator-ipc.ts';
 import { trackOperatorView } from './operator-view.ts';
@@ -144,15 +144,14 @@ if (!app.requestSingleInstanceLock()) {
 					await team.publish();
 				},
 			);
-			ipcMain.handle('team:pause-notifications', async (event, slug: unknown) => {
-				trusted(event);
-				if (typeof slug !== 'string' || slug !== team.selected)
-					throw new Error(
-						'The selected conversation changed. Select the teammate and try again.',
-					);
-				await viewing.set(!viewing.view().paused);
-				await team.publish();
-			});
+			ipcMain.handle(
+				'team:pause-notifications',
+				async (event, slug: unknown, paused: unknown) => {
+					trusted(event);
+					await viewing.set(pauseIntent(team.selected, slug, paused));
+					await team.publish();
+				},
+			);
 			const flushSwitches = maintenanceIpc(team, trusted, (settings) => {
 				applyHoldPolicy(settings);
 				viewing.refresh();

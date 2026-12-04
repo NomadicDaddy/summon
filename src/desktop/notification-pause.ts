@@ -12,6 +12,14 @@ export interface HoldPolicy {
 
 export const DEFAULT_HOLD_POLICY: HoldPolicy = { autoHold: true, holdMs: 30_000 };
 
+/** Validate the IPC intent against the conversation main actually has selected. */
+export function pauseIntent(selected: string, slug: unknown, paused: unknown): boolean {
+	if (!selected || slug !== selected)
+		throw new Error('The selected conversation changed. Select the teammate and try again.');
+	if (typeof paused !== 'boolean') throw new Error('Invalid notification pause.');
+	return paused;
+}
+
 /**
  * Operator-selected quiet time, unrelated to task deadlines or approved head-down work.
  *

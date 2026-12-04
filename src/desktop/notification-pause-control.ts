@@ -114,7 +114,7 @@ export function setupNotificationPause(
 		// Head-down owns the answer while it is active; a press here would pin a pause nobody sees.
 		if (queued || !selected) return;
 		// Pressing while paused resumes, whichever kind of pause it is; pressing while live pins one.
-		void window.team.pauseNotifications(selected).catch(onError);
+		void window.team.pauseNotifications(selected, !state?.paused).catch(onError);
 	});
 
 	return (view, slug, headsDown): void => {

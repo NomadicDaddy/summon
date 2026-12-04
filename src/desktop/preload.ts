@@ -34,8 +34,8 @@ const bridge: TeamBridge = {
 	},
 	providerSetup: () => ipcRenderer.invoke('team:provider-setup') as Promise<ProviderSetupCatalog>,
 	gallery: () => ipcRenderer.invoke('team:gallery') as Promise<GallerySnapshot>,
-	pauseNotifications: (slug) =>
-		ipcRenderer.invoke('team:pause-notifications', slug) as Promise<void>,
+	pauseNotifications: (slug, paused) =>
+		ipcRenderer.invoke('team:pause-notifications', slug, paused) as Promise<void>,
 	toggleAway: (cause) =>
 		ipcRenderer.invoke('team:operator-away-toggle', cause) as ReturnType<
 			TeamBridge['toggleAway']

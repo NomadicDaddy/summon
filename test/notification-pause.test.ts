@@ -1,6 +1,28 @@
 import { expect, test } from 'bun:test';
 
-import { notificationPause } from '../src/desktop/notification-pause.ts';
+import { notificationPause, pauseIntent } from '../src/desktop/notification-pause.ts';
+
+test('a release clicked before expiry stays a release when main receives it after expiry', () => {
+	let now = 0;
+	const pause = notificationPause(() => now);
+	pause.select('alpha', true);
+	const requested = !pause.view().paused;
+	expect(requested).toBe(false);
+	now = 30_000;
+	expect(pause.view().paused).toBe(false);
+	pause.set(pauseIntent('alpha', 'alpha', requested));
+	expect(pause.view()).toEqual({ paused: false, manual: false });
+});
+
+test('a request cannot cross a pane switch and repeated holds stay held', () => {
+	const pause = notificationPause(() => 0);
+	pause.select('beta', true);
+	expect(() => pauseIntent('beta', 'alpha', false)).toThrow('selected conversation changed');
+	expect(() => pauseIntent('beta', 'beta', 'true')).toThrow('Invalid notification pause');
+	pause.set(pauseIntent('beta', 'beta', true));
+	pause.set(pauseIntent('beta', 'beta', true));
+	expect(pause.view()).toEqual({ paused: true, manual: true });
+});
 
 test('stopped sessions cannot pause; starting enables quiet time and exiting clears it', () => {
 	let now = 1000;

@@ -23,7 +23,9 @@ export function teammateSessionActions(action: WindowActions['action'], redraw: 
 			});
 		},
 		stop: (agent: TeamAgent): void => {
-			// A late answer may describe an old launch. Journal it once without marking the new one.
+			// Ask when work is visible, and again if main finds work the snapshot missed.
+			// An unverified answer relabels Stop and goes to the fault journal once per attempt.
+			// A late answer can be journalled without marking the replacement launch.
 			const generation = stopNotes.generation(agent.slug);
 			void action(async () => {
 				const result = await stopWithConfirm(
