@@ -2,6 +2,13 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [1.2.24] - 2026-12-04
+
+### Fixed
+
+- A replayed checkpoint final receipt gives the command to commit the package's frozen source
+  cursors. The command includes `--work` when work mode is active.
+
 ## [1.2.23] - 2026-12-03
 
 ### Fixed

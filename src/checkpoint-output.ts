@@ -72,6 +72,25 @@ export function checkpointTransport(error?: string, concise = false) {
 		: {};
 }
 
+function checkpointReplayWarning(
+	phase: PagePosition['phase'],
+	receipt: string,
+	work: boolean,
+	replay: 'issued' | 'acknowledged',
+): string {
+	if (phase === 'final') {
+		const lead =
+			replay === 'acknowledged'
+				? 'The previous page receipt was already acknowledged.'
+				: 'This final receipt was already issued.';
+		const command = `summon --checkpoint ${receipt}${work ? ' --work' : ''}`;
+		return `${lead} No pages remain in this package. Run ${command} to commit its frozen source cursors.`;
+	}
+	return replay === 'acknowledged'
+		? 'Receipt already acknowledged; read this batch, then pass its returned receipt. Its more describes the original package, not the current backlog; later arrivals are read after acknowledgement.'
+		: 'This batch was already issued and is being replayed, not newly read. Read it completely and pass its receipt. Its more describes the original package, not the current backlog; later arrivals are read after acknowledgement.';
+}
+
 function delivery(
 	payload: Record<string, unknown>,
 	receipt: string,
@@ -101,12 +120,7 @@ function delivery(
 		...(work ? { work: checkpointWork() } : {}),
 		...checkpointTransport(error, position.phase === 'final' || position.page > 1),
 		...(replay
-			? {
-					warning:
-						replay === 'acknowledged'
-							? 'Receipt already acknowledged; read this batch, then pass its returned receipt. Its more describes the original package, not the current backlog; later arrivals are read after acknowledgement.'
-							: 'This batch was already issued and is being replayed, not newly read. Read it completely and pass its receipt. Its more describes the original package, not the current backlog; later arrivals are read after acknowledgement.',
-				}
+			? { warning: checkpointReplayWarning(position.phase, receipt, work, replay) }
 			: {}),
 	};
 }

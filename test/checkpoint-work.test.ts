@@ -66,7 +66,14 @@ test('busy-room work capture stays finite, preserves every deferred post and nev
 	const final = await checkpoint(second.receipt);
 	expect(final.changed).toBe(false);
 	expect(final.more).toBe(true);
-	const boundary = await checkpoint(final.receipt);
+	const replay = await h.run(['--checkpoint', '--work', '--format', 'text'], 'alpha');
+	expect(replay.code).toBe(0);
+	const command = /Run (summon --checkpoint [a-f0-9-]+ --work) to commit/u.exec(replay.out)?.[1];
+	expect(command).toBe(`summon --checkpoint ${final.receipt} --work`);
+	if (!command) throw new Error('Missing work-mode final receipt command');
+	const completed = await h.run(command.split(' ').slice(1), 'alpha');
+	expect(completed.code).toBe(0);
+	const boundary = JSON.parse(completed.out) as Batch;
 	expect(boundary.work?.packageComplete).toBe(true);
 	expect(boundary.room).toBeUndefined();
 	expect(boundary.receipt).toBeUndefined();

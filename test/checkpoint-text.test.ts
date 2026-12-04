@@ -79,14 +79,41 @@ test('text view replays the same page and requires its separate final receipt', 
 		expect(await Bun.file(join(fixture.records, 'runtime/alpha/room.cursor')).exists()).toBe(
 			false,
 		);
-		const state = JSON.parse(await fixture.read('runtime/alpha/checkpoint-package.json')) as {
-			finalReceipt: string;
-		};
-		const quiet = await fixture.run(
-			['--checkpoint', state.finalReceipt, '--format', 'text'],
-			'alpha',
+		const pending = await fixture.read('runtime/alpha/checkpoint.json');
+		const packet = await fixture.read('runtime/alpha/checkpoint-package.json');
+		const { finalReceipt } = JSON.parse(packet) as { finalReceipt: string };
+		const issuedFinal = await fixture.run(['--checkpoint', '--format', 'text'], 'alpha');
+		expect(issuedFinal.code).toBe(0);
+		expect(issuedFinal.out).toContain('CHECKPOINT FINAL RECEIPT');
+		expect(issuedFinal.out).toContain('This final receipt was already issued.');
+		expect(issuedFinal.out).toContain(`Run summon --checkpoint ${finalReceipt} to commit`);
+		expect(issuedFinal.out).not.toContain('Read it completely');
+		expect(issuedFinal.out).not.toContain('read every body and fragment');
+		const acknowledgedPage = await fixture.run(['--checkpoint', page.receipt], 'alpha');
+		expect(acknowledgedPage.code).toBe(0);
+		const finalReplay = JSON.parse(acknowledgedPage.out) as { warning: string };
+		expect(finalReplay).toMatchObject({
+			receipt: finalReceipt,
+			changed: false,
+			more: true,
+			package: { phase: 'final' },
+		});
+		expect(finalReplay.warning).toContain(
+			'The previous page receipt was already acknowledged.',
 		);
-		expect(quiet.out).toContain('CHECKPOINT QUIET');
+		const command = /Run (summon --checkpoint [a-f0-9-]+) to commit/u.exec(
+			finalReplay.warning,
+		)?.[1];
+		expect(command).toBe(`summon --checkpoint ${finalReceipt}`);
+		if (!command) throw new Error('Missing final receipt command');
+		expect(await fixture.read('runtime/alpha/checkpoint.json')).toBe(pending);
+		expect(await fixture.read('runtime/alpha/checkpoint-package.json')).toBe(packet);
+		expect(await Bun.file(join(fixture.records, 'runtime/alpha/room.cursor')).exists()).toBe(
+			false,
+		);
+		const quiet = await fixture.run(command.split(' ').slice(1), 'alpha');
+		expect(quiet.code).toBe(0);
+		expect(JSON.parse(quiet.out)).toMatchObject({ changed: false, more: false });
 		expect(await fixture.read('runtime/alpha/room.cursor')).toBe('1');
 		for (const args of [
 			['--format', 'json'],

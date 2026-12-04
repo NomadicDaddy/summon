@@ -91,7 +91,9 @@ export function checkpointText(value: Record<string, unknown>, compact = false):
 	};
 	for (const [key, item] of Object.entries(value)) render(item, childPath('', key));
 	lines.push(
-		'END CHECKPOINT VIEW — read every body and fragment before explicitly passing its receipt.',
+		phase === 'final'
+			? 'END CHECKPOINT VIEW — pass this final receipt to commit the frozen source cursors.'
+			: 'END CHECKPOINT VIEW — read every body and fragment before explicitly passing its receipt.',
 	);
 	return lines.join('\n');
 }
