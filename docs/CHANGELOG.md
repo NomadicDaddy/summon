@@ -2,6 +2,13 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [1.2.25] - 2026-12-04
+
+### Fixed
+
+- When an earlier queued Codex Room notice holds later addressed work, the delivery watchdog
+  can name the Room watermark and give the checkpoint command in its existing PM alert.
+
 ## [1.2.24] - 2026-12-04
 
 ### Fixed

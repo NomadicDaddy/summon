@@ -1,16 +1,17 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import { utimes } from 'node:fs/promises';
+import { readdir, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { Hold } from '../src/mail-attention.ts';
 
 import { checkpoint } from '../src/checkpoint.ts';
-import { codexRoomCoalescing } from '../src/local-room-live.ts';
+import { codexRoomCoalescing, codexRoomRecovery } from '../src/local-room-live.ts';
 import { appendLocalEvent } from '../src/local-room.ts';
 import { atomicWrite, optionalText } from '../src/mail-files.ts';
 import { scopedMail } from '../src/mailbox-commands.ts';
 import { NotificationNotSentError } from '../src/notification-delivery.ts';
+import { relayResponseWatchdog } from '../src/response-watchdog-relay.ts';
 import { localCursorPath } from '../src/room-cursor.ts';
 import { newRecord } from '../src/store.ts';
 import {
@@ -53,15 +54,35 @@ afterEach(async () => {
 const on = { coalesceQueuedNotices: true };
 const cursor = () => optionalText(localCursorPath('alpha'));
 
-test('stale accepted Room input reports the later addressed post and recovers through a real checkpoint', async () => {
+test('a checkpoint below the queued Room watermark leaves later addressed work waiting', async () => {
 	await atomicWrite(
 		join(fixture.records, 'alpha.json'),
 		JSON.stringify(newRecord('alpha', fixture.root, 'codex')),
 	);
+	await atomicWrite(
+		join(fixture.records, 'steward.json'),
+		JSON.stringify({ ...newRecord('steward', fixture.root, 'codex'), memberType: 'pm' }),
+	);
+	const alerts = async () =>
+		Promise.all(
+			(await readdir(join(fixture.records, 'mailboxes/steward/inbox')).catch(() => []))
+				.filter((file) => file.endsWith('.md'))
+				.map((file) => fixture.read(`mailboxes/steward/inbox/${file}`)),
+		);
 	let now = Date.now();
 	const clock = spyOn(Date, 'now').mockImplementation(() => now);
+	const monotonic = spyOn(performance, 'now').mockImplementation(() => now);
 	try {
+		const startedAt = now;
 		const { cycle, sent } = await coalesceReceiver('room-launch', on);
+		const alreadyRead = await operatorPost('Already read.');
+		const readPage = await checkpoint();
+		const readFinal = await checkpoint(String(readPage.receipt));
+		await checkpoint(String(readFinal.receipt), true);
+		expect(await cursor()).toBe(String(alreadyRead.id));
+		const older = await operatorPost('Older post in the frozen package.');
+		const olderPage = await checkpoint();
+		expect(olderPage.room).toMatchObject({ nextCursor: older.id, events: [older] });
 		const first = await operatorPost('Accepted by the fixture sender and still unread.');
 		await cycle();
 		const status = () => scopedMail(['status']);
@@ -79,6 +100,7 @@ test('stale accepted Room input reports the later addressed post and recovers th
 		await cycle();
 		expect(await marker()).toBe(queued);
 		expect(await status()).toHaveProperty('codexRoomCoalescing', null);
+		expect(await alerts()).toHaveLength(0);
 		now++;
 		await cycle();
 		const stall = await marker();
@@ -87,18 +109,35 @@ test('stale accepted Room input reports the later addressed post and recovers th
 			waitingFrom: later.id,
 			recovery: 'summon --checkpoint [receipt]',
 		});
+		const [alert] = await alerts();
+		if (!alert) throw new Error('Missing PM recovery alert.');
+		expect(alert).toContain(`queued watermark #${first.id}`);
+		expect(alert).toContain(`Addressed work from #${later.id} is waiting.`);
+		expect(alert).toContain('run summon --checkpoint and follow its receipts');
+		expect(alert).not.toContain(later.text);
 		expect(later.id).toBeGreaterThan(routine.id);
 		const more = await operatorPost('Still later work.');
 		await cycle();
+		await Promise.all([
+			relayResponseWatchdog('alpha', 'room-launch', startedAt),
+			relayResponseWatchdog('alpha', 'room-launch', startedAt),
+		]);
 		expect(await marker()).toBe(stall);
 		expect(sent).toHaveLength(1);
+		expect(await alerts()).toEqual([alert]);
 		const delivery = await status();
 		expect(delivery).toHaveProperty('wakeDelivery.total', 0);
 		expect(delivery).toHaveProperty('wakeDelivery.latest.state', 'provider-submitted');
 		expect(delivery).toHaveProperty('wakeDelivery.latest.sources', [
 			{ source: 'room', through: first.id, items: 0 },
 		]);
-		expect(await cursor()).toBeUndefined();
+		expect(await cursor()).toBe(String(alreadyRead.id));
+		const olderFinal = await checkpoint(String(olderPage.receipt));
+		await checkpoint(String(olderFinal.receipt), true);
+		expect(await cursor()).toBe(String(older.id));
+		await cycle();
+		expect(await marker()).toBe(stall);
+		expect(sent).toHaveLength(1);
 
 		const page = await checkpoint();
 		const room = page.room as { events: unknown[] };
@@ -110,7 +149,7 @@ test('stale accepted Room input reports the later addressed post and recovers th
 		await replacement.cycle();
 		expect(replacement.sent).toHaveLength(0);
 		expect(await status()).toMatchObject({ codexRoomCoalescing: { waitingFrom: later.id } });
-		expect(await cursor()).toBeUndefined();
+		expect(await cursor()).toBe(String(older.id));
 		const final = await checkpoint(String(page.receipt));
 		expect(final.package).toMatchObject({ phase: 'final' });
 		await checkpoint(String(final.receipt));
@@ -123,6 +162,7 @@ test('stale accepted Room input reports the later addressed post and recovers th
 		);
 	} finally {
 		clock.mockRestore();
+		monotonic.mockRestore();
 	}
 });
 
@@ -171,14 +211,20 @@ test('a queued Room notice holds the next until the cursor reaches it; later pos
 });
 
 test('the active checkpoint package releases the hold without writing a read cursor', async () => {
+	const startedAt = Date.now();
 	const { cycle, sent } = await coalesceReceiver('room-launch', on);
-	await operatorPost('First.');
+	const first = await operatorPost('First.');
 	await cycle();
-	await operatorPost('Inside the package.');
+	const later = await operatorPost('Inside the package.');
 	// Held first, so the release below is the package's doing, not the absence of a hold.
 	await cycle();
 	expect(sent).toHaveLength(1);
+	expect(await codexRoomRecovery('alpha', 'room-launch', startedAt)).toEqual({
+		queuedThrough: first.id,
+		waitingFrom: later.id,
+	});
 	await checkpoint();
+	expect(await codexRoomRecovery('alpha', 'room-launch', startedAt)).toBeUndefined();
 	await cycle();
 	// Covered by the package: released, and nothing new outside it to announce.
 	expect(sent).toHaveLength(1);
@@ -200,6 +246,7 @@ test('without the option every new Room batch is submitted, as today', async () 
 });
 
 test('an uncertain Room submission does not hold, and is not replayed', async () => {
+	const startedAt = Date.now();
 	let failOnce = true;
 	const { cycle, sent } = await coalesceReceiver('room-launch', on, {
 		fail: () => {
@@ -212,6 +259,7 @@ test('an uncertain Room submission does not hold, and is not replayed', async ()
 	await cycle();
 	expect(sent).toHaveLength(0);
 	const later = await operatorPost('Later.');
+	expect(await codexRoomRecovery('alpha', 'room-launch', startedAt)).toBeUndefined();
 	await cycle();
 	expect(sent).toHaveLength(1);
 	expect(sent[0]).toStartWith(
@@ -239,6 +287,7 @@ test('a definitely unsent Room notice does not hold; its posts ride the next att
 });
 
 test('a queued notice of one launch does not hold another launch', async () => {
+	const startedAt = Date.now();
 	const first = await coalesceReceiver('room-launch', on);
 	await operatorPost('First.');
 	await first.cycle();
@@ -246,6 +295,7 @@ test('a queued notice of one launch does not hold another launch', async () => {
 	process.env.SUMMON_NONCE = 'room-launch-two';
 	const second = await coalesceReceiver('room-launch-two', on);
 	const later = await operatorPost('Later.');
+	expect(await codexRoomRecovery('alpha', 'room-launch', startedAt)).toBeUndefined();
 	await second.cycle();
 	expect(second.sent).toHaveLength(1);
 	expect(second.sent[0]).toContain(`summon room through ${later.id}`);

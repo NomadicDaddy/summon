@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { CheckpointPackage } from './checkpoint-package-model.ts';
 import type { WakePart } from './wake-part.ts';
 
+import { readActivity } from './agent-activity.ts';
 import { CHECKPOINT_NOTICE_INSTRUCTION } from './checkpoint-work.ts';
 import { cachedLocalEvents } from './local-room.ts';
 import { atomicWrite, optionalText } from './mail-files.ts';
@@ -21,7 +22,7 @@ import {
 	WAKE_CAUSE_LIMIT,
 	wakeCauseText,
 } from './room-wake.ts';
-import { wakeRoomReadThrough } from './wake-read-boundary.ts';
+import { activeWakeReadBoundary, wakeRoomReadThrough } from './wake-read-boundary.ts';
 
 const batches = new Map<string, RoomWakeBatch>();
 const coalescingStallMs = 10 * 60_000;
@@ -92,6 +93,47 @@ export async function codexRoomCoalescing(name: string, nonce: string) {
 	};
 }
 
+async function roomWakeCandidates(name: string, after: number) {
+	const history = await cachedLocalEvents();
+	const unread = history.filter(
+		(event) =>
+			event.id > after &&
+			event.source === 'local' &&
+			!(event.sender.kind === 'agent' && event.sender.id === name),
+	);
+	const through = unread.at(-1)?.id;
+	if (through === undefined) return;
+	const ownIds = new Set(
+		history
+			.filter((event) => event.sender.kind === 'agent' && event.sender.id === name)
+			.map((event) => event.id),
+	);
+	return { through, causes: roomWakeCauses(name, unread, ownIds) };
+}
+
+/** Fresh watchdog evidence, including when it runs before the Room collector marks the wait. */
+export async function codexRoomRecovery(name: string, nonce: string, receiverStartedAt: number) {
+	const notice = await localNotice(noticePath(name, nonce));
+	if (notice.state !== 'queued') return;
+	const packet = await activeWakeReadBoundary(name, receiverStartedAt);
+	const committed = await wakeRoomReadThrough(name);
+	if (Math.max(committed, packet?.sources.room.through ?? 0) >= notice.through) return;
+	const first = (await roomWakeCandidates(name, notice.through))?.causes[0];
+	if (!first) return;
+	// The checkpoint or a replacement submission may have settled while reading the history.
+	const current = await localNotice(noticePath(name, nonce));
+	if (
+		current.state !== 'queued' ||
+		current.through !== notice.through ||
+		(await wakeRoomReadThrough(name)) >= notice.through ||
+		((await activeWakeReadBoundary(name, receiverStartedAt))?.sources.room.through ?? 0) >=
+			notice.through ||
+		(await readActivity(name))?.nonce !== nonce
+	)
+		return;
+	return { queuedThrough: notice.through, waitingFrom: first.id };
+}
+
 /**
  * `coalesceQueued` is for a receiver whose provider queues submitted input and cannot withdraw it
  * (Codex, #24276). A notice already submitted there says to checkpoint, which reads everything after
@@ -126,24 +168,12 @@ export async function prepareLocalRoomNotice(
 		}
 		if (now - queuedAt < coalescingStallMs) return;
 	}
-	const history = await cachedLocalEvents();
-	const unread = history.filter(
-		(event) =>
-			event.id > Math.max(read, notified, covered) &&
-			event.source === 'local' &&
-			!(event.sender.kind === 'agent' && event.sender.id === name),
-	);
-	const through = unread.at(-1)?.id;
-	if (through === undefined) {
+	const candidates = await roomWakeCandidates(name, Math.max(read, notified, covered));
+	if (!candidates) {
 		batches.delete(path);
 		return;
 	}
-	const ownIds = new Set(
-		history
-			.filter((event) => event.sender.kind === 'agent' && event.sender.id === name)
-			.map((event) => event.id),
-	);
-	const causes = roomWakeCauses(name, unread, ownIds);
+	const { through, causes } = candidates;
 	if (held) {
 		const first = causes[0];
 		if (first)

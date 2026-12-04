@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { claudeTurn } from './claude-turn-state.ts';
 import { communicationState } from './communication-state.ts';
+import { codexRoomRecovery } from './local-room-live.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
@@ -71,6 +72,24 @@ async function paneAlert(name: string, nonce: string, current: CurrentEpisode, b
 	return { text: base.replace(ordinaryDiagnosis, diagnosis) };
 }
 
+async function codexRoomAlert(
+	name: string,
+	nonce: string,
+	current: CurrentEpisode,
+	base: string,
+	receiverStartedAt: number | undefined,
+) {
+	if (
+		receiverStartedAt === undefined ||
+		!current.episodeTargets.some((id) => current.targets[id]?.source === 'room')
+	)
+		return;
+	const held = await codexRoomRecovery(name, nonce, receiverStartedAt).catch(() => undefined);
+	if (!held) return;
+	const diagnosis = `Codex Room notices are coalesced behind queued watermark #${held.queuedThrough}. Addressed work from #${held.waitingFrom} is waiting. In the affected seat, run summon --checkpoint and follow its receipts. If its frozen package ends before the watermark, start another checkpoint after committing the final receipt.`;
+	return { text: base.replace(ordinaryDiagnosis, diagnosis) };
+}
+
 const labels = {
 	waiting: 'Work waiting, no delivery attempted',
 	'awaiting-read': 'Delivered, awaiting read confirmation',
@@ -89,8 +108,12 @@ async function isPm(name: string): Promise<boolean> {
 	}
 }
 
-/** Owner-only metadata relay; it never reads the monitored message bodies or writes provider input. */
-export async function relayResponseWatchdog(name: string, nonce: string): Promise<void> {
+/** Owner-only relay publishes work metadata without message bodies or provider input. */
+export async function relayResponseWatchdog(
+	name: string,
+	nonce: string,
+	receiverStartedAt?: number,
+): Promise<void> {
 	ownMailbox(name);
 	// No self-escalation: unread PM alerts must not recursively generate more PM alerts.
 	const owner = await loadAgent(name);
@@ -190,7 +213,11 @@ export async function relayResponseWatchdog(name: string, nonce: string): Promis
 			if (current.phase !== 'attention') return;
 			for (const recipient of retained.recipients) {
 				if (recipient.sent || !(await isPm(recipient.name))) continue;
-				if (owner?.provider === 'claude' || recipient.alert) {
+				if (
+					owner?.provider === 'claude' ||
+					owner?.provider === 'codex' ||
+					recipient.alert
+				) {
 					// Recover a publish-then-crash before choosing any different text for this ID.
 					if (
 						await messageWasPublished(
@@ -211,7 +238,15 @@ export async function relayResponseWatchdog(name: string, nonce: string): Promis
 					recipient.alert =
 						owner?.provider === 'claude'
 							? await paneAlert(name, nonce, fresh, retained.alert.text)
-							: undefined;
+							: owner?.provider === 'codex'
+								? await codexRoomAlert(
+										name,
+										nonce,
+										fresh,
+										retained.alert.text,
+										receiverStartedAt,
+									)
+								: undefined;
 					await save();
 				}
 				if (

@@ -12,7 +12,11 @@ import { updateResponseState } from './response-watchdog-store.ts';
 import { wakeTargetRead } from './wake-read-proof.ts';
 
 /** Evaluates read progress and relays episode changes to the PM; never retries provider input. */
-export async function evaluateResponseWatchdog(name: string, nonce: string): Promise<void> {
+export async function evaluateResponseWatchdog(
+	name: string,
+	nonce: string,
+	receiverStartedAt?: number,
+): Promise<void> {
 	await updateResponseState(name, nonce, async (previous) => {
 		const suspended = await automaticNoticeSuppressed(name);
 		if (suspended)
@@ -73,7 +77,7 @@ export async function evaluateResponseWatchdog(name: string, nonce: string): Pro
 			});
 		return { targets, observations, proofs, suspended: await automaticNoticeSuppressed(name) };
 	});
-	await relayResponseWatchdog(name, nonce);
+	await relayResponseWatchdog(name, nonce, receiverStartedAt);
 }
 
 export async function recordResponseAttempt(

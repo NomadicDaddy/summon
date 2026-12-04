@@ -147,7 +147,16 @@ export function createWakeCoordinator(
 	};
 	return async () => {
 		if (!active() || !(await owns())) return;
-		await trackResponseSafely(name, () => evaluateResponseWatchdog(name, nonce), true);
+		await trackResponseSafely(
+			name,
+			() =>
+				evaluateResponseWatchdog(
+					name,
+					nonce,
+					options.coalesceQueuedNotices ? startedAt : undefined,
+				),
+			true,
+		);
 		// Import authenticated remote halt/proceed even while ordinary notifications are paused.
 		let telegramFailed = false;
 		try {
