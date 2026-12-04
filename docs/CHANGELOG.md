@@ -2,6 +2,13 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [Unreleased]
+
+### Added
+
+- Right-click a teammate in the Team Window sidebar, or press Shift+F10 on their row, to use session
+  actions without switching panes. Hold Interruptions is available for the selected conversation.
+
 ## [1.2.29] - 2026-12-04
 
 ### Added

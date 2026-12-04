@@ -1,6 +1,22 @@
 import type { TeamAgent } from './types.ts';
 
 import { headDownEditorKey } from './head-down-row.ts';
+import { DELEGATE_LABEL } from './teammate-menu-actions.ts';
+
+export function toggleHeadDownDelegation(
+	agent: TeamAgent,
+	onError: (error: unknown) => void,
+): void {
+	const granting = !agent.canManageHeadDown;
+	if (
+		granting &&
+		!window.confirm(
+			`Let ${agent.name} approve OTHER teammates' requests to go head-down?\n\nThis is not permission for ${agent.name} to go head-down - every teammate can already ask for that. It grants nothing else either: not held mail, not any other authority.`,
+		)
+	)
+		return;
+	void window.team.headDownDelegate(agent.slug, granting).catch(onError);
+}
 
 /**
  * The bar under the toolbar: what the selected teammate agreed to, and where a live request is
@@ -104,16 +120,7 @@ export function setupHeadDownControls(
 	});
 
 	delegate.addEventListener('click', () => {
-		if (!selected) return;
-		const granting = !selected.canManageHeadDown;
-		if (
-			granting &&
-			!window.confirm(
-				`Let ${selected.name} approve OTHER teammates' requests to go head-down?\n\nThis is not permission for ${selected.name} to go head-down - every teammate can already ask for that. It grants nothing else either: not held mail, not any other authority.`,
-			)
-		)
-			return;
-		void window.team.headDownDelegate(selected.slug, granting).catch(onError);
+		if (selected) toggleHeadDownDelegation(selected, onError);
 	});
 
 	return (agent: TeamAgent | undefined): void => {
@@ -152,7 +159,7 @@ export function setupHeadDownControls(
 		 */
 		delegate.hidden = !agent;
 		const granted = agent?.canManageHeadDown ?? false;
-		delegate.textContent = 'Can Approve Heads-down';
+		delegate.textContent = DELEGATE_LABEL;
 		delegate.setAttribute('aria-pressed', String(granted));
 		delegate.classList.toggle('is-granted', granted);
 		const who = agent?.name ?? 'this teammate';

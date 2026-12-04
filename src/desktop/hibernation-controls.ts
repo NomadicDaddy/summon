@@ -1,5 +1,7 @@
 import type { TeamAgent } from './types.ts';
 
+import { hibernationLabel } from './teammate-menu-actions.ts';
+
 export const labels = {
 	offline: 'Not running',
 	running: 'Ready',
@@ -27,18 +29,22 @@ export const offlineTitle = (agent: {
 					? `Session ended${agent.exitCode === undefined ? '' : ` (code ${String(agent.exitCode)})`} — nobody stopped it`
 					: 'Offline';
 
+export function toggleHibernation(agent: TeamAgent, onError: (error: unknown) => void): void {
+	void window.team.hibernate(agent.slug, agent.status !== 'hibernated').catch(onError);
+}
+
 export function setupHibernationControls(onError: (error: unknown) => void) {
 	const button = document.getElementById('hibernate') as HTMLButtonElement;
 	let selected: TeamAgent | undefined;
 	button.addEventListener('click', () => {
 		if (!selected) return;
-		void window.team.hibernate(selected.slug, selected.status !== 'hibernated').catch(onError);
+		toggleHibernation(selected, onError);
 	});
 	return (agent: TeamAgent | undefined): void => {
 		selected = agent;
 		button.hidden = !agent;
 		const resuming = agent?.status === 'hibernated';
-		button.textContent = resuming ? 'Unhibernate' : 'Hibernate';
+		button.textContent = hibernationLabel(resuming);
 		button.classList.toggle('primary', resuming);
 		button.title = resuming
 			? 'Allow delivery and resume this teammate'

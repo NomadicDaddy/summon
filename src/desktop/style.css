@@ -271,6 +271,37 @@ textarea:disabled {
 	opacity: 0.5;
 	cursor: default;
 }
+.teammate-menu {
+	position: fixed;
+	inset: auto;
+	margin: 0;
+	padding: 4px;
+	max-width: calc(100vw - 8px);
+	max-height: calc(100vh - 8px);
+	overflow: auto;
+	border: 1px solid var(--line-stronger);
+	border-radius: 6px;
+	background: var(--bg-raised);
+	color: var(--text);
+	box-shadow: 0 4px 16px var(--scrim-soft);
+}
+
+.teammate-menu button {
+	display: block;
+	width: 100%;
+	padding: 6px 10px;
+	text-align: left;
+}
+
+.teammate-menu button[aria-checked='true']::after {
+	content: ' ✓';
+}
+
+.teammate-menu button[aria-disabled='true'] {
+	color: var(--muted);
+	cursor: default;
+}
+
 .member {
 	display: grid;
 	grid-template-columns: 34px 1fr 8px;

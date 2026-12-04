@@ -1,5 +1,7 @@
 import type { NotificationPauseView } from './notification-pause.ts';
 
+import { pauseLabel } from './teammate-menu-actions.ts';
+
 /** How often the remaining time is redrawn. The value shown is whole seconds, so this is enough. */
 const TICK = 500;
 
@@ -46,7 +48,7 @@ const TICK = 500;
  */
 export function setupNotificationPause(
 	onError: (error: unknown) => void,
-): (view: NotificationPauseView | undefined, hasSelection: boolean, headsDown: boolean) => void {
+): (view: NotificationPauseView | undefined, slug: string | undefined, headsDown: boolean) => void {
 	const node = document.getElementById('notification-pause');
 	if (!(node instanceof HTMLButtonElement)) throw new Error('Missing notification-pause element');
 	const label = document.createElement('span');
@@ -57,17 +59,18 @@ export function setupNotificationPause(
 
 	let state: NotificationPauseView | undefined;
 	let queued = false;
+	let selected: string | undefined;
 	let timer: ReturnType<typeof setInterval> | undefined;
 
 	const seconds = (until: number): number => Math.max(0, Math.ceil((until - Date.now()) / 1000));
 
 	const paint = (): void => {
 		const view = state;
+		label.textContent = pauseLabel(queued, view?.paused === true);
 		node.classList.toggle('is-queued', queued);
 		if (queued) node.setAttribute('aria-disabled', 'true');
 		else node.removeAttribute('aria-disabled');
 		if (queued) {
-			label.textContent = 'Interruptions Queued';
 			remaining.textContent = '';
 			node.classList.remove('is-paused');
 			// Not a toggle in this state, so it must not announce itself as a pressed one.
@@ -77,7 +80,6 @@ export function setupNotificationPause(
 			return;
 		}
 		if (!view?.paused) {
-			label.textContent = 'Hold Interruptions';
 			remaining.textContent = '';
 			node.classList.remove('is-paused');
 			node.setAttribute('aria-pressed', 'false');
@@ -87,7 +89,6 @@ export function setupNotificationPause(
 		}
 		node.classList.add('is-paused');
 		node.setAttribute('aria-pressed', 'true');
-		label.textContent = 'Interruptions Held';
 		if (view.manual) {
 			remaining.textContent = '';
 			node.title =
@@ -111,18 +112,17 @@ export function setupNotificationPause(
 
 	node.addEventListener('click', () => {
 		// Head-down owns the answer while it is active; a press here would pin a pause nobody sees.
-		if (queued) return;
+		if (queued || !selected) return;
 		// Pressing while paused resumes, whichever kind of pause it is; pressing while live pins one.
-		void window.team.pauseNotifications(!state?.paused).catch(onError);
+		void window.team.pauseNotifications(selected).catch(onError);
 	});
 
-	return (view, hasSelection, headsDown): void => {
-		node.hidden = !hasSelection;
+	return (view, slug, headsDown): void => {
+		selected = slug;
+		node.hidden = !slug;
 		state = view;
 		queued = headsDown;
-		ticking(
-			hasSelection && !queued && !!view?.paused && !view.manual && view.until !== undefined,
-		);
+		ticking(!!slug && !queued && !!view?.paused && !view.manual && view.until !== undefined);
 		paint();
 	};
 }

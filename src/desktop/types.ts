@@ -140,7 +140,7 @@ export interface TeamBridge {
 	pageState: (state: PageState) => void;
 	providerSetup: () => Promise<ProviderSetupCatalog>;
 	gallery: () => Promise<GallerySnapshot>;
-	pauseNotifications: (paused: boolean) => Promise<void>;
+	pauseNotifications: (slug: string) => Promise<void>;
 	/** Toggles Away against the stored state; resolves with the confirmed state. */
 	toggleAway: (
 		cause: 'button' | 'shortcut',

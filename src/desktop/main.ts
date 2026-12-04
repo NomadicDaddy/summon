@@ -144,10 +144,13 @@ if (!app.requestSingleInstanceLock()) {
 					await team.publish();
 				},
 			);
-			ipcMain.handle('team:pause-notifications', async (event, paused: unknown) => {
+			ipcMain.handle('team:pause-notifications', async (event, slug: unknown) => {
 				trusted(event);
-				if (typeof paused !== 'boolean') throw new Error('Invalid notification pause.');
-				await viewing.set(paused);
+				if (typeof slug !== 'string' || slug !== team.selected)
+					throw new Error(
+						'The selected conversation changed. Select the teammate and try again.',
+					);
+				await viewing.set(!viewing.view().paused);
 				await team.publish();
 			});
 			const flushSwitches = maintenanceIpc(team, trusted, (settings) => {

@@ -6,6 +6,7 @@ import { providerSetupCatalog } from '../../src/provider-setup.ts';
 import { checkPresenceFilters } from './presence-filter-dom.ts';
 import { checkRestRoster } from './rest-roster-dom.ts';
 import { runtimeRequirements, runtimeResults } from './runtime-prerequisites.ts';
+import { checkTeammateMenu } from './teammate-menu-dom.ts';
 
 async function check() {
 	let assertions = 0;
@@ -217,6 +218,7 @@ async function check() {
 		providers: [...providers],
 		presenceAssertions: checkPresenceFilters(),
 		restAssertions: checkRestRoster(),
+		menuAssertions: checkTeammateMenu(),
 	};
 }
 

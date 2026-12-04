@@ -7,11 +7,10 @@ import { setupBuildInfo } from './build-info.ts';
 import { setupDiary } from './diary-panel.ts';
 import { setupErrorBanner } from './error-banner.ts';
 import { reportFault } from './fault-report.ts';
-import { setupHeadDownControls } from './head-down-controls.ts';
+import { setupHeadDownControls, toggleHeadDownDelegation } from './head-down-controls.ts';
 import { focusedHeadDown, headDownRosterRow, restoreHeadDownFocus } from './head-down-roster.ts';
 import { canPauseNotifications, isHeadsDown } from './head-down-row.ts';
-import { setupHibernationControls } from './hibernation-controls.ts';
-import { readableError } from './ipc-error.ts';
+import { setupHibernationControls, toggleHibernation } from './hibernation-controls.ts';
 import { keepScroll } from './keep-scroll.ts';
 import { connectingSince, markElapsed, startElapsedTicker } from './launch-elapsed.ts';
 import { setupMacroBar } from './macro-bar.ts';
@@ -35,9 +34,11 @@ import { setupRosterProgress } from './roster-progress.ts';
 import { memberSelection, selectionTarget } from './selection-focus.ts';
 import { setupShortcuts } from './shortcuts.ts';
 import { setupSplitters } from './splitters.ts';
-import { stopWithConfirm } from './stop-confirm.ts';
-import { renderStopButton, stopUnverifiedNotes } from './stop-unverified-view.ts';
+import { renderStopButton } from './stop-unverified-view.ts';
 import { faultStore, markFaultedRow, noteFault } from './teammate-faults.ts';
+import { startControl } from './teammate-menu-actions.ts';
+import { setupTeammateMenu } from './teammate-menu.ts';
+import { teammateSessionActions } from './teammate-session-actions.ts';
 import { setupTerminalPanes } from './terminal-panes.ts';
 import { windowActions } from './window-action.ts';
 import { setupReadOnlyWorkViews } from './work-views.ts';
@@ -48,16 +49,17 @@ const terminalArea = element('terminals');
 const empty = element('empty');
 const start = element('start');
 const stop = element('stop');
-const stopNotes = stopUnverifiedNotes();
 const errorBanner = setupErrorBanner(element);
 const showError = errorBanner.show;
 const windowAction = windowActions(errorBanner);
 const action = windowAction.action;
 const updateResponses = setupResponsePanel(roster, errorBanner.from('response-watchdog'));
-const updateHibernation = setupHibernationControls(errorBanner.from('hibernate'));
+const hibernationError = errorBanner.from('hibernate');
+const updateHibernation = setupHibernationControls(hibernationError);
 let addedSlug = '';
 let addedNote = '';
-const updateHeadDown = setupHeadDownControls(errorBanner.from('head-down'));
+const headDownError = errorBanner.from('head-down');
+const updateHeadDown = setupHeadDownControls(headDownError);
 const updatePause = setupNotificationPause(errorBanner.from('notification-pause'));
 const away = setupAwayControl(errorBanner.from('operator-away'));
 const maintenance = setupMaintenance((slug, note) => {
@@ -83,6 +85,33 @@ const updateBoard = setupBoardToggle(
 	),
 );
 let snapshot: TeamSnapshot = { agents: [], selected: '' };
+const sessionActions = teammateSessionActions(action, () => render(snapshot));
+const { stopNotes } = sessionActions;
+const teammateMenu = setupTeammateMenu(
+	roster,
+	() => snapshot,
+	(id, slug) => {
+		const agent = snapshot.agents.find((member) => member.slug === slug);
+		if (!agent) return;
+		switch (id) {
+			case 'start':
+				sessionActions.start(agent);
+				break;
+			case 'stop':
+				sessionActions.stop(agent);
+				break;
+			case 'hibernate':
+				toggleHibernation(agent, hibernationError);
+				break;
+			case 'pause':
+				if (snapshot.selected === slug) element('notification-pause').click();
+				break;
+			case 'delegate':
+				toggleHeadDownDelegation(agent, headDownError);
+				break;
+		}
+	},
+);
 const updateDiary = setupDiary(errorBanner.from('diary.read'));
 setupNotepad();
 setupShortcuts();
@@ -163,7 +192,12 @@ function render(value: TeamSnapshot): void {
 	const selected = value.agents.find((agent) => agent.slug === value.selected);
 	updateHibernation(selected);
 	updateHeadDown(selected);
-	updatePause(value.notificationPause, canPauseNotifications(selected), isHeadsDown(selected));
+	updatePause(
+		value.notificationPause,
+		canPauseNotifications(selected) ? selected?.slug : undefined,
+		isHeadsDown(selected),
+	);
+	teammateMenu.refresh();
 	away.update(value.operatorAway);
 	element('name-text').textContent = selected?.name ?? 'Your Team Window';
 	element('name-role').hidden = selected?.memberType !== 'pm';
@@ -188,11 +222,9 @@ function render(value: TeamSnapshot): void {
 	const since = connectingSince(selected, stateLabel);
 	markElapsed(element('name-state-elapsed'), since);
 	markElapsed(element('status-elapsed'), since);
-	start.hidden =
-		!selected || ['running', 'elsewhere', 'unknown', 'hibernated'].includes(selected.status);
-	start.textContent = ['exited', 'stopped'].includes(selected?.status ?? '')
-		? 'Resume'
-		: 'Summon';
+	const launch = startControl(selected);
+	start.hidden = launch.hidden;
+	start.textContent = launch.label;
 	stop.hidden = !selected?.ownedSession;
 	renderStopButton(stop, selected);
 	const running = selected?.status === 'running';
@@ -212,43 +244,11 @@ for (const control of [start, element('empty-start')])
 			return;
 		}
 		const selected = snapshot.agents.find((agent) => agent.slug === snapshot.selected);
-		if (!selected) return;
-		void action(async () => {
-			try {
-				await window.team.start(selected.slug);
-			} catch (cause: unknown) {
-				const message = readableError(cause);
-				throw new Error(`${selected.name} could not start. ${message.split('\n')[0]}`, {
-					cause,
-				});
-			}
-		});
+		if (selected) sessionActions.start(selected);
 	});
 stop.addEventListener('click', () => {
 	const selected = snapshot.agents.find((agent) => agent.slug === snapshot.selected);
-	if (!selected) return;
-	// Asks on any sign of work, the provider's own turn record included, and again when the main
-	// process finds work this snapshot missed (stop-confirm.ts). An unverified answer is not an
-	// error: the snapshot's flag relabels the member and disables Stop (stop-unverified-view.ts).
-	// Its diagnostic goes to the fault journal once per termination attempt, as a warning and not
-	// on the banner, and the current snapshot is drawn again at once so a note it adds shows now.
-	// The launch generation is read now, so a late answer can't mark a replacement session.
-	const generation = stopNotes.generation(selected.slug);
-	void action(async () => {
-		const result = await stopWithConfirm(
-			selected,
-			(message) => window.confirm(message),
-			(confirmed) => window.team.stop(selected.slug, confirmed),
-		);
-		if (result && 'unverified' in result && stopNotes.record(selected.slug, generation, result))
-			reportFault({
-				level: 'warning',
-				member: selected.slug,
-				source: 'stop.unverified',
-				text: result.detail,
-			});
-		render(snapshot);
-	});
+	if (selected) sessionActions.stop(selected);
 });
 window.team.onImagePaste(() => {
 	const current = panes.get(snapshot.selected);
@@ -261,6 +261,7 @@ window.team.onEvent((event) => {
 		// A new launch for this member: its terminal and its unverified-stop state start fresh.
 		panes.reset(event.slug);
 		stopNotes.launch(event.slug);
+		teammateMenu.reset(event.slug);
 	} else if (event.type === 'output') panes.open(event.slug).terminal.write(event.data);
 	else if (event.type === 'board') updateBoard();
 	else noteFault(faults, event, errorBanner, () => render(snapshot));

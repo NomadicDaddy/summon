@@ -166,6 +166,7 @@ export function memberRow(agent: TeamAgent, selected: string): HTMLButtonElement
 		.filter(Boolean)
 		.join('\n\n');
 	button.setAttribute('aria-current', String(agent.slug === selected));
+	button.setAttribute('aria-haspopup', 'menu');
 	const avatar = document.createElement('span');
 	avatar.className = 'avatar';
 	avatar.textContent = agent.name.slice(0, 1).toUpperCase();
