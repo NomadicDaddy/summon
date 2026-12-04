@@ -18,14 +18,16 @@ import { roomEvents } from './telegram-room.ts';
 import { wakeTargetRead } from './wake-read-proof.ts';
 
 /** Independent inventory: no notice marks, source cursor writes, network calls or input. */
-export async function responseInventory(name: string, nonce: string) {
+export async function responseInventory(name: string, nonce: string, addressedOnly = false) {
 	ownMailbox(name);
 	const targets: WakeTarget[] = [];
 	const failures: string[] = [];
-	const routine = await receivesRoutineRoom(name).catch(() => {
-		failures.push('room-policy');
-		return false;
-	});
+	const routine =
+		!addressedOnly &&
+		(await receivesRoutineRoom(name).catch(() => {
+			failures.push('room-policy');
+			return false;
+		}));
 	const collect = async (source: string, read: () => Promise<WakeTarget[]>) => {
 		try {
 			for (const target of await read())

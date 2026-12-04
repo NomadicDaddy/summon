@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
-import { mkdir, rmdir } from 'node:fs/promises';
+import { mkdir, readdir, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { initializeActivity } from '../src/agent-activity.ts';
+import { responseFact } from '../src/desktop/response-watchdog-facts.ts';
 import { saveHeadDown, sessionHeartbeat } from '../src/head-down-model.ts';
+import { appendLocalEvent } from '../src/local-room.ts';
 import { atomicWrite } from '../src/mail-files.ts';
 import { readOwnChunk } from '../src/mail-read.ts';
 import { acknowledgeMessage, sendMessage } from '../src/mailbox.ts';
@@ -13,6 +15,7 @@ import {
 	responseStatusView,
 } from '../src/response-watchdog-store.ts';
 import { evaluateResponseWatchdog } from '../src/response-watchdog.ts';
+import { readRest, recoverRestHeadDownConflict } from '../src/rest.ts';
 import { newRecord } from '../src/store.ts';
 import { createWakeCoordinator } from '../src/wake-coordinator.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
@@ -240,6 +243,93 @@ for (const exemption of ['hibernation', 'head-down'] as const) {
 		expect(state?.alerted).toBe(false);
 	});
 }
+
+test.each(['legacy conflict', 'ordinary head-down', 'unbound recovery'] as const)(
+	'shows pending addressed work and limits PM alerts during %s',
+	async (kind) => {
+		const nonce = 'watchdog-fixture';
+		if (kind !== 'ordinary head-down')
+			expect(
+				(await fixture.run(['--rest', 'ready'], 'alpha', { SUMMON_NONCE: nonce })).code,
+			).toBe(0);
+		await atomicWrite(
+			join(fixture.records, 'steward.json'),
+			JSON.stringify({ ...newRecord('steward', fixture.root, 'codex'), memberType: 'pm' }),
+		);
+		await saveHeadDown('alpha', {
+			id: '11111111-1111-4111-8111-111111111111',
+			nonce,
+			phase: 'active',
+			goal: 'fixture',
+			completion: 'fixture',
+			questionId: 1,
+			approvedBy: 'operator',
+		});
+		await sessionHeartbeat('alpha', nonce);
+		await recoverRestHeadDownConflict('alpha');
+		const recovered = await readRest('alpha');
+		if (kind !== 'ordinary head-down') {
+			expect(recovered).toMatchObject({
+				mode: 'awake',
+				headDownConflict: '11111111-1111-4111-8111-111111111111',
+			});
+			if (!recovered) throw new Error('Missing recovered rest fixture');
+			if (kind === 'unbound recovery') {
+				delete recovered.headDownConflict;
+				await atomicWrite(
+					join(fixture.records, 'runtime/alpha/rest.json'),
+					JSON.stringify(recovered),
+				);
+			}
+		}
+		const inbox = () =>
+			readdir(join(fixture.records, 'mailboxes/steward/inbox')).catch(() => []);
+		const pause = (paused: boolean) =>
+			atomicWrite(
+				join(fixture.records, 'communications/state.json'),
+				JSON.stringify({ paused, changedAt: now, source: 'test', updates: {} }),
+			);
+		await appendLocalEvent({
+			sender: { kind: 'user', id: 'operator' },
+			text: '@alpha addressed synthetic work',
+			replyTo: null,
+			source: 'local',
+		});
+		await pause(true);
+		await evaluateResponseWatchdog('alpha', nonce);
+		expect(await inbox()).toEqual([]);
+		now += 20 * 60_000;
+		await sessionHeartbeat('alpha', nonce);
+		await pause(false);
+		await Promise.all([
+			evaluateResponseWatchdog('alpha', nonce),
+			evaluateResponseWatchdog('alpha', nonce),
+		]);
+		const response = await responseStatus('alpha', nonce);
+		expect(response).toMatchObject({
+			phase: 'suspended',
+			expectations: [],
+			alerted: false,
+			suspension: { reason: 'head-down', addressed: 1 },
+		});
+		expect(responseFact(response ?? null)).toContain('1 addressed item waiting');
+		const alerts = await inbox();
+		if (kind === 'legacy conflict') {
+			expect(alerts).toHaveLength(1);
+			const [alert] = alerts;
+			if (!alert) throw new Error('Missing legacy conflict alert');
+			const text = await fixture.read(`mailboxes/steward/inbox/${alert}`);
+			expect(text).toContain('Head-down is active and addressed work is waiting');
+			expect(text).not.toContain('an update follows');
+			expect(text).not.toContain('addressed synthetic work');
+		} else {
+			expect(alerts).toEqual([]);
+		}
+		expect(await Bun.file(join(fixture.records, 'runtime/alpha/room.cursor')).exists()).toBe(
+			false,
+		);
+	},
+);
 
 test('stopped receiver does not evaluate; replacement nonce starts a new observation window', async () => {
 	await sendMessage('alpha', 'alpha', 'waiting');

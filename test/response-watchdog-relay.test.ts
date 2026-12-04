@@ -109,7 +109,11 @@ test.each(['suspected', 'predecessor-finished', 'no-write', 'running'] as const)
 				'The previous Claude turn completed while notice delivery stayed held',
 			);
 		else {
-			expect(alerts[0]).toContain('A long working turn can cause this');
+			expect(alerts[0]).toContain(
+				condition === 'running'
+					? 'Claude records an outstanding turn'
+					: 'The cause is unverified',
+			);
 			expect(alerts[0]).not.toContain('pane Enter');
 		}
 		if (condition === 'suspected' || condition === 'predecessor-finished')
@@ -159,7 +163,7 @@ test('a retired watchdog cohort cannot lend its pane Enter to another cohort', a
 	expect(current).toBeDefined();
 	expect(current).not.toBe(episode);
 	const latest = (await messages()).find((text) => text.includes(`Episode ${current}.`));
-	expect(latest).toContain('A long working turn can cause this');
+	expect(latest).toContain('The cause is unverified');
 	expect(latest).not.toContain('pane Enter');
 });
 
@@ -200,7 +204,7 @@ test.each(['submit', 'start', 'enter', 'complete'] as const)(
 				'The previous Claude turn completed while notice delivery stayed held',
 			);
 		else {
-			expect(alerts[0]).toContain('A long working turn can cause this');
+			expect(alerts[0]).toContain('Claude records an outstanding turn');
 			expect(alerts[0]).not.toContain('pane Enter');
 		}
 	},
@@ -296,7 +300,9 @@ for (const provider of ['claude', 'codex', 'grok', 'kilo'] as const) {
 		]);
 		const alert = await messages();
 		expect(alert).toHaveLength(1);
-		expect(alert[0]).toContain('Delivered, awaiting read confirmation 10 min');
+		expect(alert[0]).toContain(
+			'Provider submission recorded, awaiting read confirmation 10 min',
+		);
 		expect(alert[0]).not.toContain('PRIVATE monitored body');
 		now += 3600000;
 		await cycle();

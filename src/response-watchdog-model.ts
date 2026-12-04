@@ -12,6 +12,32 @@ const expectation = z
 	})
 	.strict();
 
+const suspension = z.discriminatedUnion('reason', [
+	z
+		.object({
+			reason: z.literal('head-down'),
+			headDownId: z.uuid(),
+			observedAt: timestamp,
+			waitingSince: timestamp.optional(),
+			addressed: z.number().int().min(0).max(10000),
+			inventoryIncomplete: z.boolean(),
+			legacyConflict: z.uuid().optional(),
+		})
+		.strict(),
+	z
+		.object({
+			reason: z.enum([
+				'communications-halted',
+				'hibernated',
+				'operator-view',
+				'rest',
+				'unknown',
+			]),
+		})
+		.strict(),
+]);
+export type ResponseSuspension = z.infer<typeof suspension>;
+
 export const responseEpisodeSchema = z
 	.object({
 		version: z.literal(1),
@@ -20,6 +46,7 @@ export const responseEpisodeSchema = z
 		id: z.uuid(),
 		updatedAt: timestamp,
 		suspended: z.boolean(),
+		suspension: suspension.optional(),
 		dismissed: z.boolean(),
 		alerted: z.boolean(),
 		episodeTargets: z.array(z.string()).max(10000),
@@ -62,6 +89,7 @@ export function reconcileResponseEpisode(
 		id: string;
 		now: number;
 		suspended: boolean;
+		suspension?: ResponseSuspension;
 		observations: ResponseObservation[];
 		reset?: boolean;
 		diagnostic?: ResponseEpisode['diagnostic'];
@@ -98,6 +126,7 @@ export function reconcileResponseEpisode(
 		id: prior && (continuing || !observations.length) ? prior.id : input.id,
 		updatedAt: now,
 		suspended,
+		...(suspended && input.suspension ? { suspension: input.suspension } : {}),
 		diagnostic: input.diagnostic ?? prior?.diagnostic ?? 'none',
 		dismissed: continuing && !!prior?.dismissed,
 		episodeTargets:
@@ -112,6 +141,12 @@ export function reconcileResponseEpisode(
 }
 
 export function responseEpisodePhase(episode: ResponseEpisode, now: number) {
+	if (
+		episode.suspended &&
+		episode.suspension?.reason === 'head-down' &&
+		episode.suspension.addressed > 0
+	)
+		return 'suspended';
 	if (!episode.expectations.length) return 'clear';
 	if (episode.suspended) return 'suspended';
 	if (episode.dismissed) return 'dismissed';

@@ -15,6 +15,7 @@ import {
 	responseEpisodePhase,
 	responseEpisodeSchema,
 	type ResponseObservation,
+	type ResponseSuspension,
 } from './response-watchdog-model.ts';
 import { targetSchema } from './wake-delivery-store.ts';
 
@@ -78,6 +79,7 @@ export async function updateResponseState(
 		proofs?: ResponseState['proofs'];
 		outcomes?: ResponseState['outcomes'];
 		suspended: boolean;
+		suspension?: ResponseSuspension;
 	}>,
 ): Promise<void> {
 	ownMailbox(name);

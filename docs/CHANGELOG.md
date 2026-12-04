@@ -2,6 +2,14 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [1.2.27] - 2026-12-04
+
+### Fixed
+
+- The delivery watchdog distinguishes observed Claude turns from work whose delivery delay has
+  an unverified cause. The Team Window shows pending addressed work during head-down, and the
+  watchdog alerts the PM once when a verified legacy rest conflict leaves work waiting.
+
 ## [1.2.26] - 2026-12-04
 
 ### Changed

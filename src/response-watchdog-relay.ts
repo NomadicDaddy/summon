@@ -9,6 +9,7 @@ import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
 import { messageWasPublished, sendMessage } from './mailbox.ts';
+import { legacyWorkStillWaiting } from './response-watchdog-hold.ts';
 import { responseStatus } from './response-watchdog-store.ts';
 import { listAgentSlugs, loadAgent, slugFor } from './store.ts';
 
@@ -16,7 +17,7 @@ const publication = z.object({ text: z.string().min(1).max(2048) }).strict();
 // Each of up to 256 recipients can retain a distinct alert chosen just before publication.
 const relayByteLimit = 600000;
 const ordinaryDiagnosis =
-	'A long working turn can cause this; it does not prove a crash or lost input. Inspect or ask the operator.';
+	'The cause is unverified. Inspect the delivery details or ask the operator.';
 const relaySchema = z
 	.object({
 		version: z.literal(1),
@@ -62,7 +63,18 @@ async function episodePaneInput(name: string, nonce: string, current: CurrentEpi
 
 async function paneAlert(name: string, nonce: string, current: CurrentEpisode, base: string) {
 	const input = await episodePaneInput(name, nonce, current);
-	if (!input) return undefined;
+	if (!input) {
+		if (!['waiting', 'blocked'].includes(oldestExpectation(current).condition)) return;
+		const turn = await claudeTurn(name, nonce).catch(() => undefined);
+		if (turn?.attached && turn.phase === 'busy' && turn.turn)
+			return {
+				text: base.replace(
+					ordinaryDiagnosis,
+					'Claude records an outstanding turn. The watchdog has no observed completion for it.',
+				),
+			};
+		return;
+	}
 	const minutes = Math.floor(Math.max(0, Date.now() - Date.parse(input.since)) / 60000);
 	const reason =
 		input.predecessor === null
@@ -91,12 +103,19 @@ async function codexRoomAlert(
 }
 
 const labels = {
-	waiting: 'Work waiting, no delivery attempted',
-	'awaiting-read': 'Delivered, awaiting read confirmation',
+	waiting: 'Work waiting, no delivery attempt recorded',
+	'awaiting-read': 'Provider submission recorded, awaiting read confirmation',
 	blocked: 'Work waiting, delivery blocked',
 	uncertain: 'Input may have begun, awaiting read confirmation',
 	inventory: 'Delivery inventory unavailable',
 };
+
+function legacyConflict(current: CurrentEpisode): string | undefined {
+	const hold = current.suspension;
+	return current.suspended && hold?.reason === 'head-down' && hold.addressed > 0
+		? hold.legacyConflict
+		: undefined;
+}
 
 async function isPm(name: string): Promise<boolean> {
 	try {
@@ -118,10 +137,20 @@ export async function relayResponseWatchdog(
 	// No self-escalation: unread PM alerts must not recursively generate more PM alerts.
 	const owner = await loadAgent(name);
 	const ownerIsPm = owner?.memberType === 'pm';
-	const path = join(runtimePath(name), 'response-watchdog-relay.json');
+	const observed = await responseStatus(name, nonce);
+	if (!observed) return;
+	const conflict = legacyConflict(observed);
+	if (observed.suspended && !conflict) return;
+	const path = join(
+		runtimePath(name),
+		conflict ? 'response-watchdog-rest-conflict-relay.json' : 'response-watchdog-relay.json',
+	);
 	await locked(`${path}.lock`, async () => {
 		const current = await responseStatus(name, nonce);
-		if (!current || current.suspended) return;
+		if (!current || (current.suspended && !conflict) || legacyConflict(current) !== conflict)
+			return;
+		const episode = conflict ?? current.id;
+		const attention = !!conflict || current.phase === 'attention';
 		const raw = await optionalText(path);
 		if (raw && Buffer.byteLength(raw) > relayByteLimit)
 			throw new Error('Response relay is oversized.');
@@ -136,11 +165,14 @@ export async function relayResponseWatchdog(
 			await sendMessage(name, recipient, item.text, { id, replaySafe: true });
 			return true;
 		};
+		if (conflict && retained && (retained.nonce !== nonce || retained.episode !== conflict)) {
+			retained = null;
+			await save();
+		}
 		if (
+			!conflict &&
 			retained &&
-			(retained.nonce !== nonce ||
-				retained.episode !== current.id ||
-				current.phase === 'clear')
+			(retained.nonce !== nonce || retained.episode !== episode || current.phase === 'clear')
 		) {
 			// A changed observation identity alone is not proof that its old work retired.
 			if (!retained.resolution) {
@@ -181,7 +213,7 @@ export async function relayResponseWatchdog(
 			retained = null;
 			await save();
 		}
-		if (!retained && current.phase === 'attention' && !ownerIsPm) {
+		if (!retained && attention && !ownerIsPm) {
 			const recipients = [];
 			for (const slug of await listAgentSlugs()) {
 				if (slug !== name && (await isPm(slug)))
@@ -194,29 +226,54 @@ export async function relayResponseWatchdog(
 					});
 			}
 			if (!recipients.length) return;
-			const oldest = oldestExpectation(current);
-			const minutes = Math.floor(Math.max(0, current.updatedAt - oldest.progressAt) / 60000);
+			let detail: string;
+			if (conflict) {
+				detail = `Rest confirmation ${conflict} was recovered from a legacy conflict. Head-down is active and addressed work is waiting. Ask the operator to inspect the affected seat.`;
+			} else {
+				const oldest = oldestExpectation(current);
+				const minutes = Math.floor(
+					Math.max(0, current.updatedAt - oldest.progressAt) / 60000,
+				);
+				detail = `${labels[oldest.condition]} ${minutes} min. Episode ${episode}. ${ordinaryDiagnosis}`;
+			}
+			const followUp = conflict
+				? ''
+				: ' One alert is sent per episode; an update follows when it ends.';
 			retained = {
 				version: 1,
 				owner: name,
 				nonce,
-				episode: current.id,
+				episode,
 				recipients,
 				resolution: null,
 				alert: {
-					text: `Delivery watchdog alert for ${name}, observed ${new Date(current.updatedAt).toISOString()}: ${labels[oldest.condition]} ${minutes} min. Episode ${current.id}. ${ordinaryDiagnosis} No input retry, approval release or stop/restart is authorized. One alert is sent per episode; an update follows when it ends.`,
+					text: `Delivery watchdog alert for ${name}, observed ${new Date(current.updatedAt).toISOString()}: ${detail} No input retry, approval release or stop/restart is authorized.${followUp}`,
 				},
 			};
 			await save();
 		}
 		if (retained) {
-			if (current.phase !== 'attention') return;
+			if (!attention) return;
 			for (const recipient of retained.recipients) {
 				if (recipient.sent || !(await isPm(recipient.name))) continue;
+				if (conflict) {
+					if (
+						await messageWasPublished(
+							name,
+							recipient.name,
+							retained.alert.text,
+							recipient.alertId,
+						)
+					) {
+						recipient.sent = true;
+						await save();
+						continue;
+					}
+					if (!(await legacyWorkStillWaiting(name, nonce, conflict))) return;
+				}
 				if (
-					owner?.provider === 'claude' ||
-					owner?.provider === 'codex' ||
-					recipient.alert
+					!conflict &&
+					(owner?.provider === 'claude' || owner?.provider === 'codex' || recipient.alert)
 				) {
 					// Recover a publish-then-crash before choosing any different text for this ID.
 					if (

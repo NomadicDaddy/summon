@@ -33,6 +33,7 @@ const schema = z.object({
 	nonce: z.string(),
 	resume: z.boolean(),
 	wakePid: z.number().int().positive().optional(),
+	headDownConflict: z.uuid().optional(),
 	reason: z.string(),
 	waitingActivity: z.string().optional(),
 	waitingScheduleIds: z.array(z.uuid()).optional(),
@@ -218,15 +219,14 @@ async function refreshedState(
 }
 
 async function restEndedByHeadDown(name: string, state: RestState): Promise<RestState | undefined> {
-	if (
-		(state.mode === 'ready' || (state.mode === 'wake-requested' && !state.resume)) &&
-		(await headDownView(name))?.phase === 'active' &&
-		(await readActivity(name))?.nonce === state.nonce
-	)
+	if (state.mode !== 'ready' && (state.mode !== 'wake-requested' || state.resume)) return;
+	const headDown = await headDownView(name);
+	if (headDown?.phase === 'active' && (await readActivity(name))?.nonce === state.nonce)
 		return {
 			...state,
 			mode: 'awake',
 			resume: false,
+			headDownConflict: headDown.id,
 			reason: 'Rest ended because head-down is active; queued notices remain held.',
 		};
 	return undefined;

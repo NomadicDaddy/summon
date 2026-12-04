@@ -1,5 +1,6 @@
 import type { TeamAgent, TeamBridge } from '../../src/desktop/types.ts';
 
+import { memberFacts } from '../../src/desktop/member-facts.ts';
 import { setupResponsePanel } from '../../src/desktop/response-watchdog-panel.ts';
 
 function assert(value: unknown, message: string): asserts value {
@@ -159,6 +160,23 @@ assert(
 assert(!details.isConnected, 'Dismissed alert remained in the document');
 update([agent]);
 assert(!section.querySelector('details'), 'Dismissed alert reappeared on refresh');
+agent.responseWatchdog.phase = 'suspended';
+agent.responseWatchdog.suspension = {
+	reason: 'head-down',
+	headDownId: '33333333-3333-4333-8333-333333333333',
+	observedAt: now,
+	waitingSince: now - 660_000,
+	addressed: 2,
+	inventoryIncomplete: false,
+};
+update([agent]);
+assert(section.hidden, 'Head-down should not show an attention panel');
+assert(
+	memberFacts(agent).some((fact) => fact.includes('Head-down: 2 addressed items waiting')),
+	'The member details did not show the suspended work',
+);
+assert(document.activeElement === anchor, 'Head-down moved keyboard focus');
+delete agent.responseWatchdog.suspension;
 agent.responseWatchdog.phase = 'clear';
 update([agent]);
 assert(!section.querySelector('details') && section.hidden, 'Resolved alert remained');

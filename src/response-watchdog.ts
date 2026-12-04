@@ -4,6 +4,7 @@ import type { WakeTarget } from './wake-part.ts';
 
 import { automaticNoticeSuppressed } from './automatic-notice.ts';
 import { checkpointHash } from './checkpoint-package-model.ts';
+import { observeResponseSuspension } from './response-watchdog-hold.ts';
 import { responseInventory } from './response-watchdog-inventory.ts';
 import { responsePackageProgress } from './response-watchdog-progress.ts';
 import { relayResponseWatchdog } from './response-watchdog-relay.ts';
@@ -24,6 +25,11 @@ export async function evaluateResponseWatchdog(
 				observations: previous?.episode.expectations ?? [],
 				targets: previous?.targets ?? {},
 				suspended,
+				suspension: await observeResponseSuspension(
+					name,
+					nonce,
+					previous?.episode.suspension,
+				),
 			};
 		let inventory;
 		try {
