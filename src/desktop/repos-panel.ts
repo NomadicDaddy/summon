@@ -14,6 +14,44 @@ function span(className: string, text: string): HTMLSpanElement {
 	return element;
 }
 
+function emptyDetail(showError: (error: unknown) => void): HTMLElement {
+	const empty = document.createElement('div');
+	empty.className = 'repos-empty';
+	const hint = document.createElement('p');
+	hint.textContent = 'Choose a repository to inspect its changes and history.';
+	const recommendation = document.createElement('aside');
+	recommendation.className = 'repos-recommendation';
+	const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+	svg.setAttribute('aria-hidden', 'true');
+	const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+	use.setAttribute('href', '#repose-mark');
+	svg.append(use);
+	const name = document.createElement('strong');
+	name.textContent = 'Repose';
+	const link = document.createElement('a');
+	link.className = 'repos-recommendation-link';
+	link.href = 'https://github.com/NomadicDaddy/repose/releases/latest';
+	link.textContent = 'Get Repose';
+	link.title = 'Open Repose releases in your browser';
+	link.addEventListener('click', (event) => {
+		event.preventDefault();
+		void window.team.openRoomUrl(link.href).catch(showError);
+	});
+	const copy = document.createElement('div');
+	copy.className = 'repos-recommendation-copy';
+	copy.append(
+		name,
+		span(
+			'repos-recommendation-description',
+			'Browse branches, changes, history, and diffs across your Git repositories in one window.',
+		),
+		link,
+	);
+	recommendation.append(svg, copy);
+	empty.append(hint, recommendation);
+	return empty;
+}
+
 export function setupRepos(
 	showError: (error: unknown) => void,
 	selectMember: (slug: string) => Promise<boolean>,
@@ -38,7 +76,7 @@ export function setupRepos(
 	list.setAttribute('aria-label', 'Repositories');
 	const detail = document.createElement('div');
 	detail.className = 'repos-detail';
-	detail.textContent = 'Choose a repository to inspect its changes and history.';
+	detail.append(emptyDetail(showError));
 	sidebar.append(search, refresh, status, list);
 	panel.append(sidebar, detail);
 	prependPanelHeading(panel, 'Repositories');

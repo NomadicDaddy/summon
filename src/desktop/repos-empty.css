@@ -1,0 +1,40 @@
+.repos-empty {
+	min-height: 0;
+	overflow: auto;
+}
+.repos-empty p {
+	margin: 0 0 12px;
+}
+.repos-recommendation {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 10px;
+	max-width: min(100%, 44ch);
+	box-sizing: border-box;
+	padding: 10px 12px;
+	border: 1px solid var(--line-strong);
+	border-radius: 6px;
+	background: var(--bg-raised);
+}
+.repos-recommendation svg {
+	width: 28px;
+	height: 28px;
+}
+.repos-recommendation-copy {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.repos-recommendation-description {
+	display: block;
+	color: var(--muted);
+	font-size: 12px;
+	margin: 2px 0 6px;
+}
+.repos-recommendation-link {
+	color: var(--accent-text);
+	text-decoration: underline;
+}
+.repos-recommendation-link:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}

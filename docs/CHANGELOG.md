@@ -2,6 +2,12 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [1.2.29] - 2026-12-04
+
+### Added
+
+- The empty Repos pane recommends Repose and links to its latest release in the default browser.
+
 ## [1.2.28] - 2026-12-04
 
 ### Fixed

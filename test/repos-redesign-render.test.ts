@@ -124,6 +124,7 @@ function install(team: Record<string, unknown>): Map<string, Node> {
 	runtime.document = {
 		activeElement: null,
 		createElement: (tag: string) => new Node(tag),
+		createElementNS: (_namespace: string, tag: string) => new Node(tag),
 		getElementById: (id: string) => byId.get(id) ?? null,
 	};
 	runtime.window = {
@@ -175,6 +176,34 @@ test('every repository row names its branch and short hash, main included', asyn
 		['fresh', 'feature/start', undefined],
 	]);
 	expect(rows[0]?.title).toContain('Branch main at 5b8067f0a1b2c3d4e5f60718293a4b5c6d7e8f90');
+});
+
+test('the empty detail links to Repose and yields to a selected repository', async () => {
+	const opened: string[] = [];
+	const ids = install({
+		reposList: () => Promise.resolve({ repositories: [summary({})], warnings: [] }),
+		reposDetail: () => Promise.resolve({ commits: [], files: [] }),
+		openRoomUrl: (url: string) => {
+			opened.push(url);
+			return Promise.resolve();
+		},
+	});
+	const { setupRepos } = await import('../src/desktop/repos-panel.ts');
+	setupRepos(
+		() => undefined,
+		() => Promise.resolve(true),
+	);
+	ids.get('repos-toggle')?.click();
+	await Bun.sleep(0);
+	const panel = ids.get('repos');
+	const card = panel?.all('repos-recommendation')[0];
+	const link = card?.all('repos-recommendation-link')[0];
+	expect(link?.tagName).toBe('a');
+	expect(card?.children[0]?.children[0]?.getAttribute('href')).toBe('#repose-mark');
+	link?.click();
+	expect(opened).toEqual(['https://github.com/NomadicDaddy/repose/releases/latest']);
+	panel?.all('repo-row')[0]?.click();
+	expect(panel?.all('repos-recommendation')).toHaveLength(0);
 });
 
 test('commits run full width with author and time, and files carry their own group counts', async () => {
