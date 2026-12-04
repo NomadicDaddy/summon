@@ -2,6 +2,13 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [1.2.28] - 2026-12-04
+
+### Fixed
+
+- Repos leaves more room for the changes list and file diff in short windows while keeping recent
+  commits scrollable.
+
 ## [1.2.27] - 2026-12-04
 
 ### Fixed

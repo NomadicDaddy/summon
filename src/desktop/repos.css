@@ -151,6 +151,11 @@
 	border-bottom: 1px solid var(--line);
 	padding-bottom: 6px;
 }
+@media (max-height: 950px) {
+	.repos-commits {
+		max-height: 22%;
+	}
+}
 /*
  * Changes and commits as rows, for the reason the repository list is rows.
  *
