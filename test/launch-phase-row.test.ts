@@ -73,6 +73,32 @@ test('no stale task shows under a phase, whatever the record says', () => {
 	);
 });
 
+/** A running teammate that has reported no activity yet. */
+const silent = (over: Partial<TeamAgent> = {}): TeamAgent => {
+	const member = agent(over);
+	delete member.activity;
+	return member;
+};
+
+test('the task line never repeats the state label beside it', () => {
+	// Ready as the label in the row and the header, and no second Ready below it
+	// (remediation-20261205-roster-status-label-repeated).
+	const fresh = silent();
+	expect(memberStateLabel(fresh)).toBe('Ready');
+	expect(headerState(fresh, undefined).label).toBe('Ready');
+	expect(memberWorkingText(fresh)).toBe('');
+	expect(memberWorkingText(silent({ workingOn: 'Ready' }))).toBe('');
+	// Whatever the activity, a task that equals the label is left out.
+	expect(memberWorkingText(agent({ activity: 'busy', workingOn: 'Busy' }))).toBe('');
+	// A task that differs still shows, and a Ready task under another label keeps today's line.
+	expect(memberWorkingText(silent({ workingOn: 'Reviewing' }))).toBe('Reviewing');
+	expect(memberWorkingText(agent({ activity: 'busy' }))).toBe('Ready');
+	expect(memberWorkingText(agent({ activity: 'needs-user' }))).toBe('Ready');
+	const resting = agent({ restConfirmation: 'confirmed' });
+	expect(memberStateLabel(resting)).toBe('Resting');
+	expect(memberWorkingText(resting)).toBe('');
+});
+
 test('a provider limit is visible separately from process and turn state', () => {
 	const limited = agent({
 		provider: 'kilo',

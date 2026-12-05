@@ -118,8 +118,8 @@ function statusText(value?: string): string {
 }
 
 /**
- * Omit a Ready task that repeats an idle session or contradicts one not running (agent-activity
- * clause 4). Under a launch phase the line is empty: that text is not something this launch said.
+ * Omit a task repeating the state label beside it, or a Ready one contradicting a session not
+ * running (agent-activity clause 4). A launch phase empties the line: this launch did not say it.
  */
 export function memberWorkingText(agent: TeamAgent): string {
 	if (observationUnavailable(agent) || launchLabel(agent)) return '';
@@ -127,7 +127,7 @@ export function memberWorkingText(agent: TeamAgent): string {
 	const task = statusText(agent.workingOn);
 	const readyAddsNothing =
 		agent.status === 'running' ? agent.activity === 'idle' : agent.status !== 'elsewhere';
-	return readyAddsNothing && task === 'Ready' ? '' : task;
+	return (readyAddsNothing && task === 'Ready') || task === memberStateLabel(agent) ? '' : task;
 }
 
 /**
