@@ -177,6 +177,7 @@ export function setupBookmarksPane(
 	const render = (): void => {
 		if (pane.hidden) return;
 		const saved = bookmarks();
+		const scrollTop = pane.scrollTop;
 		const focus = list.contains(document.activeElement)
 			? document.activeElement?.getAttribute('aria-label')
 			: null;
@@ -203,8 +204,9 @@ export function setupBookmarksPane(
 			const target = [...list.querySelectorAll('button')].find(
 				(item) => item.getAttribute('aria-label') === focus,
 			);
-			(target ?? list.querySelector('button') ?? pane).focus();
+			(target ?? list.querySelector('button') ?? pane).focus({ preventScroll: true });
 		}
+		pane.scrollTop = scrollTop;
 	};
 	const show = (open: boolean): void => {
 		pane.hidden = !open;
@@ -215,7 +217,10 @@ export function setupBookmarksPane(
 		}
 		found.clear();
 		render();
-		(list.querySelector('button') ?? pane).focus();
+		pane.scrollTop = 0;
+		(pane.querySelector<HTMLInputElement>('#room-bookmark-auto input:enabled') ?? pane).focus({
+			preventScroll: true,
+		});
 	};
 	pane.tabIndex = -1;
 	toggle.addEventListener('click', () => show(pane.hidden !== false));
