@@ -2,6 +2,13 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [1.2.32] - 2026-12-05
+
+### Fixed
+
+- A teammate who hasn't reported a task no longer shows its state twice. The roster row and the
+  session header leave the task line empty when it would only repeat the state label beside it.
+
 ## [1.2.31] - 2026-12-04
 
 ### Fixed
