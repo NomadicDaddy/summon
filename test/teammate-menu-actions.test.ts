@@ -42,6 +42,9 @@ test('offers session actions according to the clicked teammate, including unveri
 test('an unselected teammate never inherits the selected conversation hold', () => {
 	const running = { ...member, status: 'running', ownedSession: true } as const;
 	const pause = { paused: true, manual: true };
+	const awaiting = teammateMenuActions(running, true, undefined).find(({ id }) => id === 'pause');
+	expect(awaiting).toMatchObject({ label: 'Hold Interruptions', disabled: true });
+	expect(awaiting?.checked).toBeUndefined();
 	const unselected = teammateMenuActions(running, false, pause).find(({ id }) => id === 'pause');
 	expect(unselected).toMatchObject({ label: 'Hold Interruptions', disabled: true });
 	expect(unselected?.checked).toBeUndefined();

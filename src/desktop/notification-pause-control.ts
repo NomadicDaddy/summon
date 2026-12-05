@@ -1,6 +1,6 @@
 import type { NotificationPauseView } from './notification-pause.ts';
 
-import { pauseLabel } from './teammate-menu-actions.ts';
+import { PAUSE_STATUS_PENDING, pauseLabel } from './teammate-menu-actions.ts';
 
 /** How often the remaining time is redrawn. The value shown is whole seconds, so this is enough. */
 const TICK = 500;
@@ -68,18 +68,19 @@ export function setupNotificationPause(
 		const view = state;
 		label.textContent = pauseLabel(queued, view?.paused === true);
 		node.classList.toggle('is-queued', queued);
-		if (queued) node.setAttribute('aria-disabled', 'true');
+		if (queued || !view) node.setAttribute('aria-disabled', 'true');
 		else node.removeAttribute('aria-disabled');
-		if (queued) {
+		if (queued || !view) {
 			remaining.textContent = '';
 			node.classList.remove('is-paused');
 			// Not a toggle in this state, so it must not announce itself as a pressed one.
 			node.removeAttribute('aria-pressed');
-			node.title =
-				'This teammate is heads-down, so room and mail notices are queued until that ends. End head-down in the bar below to let them through.';
+			node.title = queued
+				? 'This teammate is heads-down, so room and mail notices are queued until that ends. End head-down in the bar below to let them through.'
+				: PAUSE_STATUS_PENDING;
 			return;
 		}
-		if (!view?.paused) {
+		if (!view.paused) {
 			remaining.textContent = '';
 			node.classList.remove('is-paused');
 			node.setAttribute('aria-pressed', 'false');
@@ -112,9 +113,9 @@ export function setupNotificationPause(
 
 	node.addEventListener('click', () => {
 		// Head-down owns the answer while it is active; a press here would pin a pause nobody sees.
-		if (queued || !selected) return;
+		if (queued || !selected || !state) return;
 		// Pressing while paused resumes, whichever kind of pause it is; pressing while live pins one.
-		void window.team.pauseNotifications(selected, !state?.paused).catch(onError);
+		void window.team.pauseNotifications(selected, !state.paused).catch(onError);
 	});
 
 	return (view, slug, headsDown): void => {

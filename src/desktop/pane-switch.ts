@@ -30,6 +30,14 @@ function outcomeOf(superseded: boolean, ok: boolean): PaneSwitchDiagnostic['outc
 	return ok ? 'complete' : 'failed';
 }
 
+function previewSelection(value: TeamSnapshot, slug: string): TeamSnapshot {
+	if (value.selected === slug) return value;
+	const preview = { ...value, selected: slug };
+	// Main reports the hold for its own selected conversation. It cannot travel with the preview.
+	delete preview.notificationPause;
+	return preview;
+}
+
 export interface PaneSwitch {
 	/** Paint the clicked teammate's pane at once, from the snapshot the renderer already has. */
 	preview: (slug: string) => void;
@@ -71,7 +79,7 @@ export function paneSwitch(deps: PaneSwitchDeps): PaneSwitch {
 		preview: (slug) => {
 			if (!current?.agents.some((member) => member.slug === slug)) return;
 			const switching = begin(slug);
-			deps.render({ ...current, selected: slug });
+			deps.render(previewSelection(current, slug));
 			// The second frame after the render is the first one the operator can see.
 			switching.painted = new Promise<void>((resolve) =>
 				frame(() =>
@@ -109,8 +117,7 @@ export function paneSwitch(deps: PaneSwitchDeps): PaneSwitch {
 		},
 		snapshot: (value) => {
 			current = value;
-			if (!pending || value.selected === pending.slug) return value;
-			return { ...value, selected: pending.slug };
+			return pending ? previewSelection(value, pending.slug) : value;
 		},
 	};
 }

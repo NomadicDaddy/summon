@@ -95,7 +95,7 @@ const teammateMenu = setupTeammateMenu(
 		if (!agent) return;
 		switch (id) {
 			case 'start':
-				sessionActions.start(agent);
+				sessionActions.start(agent, false);
 				break;
 			case 'stop':
 				sessionActions.stop(agent);

@@ -20,6 +20,7 @@ function snapshotFor(selected: string): TeamSnapshot {
 function harness() {
 	let time = 1_000;
 	const rendered: string[] = [];
+	const renderedPauses: TeamSnapshot['notificationPause'][] = [];
 	const reports: PaneSwitchDiagnostic[] = [];
 	const frames: (() => void)[] = [];
 	const waits: (() => void)[] = [];
@@ -30,7 +31,10 @@ function harness() {
 		reject: (error: Error) => void;
 	}[] = [];
 	const view = paneSwitch({
-		render: (snapshot) => rendered.push(snapshot.selected),
+		render: (snapshot) => {
+			rendered.push(snapshot.selected);
+			renderedPauses.push(snapshot.notificationPause);
+		},
 		select: (slug, clickedAt) =>
 			new Promise<SelectTiming>((resolve, reject) =>
 				selects.push({ slug, clickedAt, resolve, reject }),
@@ -55,6 +59,7 @@ function harness() {
 	return {
 		view,
 		rendered,
+		renderedPauses,
 		reports,
 		selects,
 		advance: (ms: number) => {
@@ -110,6 +115,20 @@ test('an older routine snapshot cannot flip the pane back while the switch is pe
 	h.selects[0]?.resolve({ ipcWaitMs: 5, selectMs: 5 });
 	await done;
 	expect(h.view.snapshot(snapshotFor('ada')).selected).toBe('ada');
+});
+
+test('preview and older snapshots do not give the new pane the prior hold', () => {
+	const h = harness();
+	const ada = { ...snapshotFor('ada'), notificationPause: { paused: true, manual: true } };
+	h.view.snapshot(ada);
+	h.view.preview('bo');
+	expect(h.renderedPauses).toEqual([undefined]);
+	const preview = h.view.snapshot(ada);
+	expect(preview.selected).toBe('bo');
+	expect(preview.notificationPause).toBeUndefined();
+	expect(ada.notificationPause.paused).toBe(true);
+	const bo = { ...snapshotFor('bo'), notificationPause: { paused: false, manual: false } };
+	expect(h.view.snapshot(bo)).toBe(bo);
 });
 
 test('a failed select restores the real selection and is recorded as failed', async () => {

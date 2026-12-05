@@ -2,6 +2,14 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [1.2.31] - 2026-12-04
+
+### Fixed
+
+- Summon or Resume from a teammate’s sidebar menu leaves the current conversation selected.
+- While switching conversations, Hold Interruptions waits for the new conversation’s status before
+  it can be used in the toolbar or sidebar menu.
+
 ## [1.2.30] - 2026-12-04
 
 ### Added

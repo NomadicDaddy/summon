@@ -24,6 +24,8 @@ export const hibernationLabel = (resuming: boolean): string =>
 
 export const DELEGATE_LABEL = 'Can Approve Heads-down';
 
+export const PAUSE_STATUS_PENDING = 'Waiting for this conversation’s interruption status.';
+
 export const pauseLabel = (queued: boolean, paused: boolean): string =>
 	queued ? 'Interruptions Queued' : paused ? 'Interruptions Held' : 'Hold Interruptions';
 
@@ -38,17 +40,19 @@ export function teammateMenuActions(
 	items.push({ id: 'hibernate', label: hibernationLabel(agent.status === 'hibernated') });
 	if (canPauseNotifications(agent)) {
 		const queued = isHeadsDown(agent);
-		const paused = selected && pause?.paused === true;
+		const canChangeHold = selected && !queued && pause !== undefined;
 		items.push({
 			id: 'pause',
-			label: queued ? 'Interruptions Queued' : 'Hold Interruptions',
-			disabled: !selected || queued,
-			...(selected && !queued ? { checked: paused } : {}),
+			label: pauseLabel(queued, false),
+			disabled: !canChangeHold,
+			...(canChangeHold ? { checked: pause.paused } : {}),
 			...(!selected
 				? { title: 'Select this teammate to hold interruptions in their conversation.' }
 				: queued
 					? { title: 'Head-down already queues interruptions for this teammate.' }
-					: {}),
+					: pause === undefined
+						? { title: PAUSE_STATUS_PENDING }
+						: {}),
 		});
 	}
 	items.push({

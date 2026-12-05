@@ -1,5 +1,6 @@
 import type { TeamAgent, TeamSnapshot } from '../../src/desktop/types.ts';
 
+import { setupNotificationPause } from '../../src/desktop/notification-pause-control.ts';
 import { setupTeammateMenu } from '../../src/desktop/teammate-menu.ts';
 
 export function checkTeammateMenu(): number {
@@ -20,10 +21,26 @@ export function checkTeammateMenu(): number {
 	roster.append(row);
 	document.body.append(roster);
 	const calls: string[] = [];
+	const pauses: string[] = [];
+	const hold = document.createElement('button');
+	hold.id = 'notification-pause';
+	document.body.append(hold);
+	Object.assign(window.team, {
+		pauseNotifications: (slug: string, paused: boolean) => {
+			pauses.push(`${slug}:${String(paused)}`);
+			return Promise.resolve();
+		},
+	});
+	const updatePause = setupNotificationPause((error) => {
+		throw new Error('Fixture hold failed', { cause: error });
+	});
 	const menu = setupTeammateMenu(
 		roster,
 		() => state,
-		(id, slug) => calls.push(`${id}:${slug}`),
+		(id, slug) => {
+			calls.push(`${id}:${slug}`);
+			if (id === 'pause') hold.click();
+		},
 	);
 	const item = (id: string) =>
 		document.querySelector<HTMLButtonElement>(`#teammate-menu [data-action="${id}"]`);
@@ -74,11 +91,31 @@ export function checkTeammateMenu(): number {
 	pointer();
 	menu.reset(beta.slug);
 	assert(!popup?.matches(':popover-open'), 'a new launch dismisses the old menu');
+	state = { ...state, selected: beta.slug };
+	updatePause(undefined, beta.slug, false);
+	pointer();
+	assert(hold.getAttribute('aria-disabled') === 'true', 'unconfirmed header hold is disabled');
+	assert(
+		item('pause')?.getAttribute('aria-disabled') === 'true',
+		'unconfirmed menu hold is disabled',
+	);
+	hold.click();
+	item('pause')?.click();
+	assert(
+		pauses.length === 0 && calls.length === 1,
+		'neither control sends a hold during preview',
+	);
+	state = { ...state, notificationPause: { paused: false, manual: false } };
+	updatePause(state.notificationPause, beta.slug, false);
+	menu.refresh();
+	item('pause')?.click();
+	assert(pauses[0] === 'beta:true', 'confirmed Beta sends its own hold intent');
 	pointer();
 	state = { ...state, agents: [alpha] };
 	menu.refresh();
 	assert(!popup?.matches(':popover-open'), 'removing the target dismisses the menu');
 	popup?.remove();
 	roster.remove();
+	hold.remove();
 	return count;
 }

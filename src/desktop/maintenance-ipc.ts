@@ -76,12 +76,13 @@ export function maintenanceIpc(
 			selectMs: Math.round(performance.now() - started),
 		} satisfies SelectTiming;
 	});
-	ipcMain.handle('team:start', async (event, name: unknown) => {
+	ipcMain.handle('team:start', async (event, name: unknown, select: unknown = true) => {
 		trusted(event);
 		if (typeof name !== 'string') throw new Error('Invalid agent.');
+		if (typeof select !== 'boolean') throw new Error('Invalid select option.');
 		const slug = slugFor(name);
 		await checkLaunch(slug);
-		await team.start(slug);
+		await team.start(slug, select);
 	});
 	const switchTimings = createMentionScanRecorder(
 		teamWindowRuntime('pane-switch-timings.json'),

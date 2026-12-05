@@ -203,7 +203,7 @@ export interface TeamBridge {
 	/** `clickedAt` is the operator's click (epoch ms), so main can time the IPC wait. */
 	select: (slug: string, clickedAt?: number) => Promise<SelectTiming>;
 	switchTiming: (record: PaneSwitchDiagnostic) => Promise<void>;
-	start: (slug: string) => Promise<void>;
+	start: (slug: string, select?: boolean) => Promise<void>;
 	stop: (slug: string, confirmed: boolean) => Promise<StopResult>;
 	stopRest: (slug: string, confirmation: string) => Promise<void>;
 	hibernate: (slug: string, active: boolean) => Promise<void>;

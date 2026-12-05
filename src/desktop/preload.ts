@@ -122,7 +122,7 @@ const bridge: TeamBridge = {
 	switchTiming: (record) => ipcRenderer.invoke('team:switch-timing', record) as Promise<void>,
 	dismissResponse: (slug, nonce, id) =>
 		ipcRenderer.invoke('team:dismiss-response', slug, nonce, id) as Promise<void>,
-	start: (slug) => ipcRenderer.invoke('team:start', slug) as Promise<void>,
+	start: (slug, select) => ipcRenderer.invoke('team:start', slug, select) as Promise<void>,
 	stop: (slug, confirmed) =>
 		ipcRenderer.invoke('team:stop', slug, confirmed) as Promise<StopResult>,
 	stopRest: (slug, confirmation) =>

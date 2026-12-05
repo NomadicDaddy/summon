@@ -10,10 +10,10 @@ export function teammateSessionActions(action: WindowActions['action'], redraw: 
 	const stopNotes = stopUnverifiedNotes();
 	return {
 		stopNotes,
-		start: (agent: TeamAgent): void => {
+		start: (agent: TeamAgent, select = true): void => {
 			void action(async () => {
 				try {
-					await window.team.start(agent.slug);
+					await window.team.start(agent.slug, select);
 				} catch (cause: unknown) {
 					const message = readableError(cause);
 					throw new Error(`${agent.name} could not start. ${message.split('\n')[0]}`, {
