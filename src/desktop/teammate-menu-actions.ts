@@ -35,19 +35,13 @@ export function teammateMenuActions(
 	const items: TeammateMenuAction[] = [];
 	const start = startControl(agent);
 	if (!start.hidden) items.push({ id: 'start', label: start.label });
-	if (agent.ownedSession)
-		items.push({
-			id: 'stop',
-			label: agent.stopUnverified ? STOP_UNVERIFIED : 'Stop Session',
-			...(agent.stopUnverified ? { disabled: true, title: STOP_UNVERIFIED_TITLE } : {}),
-		});
 	items.push({ id: 'hibernate', label: hibernationLabel(agent.status === 'hibernated') });
 	if (canPauseNotifications(agent)) {
 		const queued = isHeadsDown(agent);
 		const paused = selected && pause?.paused === true;
 		items.push({
 			id: 'pause',
-			label: pauseLabel(queued, paused),
+			label: queued ? 'Interruptions Queued' : 'Hold Interruptions',
 			disabled: !selected || queued,
 			...(selected && !queued ? { checked: paused } : {}),
 			...(!selected
@@ -62,5 +56,11 @@ export function teammateMenuActions(
 		label: DELEGATE_LABEL,
 		checked: agent.canManageHeadDown ?? false,
 	});
+	if (agent.ownedSession)
+		items.push({
+			id: 'stop',
+			label: agent.stopUnverified ? STOP_UNVERIFIED : 'Stop Session',
+			...(agent.stopUnverified ? { disabled: true, title: STOP_UNVERIFIED_TITLE } : {}),
+		});
 	return items;
 }

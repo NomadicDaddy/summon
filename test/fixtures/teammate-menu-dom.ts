@@ -42,7 +42,12 @@ export function checkTeammateMenu(): number {
 		popup?.getAttribute('aria-label') === 'Actions for Beta',
 		'menu is named for its target',
 	);
-	assert(document.activeElement === item('stop'), 'opening focuses the first action');
+	assert(document.activeElement === item('hibernate'), 'opening focuses Hibernate');
+	assert(
+		item('stop')?.classList.contains('danger') === true &&
+			item('stop')?.previousElementSibling?.getAttribute('role') === 'separator',
+		'Stop Session follows a separator and carries the danger style',
+	);
 	assert(item('pause')?.getAttribute('aria-disabled') === 'true', 'unselected hold is disabled');
 	item('pause')?.click();
 	assert(calls.length === 0, 'disabled hold does not invoke any action');
@@ -50,9 +55,11 @@ export function checkTeammateMenu(): number {
 	assert(calls[0] === 'hibernate:beta' && state.selected === alpha.slug, 'action targets Beta');
 	assert(document.activeElement === row, 'activation returns focus to the Beta row');
 	key(row, 'F10', true);
-	assert(document.activeElement === item('stop'), 'Shift+F10 opens the menu');
-	key(item('stop') ?? row, 'End');
-	assert(document.activeElement === item('delegate'), 'End focuses the last action');
+	assert(document.activeElement === item('hibernate'), 'Shift+F10 opens the menu');
+	key(item('hibernate') ?? row, 'End');
+	assert(document.activeElement === item('stop'), 'End focuses Stop Session');
+	key(item('stop') ?? row, 'ArrowUp');
+	assert(document.activeElement === item('delegate'), 'ArrowUp skips the separator');
 	state = { ...state, agents: [alpha, { ...beta, canManageHeadDown: true }] };
 	menu.refresh();
 	assert(

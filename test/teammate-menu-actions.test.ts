@@ -30,7 +30,9 @@ test('offers session actions according to the clicked teammate, including unveri
 		ownedSession: true,
 		stopUnverified: true,
 	} as const;
-	expect(teammateMenuActions(running, false, undefined)[0]).toMatchObject({
+	const actions = teammateMenuActions(running, false, undefined);
+	expect(actions.map(({ id }) => id)).toEqual(['hibernate', 'pause', 'delegate', 'stop']);
+	expect(actions.at(-1)).toMatchObject({
 		id: 'stop',
 		label: 'Stop unverified',
 		disabled: true,
@@ -46,10 +48,15 @@ test('an unselected teammate never inherits the selected conversation hold', () 
 	expect(
 		teammateMenuActions(running, true, pause).find(({ id }) => id === 'pause'),
 	).toMatchObject({
-		label: 'Interruptions Held',
+		label: 'Hold Interruptions',
 		checked: true,
 		disabled: false,
 	});
+	expect(
+		teammateMenuActions(running, true, { paused: false, manual: false }).find(
+			({ id }) => id === 'pause',
+		),
+	).toMatchObject({ label: 'Hold Interruptions', checked: false, disabled: false });
 	const elsewhere = { ...member, status: 'elsewhere' } as const;
 	expect(teammateMenuActions(elsewhere, false, pause).map(({ id }) => id)).toEqual([
 		'hibernate',

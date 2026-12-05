@@ -64,7 +64,7 @@ export function setupTeammateMenu(
 		const focusedAction = previous[active]?.dataset.action;
 		menu.setAttribute('aria-label', `Actions for ${content.name}`);
 		menu.replaceChildren(
-			...content.actions.map((item) => {
+			...content.actions.flatMap((item) => {
 				const button = document.createElement('button');
 				button.type = 'button';
 				button.tabIndex = -1;
@@ -76,7 +76,10 @@ export function setupTeammateMenu(
 				if (item.checked !== undefined)
 					button.setAttribute('aria-checked', String(item.checked));
 				button.setAttribute('aria-disabled', String(item.disabled ?? false));
-				button.textContent = item.label;
+				const mark = document.createElement('span');
+				mark.setAttribute('aria-hidden', 'true');
+				if (item.checked) mark.textContent = '✓';
+				button.append(mark, item.label);
 				if (item.title) {
 					button.title = item.title;
 					button.setAttribute('aria-description', item.title);
@@ -88,7 +91,11 @@ export function setupTeammateMenu(
 					close(true);
 					run(item.id, slug);
 				});
-				return button;
+				if (item.id !== 'stop') return [button];
+				button.classList.add('danger');
+				const separator = document.createElement('div');
+				separator.setAttribute('role', 'separator');
+				return [separator, button];
 			}),
 		);
 		if (active >= 0) {
