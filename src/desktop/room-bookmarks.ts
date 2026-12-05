@@ -6,8 +6,10 @@
 
 import type { LocalEvent } from '../local-room.ts';
 import type { RoomBookmark } from './room-bookmarks-store.ts';
+import type { TeamSnapshot } from './types.ts';
 
 import { readableError } from './ipc-error.ts';
+import { setupAutomaticBookmarks } from './room-auto-bookmarks.ts';
 import { setupBookmarksPane } from './room-bookmarks-pane.ts';
 import {
 	addBookmark,
@@ -19,7 +21,9 @@ import {
 
 export interface RoomBookmarks {
 	selectTeam: (team: string | undefined) => void;
+	setNames: (agents: TeamSnapshot['agents'], operator: TeamSnapshot['operator']) => void;
 	control: (item: HTMLElement, event: LocalEvent) => void;
+	poll: (head: number, arrived: LocalEvent[]) => Promise<void>;
 }
 
 export function setupRoomBookmarks(
@@ -30,17 +34,24 @@ export function setupRoomBookmarks(
 	let selected = false;
 	// null: the saved value is invalid, so nothing may change until it is repaired.
 	let list: null | RoomBookmark[] = [];
-	const has = (id: number): boolean => list?.some((entry) => entry.id === id) ?? false;
+	const bookmark = (id: number): RoomBookmark | undefined =>
+		list?.find((entry) => entry.id === id);
 	const decorate = (item: HTMLElement): void => {
 		const id = Number(item.dataset.roomId);
-		const on = has(id);
+		const saved = bookmark(id);
+		const on = Boolean(saved);
+		const promote = saved?.automatic === true;
 		const button = item.querySelector<HTMLButtonElement>(':scope > .room-bookmark');
 		if (button) {
-			button.textContent = on ? 'Remove bookmark' : 'Bookmark';
+			button.textContent = promote ? 'Keep bookmark' : on ? 'Remove bookmark' : 'Bookmark';
 			button.setAttribute('aria-pressed', String(on));
 			button.setAttribute(
 				'aria-label',
-				on ? `Remove the bookmark from message #${id}` : `Bookmark message #${id}`,
+				promote
+					? `Keep the automatic bookmark for message #${id}`
+					: on
+						? `Remove the bookmark from message #${id}`
+						: `Bookmark message #${id}`,
 			);
 			button.disabled = list === null;
 		}
@@ -49,11 +60,10 @@ export function setupRoomBookmarks(
 			mark?.remove();
 			return;
 		}
-		if (mark) return;
-		const label = document.createElement('span');
+		const label = mark ?? document.createElement('span');
 		label.className = 'room-bookmark-mark';
-		label.textContent = '★ Bookmarked';
-		(item.querySelector(':scope > small') ?? item.firstElementChild)?.after(label);
+		label.textContent = promote ? '★ Auto bookmark' : '★ Bookmarked';
+		if (!mark) (item.querySelector(':scope > small') ?? item.firstElementChild)?.after(label);
 	};
 	const redraw = (): void => {
 		for (const item of messages.querySelectorAll<HTMLElement>(
@@ -93,18 +103,23 @@ export function setupRoomBookmarks(
 		if (item && messages.contains(item)) decorate(item);
 		pane.render();
 	};
+	const promote = (id: number): void =>
+		change(id, () => addBookmark(localStorage, team, id, new Date().toISOString()));
 	const toggle = (id: number): void => {
-		change(id, () =>
-			has(id)
-				? removeBookmark(localStorage, team, id)
-				: addBookmark(localStorage, team, id, new Date().toISOString()),
-		);
+		const saved = bookmark(id);
+		if (saved && !saved.automatic) change(id, () => removeBookmark(localStorage, team, id));
+		else promote(id);
 	};
 	const pane = setupBookmarksPane(
 		messages,
 		() => list,
 		(id) => change(id, () => removeBookmark(localStorage, team, id)),
+		promote,
 	);
+	const automatic = setupAutomaticBookmarks((saved) => {
+		list = saved;
+		redraw();
+	}, report);
 	messages.addEventListener('keydown', (event) => {
 		if (event.key.toLowerCase() !== 'b' || event.ctrlKey || event.metaKey || event.altKey)
 			return;
@@ -122,8 +137,12 @@ export function setupRoomBookmarks(
 			team = name;
 			selected = true;
 			load();
+			automatic.selectTeam(team);
+			pane.reset();
 			redraw();
 		},
+		setNames: automatic.setNames,
+		poll: automatic.poll,
 		control: (item, event) => {
 			const button = document.createElement('button');
 			button.type = 'button';

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 // Record room-message-bookmarks clause 7, in a disposable offscreen Team Window over a synthetic
 // Room bridge. The steps and checks are in fixtures/room-bookmarks-electron.ts; set
-// ROOM_BOOKMARKS_EVIDENCE to a folder to keep its four captures.
+// ROOM_BOOKMARKS_EVIDENCE to a folder to keep its eight captures.
 test('Room bookmarks set, survive a reload, list as text and jump in an Electron window', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'summon-room-bookmarks-'));
 	const desktop = fileURLToPath(new URL('../src/desktop/', import.meta.url));
@@ -87,6 +87,7 @@ test('Room bookmarks set, survive a reload, list as text and jump in an Electron
 					height: number;
 					scrollWidth: number;
 					clientWidth: number;
+					automaticVisible: boolean;
 				}[];
 				jumps: string[];
 			};
@@ -95,10 +96,15 @@ test('Room bookmarks set, survive a reload, list as text and jump in an Electron
 			).toEqual([
 				{ theme: 'dark', width: 2250, height: 1309 },
 				{ theme: 'light', width: 2250, height: 1309 },
+				{ theme: 'dark', width: 2560, height: 1440 },
+				{ theme: 'light', width: 2560, height: 1440 },
+				{ theme: 'dark', width: 1920, height: 1200 },
+				{ theme: 'light', width: 1920, height: 1200 },
 				{ theme: 'dark', width: 1440, height: 900 },
 				{ theme: 'light', width: 1440, height: 900 },
 			]);
 			expect(result.views.every((view) => view.scrollWidth <= view.clientWidth)).toBe(true);
+			expect(result.views.every((view) => view.automaticVisible)).toBe(true);
 			expect(result.jumps).toEqual([
 				'#430 loaded',
 				'#20 history',

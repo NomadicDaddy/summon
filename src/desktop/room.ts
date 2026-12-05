@@ -186,6 +186,7 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 				showHalt(page.communication);
 			}
 			if (arrived.length > 0) void place.readOwnPosts(arrived);
+			void bookmarks.poll(cursor, arrived);
 			if (arrived.length > 0 && !history.isBrowsing()) place.redraw();
 			// `following` as it stands now, not as it stood before the reads: a reader who scrolled up
 			// while a read was in flight is not pulled back down (Roger #44445).
@@ -254,6 +255,7 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 		if (key === rosterKey) return;
 		rosterKey = key;
 		names = roomNames(snapshot.agents, snapshot.operator);
+		bookmarks.setNames(snapshot.agents, snapshot.operator);
 		recipients = roomFoldRecipients(snapshot.agents);
 		for (const text of messages.querySelectorAll('p')) renderText(text, text.textContent);
 		refold();

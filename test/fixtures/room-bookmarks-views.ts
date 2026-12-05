@@ -6,7 +6,7 @@ import { join } from 'node:path';
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * The Bookmarks pane at 2250x1309 and 1440x900, dark and light: its overflow and the Bookmarked
+ * The Bookmarks pane at the four desktop viewports, dark and light: its overflow and the Bookmarked
  * label's colours, with a capture of each view when an evidence folder is given.
  */
 export async function measureBookmarkViews(
@@ -18,6 +18,8 @@ export async function measureBookmarkViews(
 	const views: object[] = [];
 	for (const [width, height] of [
 		[2250, 1309],
+		[2560, 1440],
+		[1920, 1200],
 		[1440, 900],
 	] as const) {
 		window.setContentSize(width, height);
@@ -35,6 +37,11 @@ export async function measureBookmarkViews(
 				width: innerWidth, height: innerHeight,
 				scrollWidth: document.getElementById('room-bookmarks').scrollWidth,
 				clientWidth: document.getElementById('room-bookmarks').clientWidth,
+				automaticVisible: (() => {
+					const pane = document.getElementById('room-bookmarks').getBoundingClientRect();
+					const auto = document.querySelector('#room-bookmarks-list .room-bookmark-auto-label').getBoundingClientRect();
+					return auto.top >= pane.top && auto.bottom <= pane.bottom;
+				})(),
 				mark: getComputedStyle(document.querySelector('#room-message-300 .room-bookmark-mark')).color,
 				markBorder: getComputedStyle(document.querySelector('#room-message-300 .room-bookmark-mark')).borderTopColor,
 			})`);

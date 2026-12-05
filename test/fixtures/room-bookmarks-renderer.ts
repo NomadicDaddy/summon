@@ -2,6 +2,7 @@ import type { TeamSnapshot } from '../../src/desktop/types.ts';
 import type { LocalEvent } from '../../src/local-room.ts';
 
 import { setupRoom } from '../../src/desktop/room.ts';
+import { DEFAULT_OPERATOR_IDENTITY } from '../../src/operator-identity-model.ts';
 
 // Readable history is #11 to #460, so #5 lies before it and #999 is past it. The Room opens on the
 // last 300 (#161 to #460), so #20 is older than the loaded tail. #300's first line is markup.
@@ -10,7 +11,7 @@ const events: LocalEvent[] = Array.from({ length: 450 }, (_, index) => {
 	return {
 		id,
 		at: '2026-11-12T00:00:00.000Z',
-		sender: { kind: 'agent', id: 'fixture' },
+		sender: id === 100 ? { kind: 'user', id: 'operator' } : { kind: 'agent', id: 'fixture' },
 		text:
 			id === 300
 				? '<b>bold</b> & <img src=x onerror="document.title=\'INJECTED\'">\nSecond line'
@@ -79,7 +80,39 @@ const bridge = {
 	onImagePaste: () => undefined,
 	macros: () => Promise.resolve([]),
 };
-Object.assign(window, { team: bridge });
+Object.assign(window, {
+	team: bridge,
+	appendBookmarkFixtures: () => {
+		const tail = [
+			{
+				id: 461,
+				text: 'Hi @operator',
+				replyTo: 100,
+				sender: { kind: 'agent', id: 'fixture' },
+			},
+			{
+				id: 462,
+				text: 'My new post',
+				replyTo: 100,
+				sender: { kind: 'user', id: 'operator' },
+			},
+		] as const;
+		events.push(
+			...tail.map((event) => ({
+				...event,
+				at:
+					event.id === 461
+						? new Date(Date.now() + 1000).toISOString()
+						: '2026-12-05T00:00:00.000Z',
+				source: 'local',
+			})),
+		);
+	},
+});
 const update = setupRoom();
-update({ agents: [], operator: null, team: undefined } as unknown as TeamSnapshot);
+update({
+	agents: [],
+	operator: DEFAULT_OPERATOR_IDENTITY,
+	team: undefined,
+} as unknown as TeamSnapshot);
 document.title = 'ROOM_BOOKMARKS_READY';

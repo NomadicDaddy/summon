@@ -2,7 +2,7 @@ import { app, BrowserWindow } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { measureBookmarkViews } from './room-bookmarks-views.ts';
+import { checkAutomaticBookmarkViews } from './room-auto-bookmark-views.ts';
 
 // Record room-message-bookmarks clause 7: bookmark a loaded message and one older than the
 // 300-message tail, each by its button and by B, reload the Window, open the Bookmarks pane, jump
@@ -67,7 +67,9 @@ void app.whenReady().then(async () => {
 			throw new Error(`${label} moved the Room place: ${before} -> ${after}`);
 	};
 	const saved = (): Promise<{ id: number; at: string }[]> =>
-		run("JSON.parse(localStorage.getItem('room-bookmarks:default'))");
+		run(
+			"(() => { const saved = JSON.parse(localStorage.getItem('room-bookmarks:default')); return saved.bookmarks ?? saved; })()",
+		);
 	try {
 		await window.loadFile(join(root, 'index.html'));
 		await until("document.title === 'ROOM_BOOKMARKS_READY'");
@@ -160,7 +162,7 @@ void app.whenReady().then(async () => {
 		)
 			throw new Error(`Bookmarks pane is wrong: ${JSON.stringify({ listed, expected })}`);
 		await step('pane listed');
-		const views = await measureBookmarkViews(window, evidence);
+		const views = await checkAutomaticBookmarkViews(window, evidence, until);
 		// Jumps (Roger F2 on 72295fa): the loaded target first, the older one second, and each asserts
 		// which path ran. Latest is hidden while the live tail shows and visible on a history page.
 		const jumps: string[] = [];

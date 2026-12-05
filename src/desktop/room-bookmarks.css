@@ -52,6 +52,26 @@
 	margin: 0;
 	font-size: 14px;
 }
+#room-bookmark-auto {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	margin: 8px 0;
+	padding: 5px 10px;
+	border: 1px solid var(--line);
+}
+#room-bookmark-auto label {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+#room-bookmark-auto input {
+	accent-color: var(--accent);
+}
+.room-bookmark-auto-label {
+	margin-left: 8px;
+	color: var(--text-3b);
+}
 #room-bookmarks-status {
 	margin: 6px 0 10px;
 	color: var(--text-3b);

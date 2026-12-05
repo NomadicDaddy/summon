@@ -2,6 +2,14 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [1.2.33] - 2026-12-05
+
+### Added
+
+- The Team Room can automatically bookmark mentions of you, replies to your messages, and messages
+  you send. Each team has its own settings. Automatic bookmarks have a separate limit, and you can
+  keep one as a manual bookmark.
+
 ## [1.2.32] - 2026-12-05
 
 ### Fixed

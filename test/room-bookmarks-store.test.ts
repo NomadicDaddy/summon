@@ -2,12 +2,16 @@ import { describe, expect, test } from 'bun:test';
 
 import {
 	addBookmark,
+	AUTOMATIC_BOOKMARK_LIMIT,
+	automaticBookmarks,
 	BOOKMARK_LIMIT,
 	BookmarkRefused,
 	newestFirst,
 	parseBookmarks,
 	removeBookmark,
 	roomBookmarksKey,
+	saveAutomaticBookmarks,
+	setBookmarkRule,
 } from '../src/desktop/room-bookmarks-store.ts';
 import { parseRoomPlace, roomPlaceKey, saveRoomPlace } from '../src/desktop/room-read-place.ts';
 
@@ -141,5 +145,73 @@ describe('Room bookmarks store', () => {
 			readThrough: 31,
 			leftAt: 31,
 		});
+	});
+
+	test('starts independent rules at the current Room head and saves them for only one team', () => {
+		const storage = memory();
+		setBookmarkRule(storage, 'alpha', 'mentions', 12);
+		setBookmarkRule(storage, 'alpha', 'replies', 15);
+		setBookmarkRule(storage, 'alpha', 'sent', 18);
+		setBookmarkRule(storage, 'alpha', 'replies', null);
+		expect(automaticBookmarks(storage, 'alpha')).toEqual({
+			through: 12,
+			startedAfter: { mentions: 12, replies: null, sent: 18 },
+		});
+		expect(automaticBookmarks(storage, 'beta')).toEqual({
+			through: 0,
+			startedAfter: { mentions: null, replies: null, sent: null },
+		});
+	});
+
+	test('keeps separate limits, preserves manual entries and promotes without duplicating', () => {
+		const storage = memory();
+		for (let id = 1; id <= BOOKMARK_LIMIT; id++) addBookmark(storage, 'alpha', id, at(1));
+		setBookmarkRule(storage, 'alpha', 'mentions', BOOKMARK_LIMIT);
+		const start = automaticBookmarks(storage, 'alpha');
+		const matches = Array.from({ length: AUTOMATIC_BOOKMARK_LIMIT + 1 }, (_, index) => ({
+			id: BOOKMARK_LIMIT + 1 + index,
+			at: at(2),
+		}));
+		const through = BOOKMARK_LIMIT + AUTOMATIC_BOOKMARK_LIMIT + 1;
+		const updated = saveAutomaticBookmarks(storage, 'alpha', start, through, [
+			{ id: 1, at: at(2) },
+			...matches,
+		]);
+		expect(updated?.filter(({ automatic }) => automatic)).toHaveLength(
+			AUTOMATIC_BOOKMARK_LIMIT,
+		);
+		expect(updated?.filter(({ automatic }) => !automatic)).toHaveLength(BOOKMARK_LIMIT);
+		expect(updated?.find(({ id }) => id === 1)).toEqual({ id: 1, at: at(1) });
+		expect(updated?.find(({ id }) => id === BOOKMARK_LIMIT + 1)).toBeUndefined();
+		expect(() => addBookmark(storage, 'alpha', through, at(3))).toThrow(BookmarkRefused);
+		removeBookmark(storage, 'alpha', 1);
+		const promoted = addBookmark(storage, 'alpha', through, at(3));
+		expect(promoted.filter(({ id }) => id === through)).toEqual([{ id: through, at: at(3) }]);
+		expect(promoted).toHaveLength(BOOKMARK_LIMIT + AUTOMATIC_BOOKMARK_LIMIT - 1);
+		removeBookmark(storage, 'alpha', through - 1);
+		expect(saveAutomaticBookmarks(storage, 'alpha', start, through, matches)).toBeNull();
+		expect(parseBookmarks(storage.getItem(roomBookmarksKey('alpha')))).toHaveLength(
+			BOOKMARK_LIMIT + AUTOMATIC_BOOKMARK_LIMIT - 2,
+		);
+	});
+
+	test('saves matches and cursor together and ignores results from an old rule configuration', () => {
+		const storage = memory();
+		setBookmarkRule(storage, 'alpha', 'sent', 12);
+		const old = automaticBookmarks(storage, 'alpha');
+		setBookmarkRule(storage, 'alpha', 'sent', null);
+		expect(
+			saveAutomaticBookmarks(storage, 'alpha', old, 13, [{ id: 13, at: at(1) }]),
+		).toBeNull();
+		setBookmarkRule(storage, 'alpha', 'sent', 15);
+		const current = automaticBookmarks(storage, 'alpha');
+		const key = roomBookmarksKey('alpha');
+		const before = storage.map.get(key);
+		storage.full = true;
+		expect(() =>
+			saveAutomaticBookmarks(storage, 'alpha', current, 16, [{ id: 16, at: at(1) }]),
+		).toThrow(BookmarkRefused);
+		expect(storage.map.get(key)).toBe(before);
+		expect(automaticBookmarks(storage, 'alpha').through).toBe(15);
 	});
 });

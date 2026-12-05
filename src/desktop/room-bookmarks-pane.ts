@@ -8,7 +8,7 @@ import type { LocalEvent } from '../local-room.ts';
 import type { RoomBookmark } from './room-bookmarks-store.ts';
 
 import { readableError } from './ipc-error.ts';
-import { BOOKMARK_LIMIT, newestFirst } from './room-bookmarks-store.ts';
+import { AUTOMATIC_BOOKMARK_LIMIT, BOOKMARK_LIMIT, newestFirst } from './room-bookmarks-store.ts';
 
 type Lookup =
 	| { kind: 'beyond' }
@@ -54,7 +54,8 @@ export function setupBookmarksPane(
 	messages: HTMLElement,
 	bookmarks: () => null | readonly RoomBookmark[],
 	remove: (id: number) => void,
-): { render: () => void } {
+	promote: (id: number) => void,
+): { render: () => void; reset: () => void } {
 	const get = (id: string): HTMLElement => {
 		const node = document.getElementById(id);
 		if (!node) throw new Error(`Missing Room bookmarks element ${id}`);
@@ -88,8 +89,8 @@ export function setupBookmarksPane(
 		const drawn = document.getElementById(`room-message-${id}`);
 		if (!drawn || !messages.contains(drawn)) {
 			const where = await lookup(id);
-			found.set(id, Promise.resolve(where));
 			if (mine !== latest) return;
+			found.set(id, Promise.resolve(where));
 			if (where.kind !== 'found') {
 				setNote(id, unavailable(id, where));
 				return;
@@ -97,6 +98,7 @@ export function setupBookmarksPane(
 		}
 		setNote(id, `Going to message #${id}…`);
 		const settle = (error: Error | null): void => {
+			if (mine !== latest) return;
 			const target = document.getElementById(`room-message-${id}`);
 			if (error || !target || !messages.contains(target)) {
 				setNote(
@@ -134,7 +136,26 @@ export function setupBookmarksPane(
 		drop.textContent = 'Remove';
 		drop.setAttribute('aria-label', `Remove the bookmark from message #${bookmark.id}`);
 		drop.addEventListener('click', () => remove(bookmark.id));
-		item.append(sender, when, line, note, go, drop);
+		item.append(sender, when);
+		if (bookmark.automatic) {
+			const label = document.createElement('span');
+			label.className = 'room-bookmark-auto-label';
+			label.textContent = 'Auto';
+			item.append(label);
+		}
+		item.append(line, note, go);
+		if (bookmark.automatic) {
+			const keep = document.createElement('button');
+			keep.type = 'button';
+			keep.textContent = 'Keep bookmark';
+			keep.setAttribute(
+				'aria-label',
+				`Keep the automatic bookmark for message #${bookmark.id}`,
+			);
+			keep.addEventListener('click', () => promote(bookmark.id));
+			item.append(keep);
+		}
+		item.append(drop);
 		let pending = found.get(bookmark.id);
 		if (!pending) {
 			pending = lookup(bookmark.id);
@@ -156,17 +177,34 @@ export function setupBookmarksPane(
 	const render = (): void => {
 		if (pane.hidden) return;
 		const saved = bookmarks();
+		const focus = list.contains(document.activeElement)
+			? document.activeElement?.getAttribute('aria-label')
+			: null;
 		list.replaceChildren();
 		if (saved === null) {
 			status.textContent =
 				'Saved bookmarks are invalid, so none are listed. They were left as they are.';
 			return;
 		}
-		status.textContent =
-			saved.length === 0
-				? 'No bookmarks yet. Use Bookmark on a message, or press B while one of its buttons has focus.'
-				: `${saved.length} of ${BOOKMARK_LIMIT} bookmarks, newest first.`;
+		const liveIds = new Set(saved.map((item) => item.id));
+		for (const id of found.keys()) if (!liveIds.has(id)) found.delete(id);
+		for (const id of outcomes.keys()) if (!liveIds.has(id)) outcomes.delete(id);
+		const automatic = saved.filter((item) => item.automatic).length;
+		if (saved.length === 0) {
+			status.textContent =
+				'No bookmarks yet. Use Bookmark on a message, or press B while one of its buttons has focus.';
+		} else if (automatic > 0) {
+			status.textContent = `${saved.length - automatic} of ${BOOKMARK_LIMIT} manual, ${automatic} of ${AUTOMATIC_BOOKMARK_LIMIT} automatic, newest first.`;
+		} else {
+			status.textContent = `${saved.length} of ${BOOKMARK_LIMIT} bookmarks, newest first.`;
+		}
 		for (const bookmark of newestFirst(saved)) list.append(entry(bookmark));
+		if (focus) {
+			const target = [...list.querySelectorAll('button')].find(
+				(item) => item.getAttribute('aria-label') === focus,
+			);
+			(target ?? list.querySelector('button') ?? pane).focus();
+		}
 	};
 	const show = (open: boolean): void => {
 		pane.hidden = !open;
@@ -187,5 +225,12 @@ export function setupBookmarksPane(
 		event.stopPropagation();
 		show(false);
 	});
-	return { render };
+	return {
+		render,
+		reset: () => {
+			latest++;
+			found.clear();
+			outcomes.clear();
+		},
+	};
 }

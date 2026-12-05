@@ -1,0 +1,75 @@
+import { expect, test } from 'bun:test';
+
+import type { LocalEvent } from '../src/local-room.ts';
+
+import { automaticMatches } from '../src/desktop/room-auto-bookmarks.ts';
+import { roomNameMatcher } from '../src/desktop/room-names.ts';
+import { DEFAULT_OPERATOR_IDENTITY } from '../src/operator-identity-model.ts';
+
+const matchNames = roomNameMatcher([], { ...DEFAULT_OPERATOR_IDENTITY, aliases: ['Phil'] });
+const post = (id: number, rest: Partial<LocalEvent> = {}): LocalEvent => ({
+	id,
+	at: '2026-12-05T00:00:00.000Z',
+	replyTo: null,
+	sender: { id: 'morgan', kind: 'agent' },
+	source: 'local',
+	text: 'A Room post',
+	...rest,
+});
+const operator = { id: 'operator', kind: 'user' } as const;
+
+test('matches only enabled future triggers, including replies to an operator reply', async () => {
+	const lookups: number[] = [];
+	const events = [
+		post(12, { text: 'Hello @Phil.' }),
+		post(13, { text: 'Hello @operators.' }),
+		post(14, { text: 'Talk to Phil or @all.' }),
+		post(15, { text: 'https://example.test/@Phil' }),
+		post(16, { text: 'Hello @operator.' }),
+		post(17, { replyTo: 6 }),
+		post(18, { replyTo: 6, sender: operator, text: '@Phil, confirmed' }),
+		post(19, { replyTo: 18 }),
+		post(20, { text: '👍', replyTo: 18, sender: operator }),
+		post(21, { replyTo: 8 }),
+		post(22, { replyTo: 9 }),
+	];
+	const matches = await automaticMatches(
+		events,
+		{ mentions: 12, replies: 16, sent: 17 },
+		matchNames,
+		(id) => {
+			lookups.push(id);
+			return Promise.resolve(
+				id === 6
+					? post(6, { replyTo: 1, sender: operator })
+					: id === 8
+						? post(8)
+						: undefined,
+			);
+		},
+	);
+	expect(matches.map(({ id }) => id)).toEqual([16, 17, 18, 19]);
+	expect(lookups).toEqual([6, 8, 9]);
+});
+
+test('does no parent reads when replies are off or another enabled trigger matches', async () => {
+	const find = (): never => {
+		throw new Error('Unexpected Room lookup');
+	};
+	const items = [post(8, { replyTo: 7, sender: operator }), post(9, { text: '@operator' })];
+	expect(
+		await automaticMatches(
+			items,
+			{ mentions: null, replies: null, sent: null },
+			matchNames,
+			find,
+		),
+	).toEqual([]);
+	const saved = await automaticMatches(
+		items,
+		{ mentions: 0, replies: 0, sent: 0 },
+		matchNames,
+		find,
+	);
+	expect(saved.map(({ id }) => id)).toEqual([8, 9]);
+});
