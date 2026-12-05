@@ -15,9 +15,6 @@ import { roomFileLinks } from './room-file-links.ts';
 import { roomLinks } from './room-links.ts';
 import { roomNameMatcher } from './room-names.ts';
 
-const isOperatorPost = (event: LocalEvent): boolean =>
-	event.sender.kind === 'user' && event.sender.id === 'operator';
-
 export async function automaticMatches(
 	events: LocalEvent[],
 	rules: BookmarkRules,
@@ -44,11 +41,12 @@ export async function automaticMatches(
 					!links.some((link) => at >= link.index && at < link.index + link.label.length),
 			);
 		};
-		let match = (after('sent') && isOperatorPost(event)) || (after('mentions') && mentioned());
+		let match =
+			(after('sent') && event.sender.kind === 'user') || (after('mentions') && mentioned());
 		if (!match && after('replies') && event.replyTo !== null) {
 			if (!parents.has(event.replyTo)) parents.set(event.replyTo, await find(event.replyTo));
 			const parent = parents.get(event.replyTo);
-			match = parent !== undefined && isOperatorPost(parent);
+			match = parent?.sender.kind === 'user';
 		}
 		if (match) matching.push({ id: event.id, at: event.at });
 	}

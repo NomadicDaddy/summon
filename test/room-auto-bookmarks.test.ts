@@ -73,3 +73,27 @@ test('does no parent reads when replies are off or another enabled trigger match
 	);
 	expect(saved.map(({ id }) => id)).toEqual([8, 9]);
 });
+
+test('treats mirrored Telegram human posts as the operator and matches replies to them', async () => {
+	const mirrored = post(8, {
+		sender: { id: '42', kind: 'user' },
+		source: 'telegram:42:123:456',
+	});
+	const reply = post(9, { replyTo: 8 });
+	const find = (id: number): Promise<LocalEvent | undefined> =>
+		Promise.resolve(id === mirrored.id ? mirrored : undefined);
+	const sends = await automaticMatches(
+		[mirrored, reply],
+		{ mentions: null, replies: null, sent: 0 },
+		matchNames,
+		find,
+	);
+	const replies = await automaticMatches(
+		[reply],
+		{ mentions: null, replies: 0, sent: null },
+		matchNames,
+		find,
+	);
+	expect(sends.map(({ id }) => id)).toEqual([8]);
+	expect(replies.map(({ id }) => id)).toEqual([9]);
+});

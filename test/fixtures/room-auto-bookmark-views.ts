@@ -30,16 +30,35 @@ export async function checkAutomaticBookmarkViews(
 		"document.querySelector('#room-bookmarks-list li[data-room-id=\"462\"] strong')?.textContent === 'You'",
 	);
 	const views = await measureBookmarkViews(window, evidence);
+	const button = (message: number, action: string): string =>
+		`document.querySelector('#room-bookmarks-list li[data-room-id="${message}"] button[aria-label^="${action}"]')`;
+	const focusVisible = `(() => {
+		const pane = document.getElementById('room-bookmarks');
+		const target = document.activeElement;
+		if (target === pane) return true;
+		const bounds = target.getBoundingClientRect();
+		const top = pane.getBoundingClientRect().top + pane.clientTop;
+		return pane.contains(target) && bounds.top >= top && bounds.bottom <= top + pane.clientHeight;
+	})()`;
+	const pressEnter = (): void => {
+		window.webContents.sendInputEvent({ keyCode: 'Enter', type: 'keyDown' });
+		window.webContents.sendInputEvent({ keyCode: 'Enter', type: 'keyUp' });
+	};
 	await run(
-		'document.querySelector(\'#room-bookmarks-list li[data-room-id="461"] button[aria-label^="Keep"]\').click()',
+		`${button(462, 'Keep')}.scrollIntoView({ block: 'center' }); ${button(462, 'Keep')}.focus()`,
 	);
-	await until(
-		'document.querySelector(\'#room-bookmarks-list li[data-room-id="461"] .room-bookmark-auto-label\') === null',
-	);
-	for (const message of [461, 462])
-		await run(
-			`document.querySelector('#room-bookmarks-list li[data-room-id="${message}"] button:last-of-type').click()`,
-		);
+	await until("document.getElementById('room-bookmarks').scrollTop > 0");
+	pressEnter();
+	await until(`document.activeElement === ${button(462, 'Jump')} && ${focusVisible}`);
+	await run(`${button(461, 'Remove')}.focus()`);
+	await run(`(() => {
+		const pane = document.getElementById('room-bookmarks');
+		pane.scrollTop += document.activeElement.getBoundingClientRect().top - pane.getBoundingClientRect().top - 30;
+	})()`);
+	await until(`document.getElementById('room-bookmarks').scrollTop > 0 && ${focusVisible}`);
+	pressEnter();
+	await until(`${button(461, 'Remove')} === null && ${focusVisible}`);
+	await run(`${button(462, 'Remove')}.click()`);
 	for (const rule of rules) await toggle(rule, false);
 	await until("document.querySelectorAll('#room-bookmarks-list li').length === 7");
 	if ((await run("localStorage.getItem('room-read-place:default')")) !== place)

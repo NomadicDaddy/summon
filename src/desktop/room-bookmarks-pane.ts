@@ -178,13 +178,15 @@ export function setupBookmarksPane(
 		if (pane.hidden) return;
 		const saved = bookmarks();
 		const scrollTop = pane.scrollTop;
-		const focus = list.contains(document.activeElement)
-			? document.activeElement?.getAttribute('aria-label')
-			: null;
+		const active = document.activeElement;
+		const focus = active instanceof HTMLButtonElement && list.contains(active) ? active : null;
+		const row = focus?.closest<HTMLElement>('li');
+		const oldTop = focus?.getBoundingClientRect().top ?? 0;
 		list.replaceChildren();
 		if (saved === null) {
 			status.textContent =
 				'Saved bookmarks are invalid, so none are listed. They were left as they are.';
+			if (focus) pane.focus({ preventScroll: true });
 			return;
 		}
 		const liveIds = new Set(saved.map((item) => item.id));
@@ -200,13 +202,41 @@ export function setupBookmarksPane(
 			status.textContent = `${saved.length} of ${BOOKMARK_LIMIT} bookmarks, newest first.`;
 		}
 		for (const bookmark of newestFirst(saved)) list.append(entry(bookmark));
-		if (focus) {
-			const target = [...list.querySelectorAll('button')].find(
-				(item) => item.getAttribute('aria-label') === focus,
-			);
-			(target ?? list.querySelector('button') ?? pane).focus({ preventScroll: true });
-		}
 		pane.scrollTop = scrollTop;
+		if (!row || !focus) return;
+		// Cached message text is filled in promise callbacks. Measure once those rows have settled.
+		queueMicrotask(() => {
+			if (pane.hidden || document.activeElement !== document.body) return;
+			pane.scrollTop = scrollTop;
+			const sameRow = list.querySelector(`li[data-room-id="${row.dataset.roomId}"]`);
+			const label = focus.getAttribute('aria-label');
+			const buttons = [...list.querySelectorAll('button')];
+			const sameAction = buttons.find(
+				(button) => button.getAttribute('aria-label') === label,
+			);
+			const remainingAction = sameRow?.querySelector('button');
+			if (remainingAction && !sameAction) {
+				// Keeping a bookmark moves its row to the newest-first position.
+				remainingAction.scrollIntoView({ block: 'nearest' });
+				remainingAction.focus({ preventScroll: true });
+				return;
+			}
+			const top = pane.getBoundingClientRect().top + pane.clientTop;
+			const bottom = top + pane.clientHeight;
+			const isVisible = (button: HTMLButtonElement): boolean => {
+				const bounds = button.getBoundingClientRect();
+				return bounds.top >= top && bounds.bottom <= bottom;
+			};
+			const nearby = buttons
+				.filter(isVisible)
+				.sort(
+					(a, b) =>
+						Math.abs(a.getBoundingClientRect().top - oldTop) -
+						Math.abs(b.getBoundingClientRect().top - oldTop),
+				);
+			const target = sameAction && isVisible(sameAction) ? sameAction : (nearby[0] ?? pane);
+			target.focus({ preventScroll: true });
+		});
 	};
 	const show = (open: boolean): void => {
 		pane.hidden = !open;
