@@ -1,6 +1,6 @@
 {
 	"name": "summon",
-	"version": "1.2.33",
+	"version": "1.2.34",
 	"summonStorageLayout": 1,
 	"license": "FSL-1.1-ALv2",
 	"description": "Open named Claude Code, Codex, Grok Build, or Kilo sessions in a shared terminal window or team workspace.",
@@ -84,7 +84,7 @@
 		"@modelcontextprotocol/sdk": "1.32.2",
 		"@xterm/addon-fit": "0.11.0",
 		"@xterm/xterm": "6.0.0",
-		"electron": "44.9.1",
+		"electron": "45.6.1",
 		"mdast-util-from-markdown": "2.1.0",
 		"mdast-util-gfm": "3.1.0",
 		"micromark-extension-gfm": "3.0.0",

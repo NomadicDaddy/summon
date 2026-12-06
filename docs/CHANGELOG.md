@@ -2,6 +2,12 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [1.2.34] - 2026-12-06
+
+### Changed
+
+- The Team Window now runs on Electron 45.6.1, which includes Chromium 156.
+
 ## [1.2.33] - 2026-12-05
 
 ### Added
