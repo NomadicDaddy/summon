@@ -41,23 +41,31 @@ export async function checkAutomaticBookmarkViews(
 		return pane.contains(target) && bounds.top >= top && bounds.bottom <= top + pane.clientHeight;
 	})()`;
 	const pressEnter = (): void => {
+		window.webContents.focus();
 		window.webContents.sendInputEvent({ keyCode: 'Enter', type: 'keyDown' });
+		window.webContents.sendInputEvent({ keyCode: '\r', type: 'char' });
 		window.webContents.sendInputEvent({ keyCode: 'Enter', type: 'keyUp' });
 	};
 	await run(
 		`${button(462, 'Keep')}.scrollIntoView({ block: 'center' }); ${button(462, 'Keep')}.focus()`,
 	);
-	await until("document.getElementById('room-bookmarks').scrollTop > 0");
+	await until(
+		`document.getElementById('room-bookmarks').scrollTop > 0 && document.activeElement === ${button(462, 'Keep')} && ${focusVisible}`,
+	);
 	pressEnter();
+	await until(`${button(462, 'Keep')} === null`);
 	await until(`document.activeElement === ${button(462, 'Jump')} && ${focusVisible}`);
 	await run(`${button(461, 'Remove')}.focus()`);
 	await run(`(() => {
 		const pane = document.getElementById('room-bookmarks');
 		pane.scrollTop += document.activeElement.getBoundingClientRect().top - pane.getBoundingClientRect().top - 30;
 	})()`);
-	await until(`document.getElementById('room-bookmarks').scrollTop > 0 && ${focusVisible}`);
+	await until(
+		`document.getElementById('room-bookmarks').scrollTop > 0 && document.activeElement === ${button(461, 'Remove')} && ${focusVisible}`,
+	);
 	pressEnter();
-	await until(`${button(461, 'Remove')} === null && ${focusVisible}`);
+	await until(`${button(461, 'Remove')} === null`);
+	await until(focusVisible);
 	await run(`${button(462, 'Remove')}.click()`);
 	for (const rule of rules) await toggle(rule, false);
 	await until("document.querySelectorAll('#room-bookmarks-list li').length === 7");
