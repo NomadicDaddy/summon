@@ -2,7 +2,7 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
-## [Unreleased]
+## [1.2.36] - 2026-12-06
 
 ### Added
 
