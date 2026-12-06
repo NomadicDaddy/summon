@@ -31,6 +31,10 @@ export async function automaticMatches(
 			const since = rules[trigger];
 			return since !== null && event.id > since;
 		};
+		if (event.sender.kind === 'user') {
+			if (after('sent')) matching.push({ id: event.id, at: event.at });
+			continue;
+		}
 		const mentioned = (): boolean => {
 			const web = roomLinks(event.text);
 			const links = [...web, ...roomFileLinks(event.text, web)];
@@ -41,8 +45,7 @@ export async function automaticMatches(
 					!links.some((link) => at >= link.index && at < link.index + link.label.length),
 			);
 		};
-		let match =
-			(after('sent') && event.sender.kind === 'user') || (after('mentions') && mentioned());
+		let match = after('mentions') && mentioned();
 		if (!match && after('replies') && event.replyTo !== null) {
 			if (!parents.has(event.replyTo)) parents.set(event.replyTo, await find(event.replyTo));
 			const parent = parents.get(event.replyTo);

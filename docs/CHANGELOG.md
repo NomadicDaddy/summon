@@ -2,6 +2,13 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [1.2.35] - 2026-12-06
+
+### Fixed
+
+- **Messages I send** now controls automatic bookmarks for your own Room messages, including
+  replies to yourself. **Replies to my messages** still covers replies from teammates.
+
 ## [1.2.34] - 2026-12-06
 
 ### Changed

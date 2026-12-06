@@ -97,3 +97,26 @@ test('treats mirrored Telegram human posts as the operator and matches replies t
 	expect(sends.map(({ id }) => id)).toEqual([8]);
 	expect(replies.map(({ id }) => id)).toEqual([9]);
 });
+
+test('uses only Messages I send for the operator’s own messages', async () => {
+	const parent = post(7, { sender: operator });
+	const events = [
+		post(8, { replyTo: 7, sender: operator }),
+		post(9, { replyTo: 7 }),
+		post(10, {
+			replyTo: 7,
+			sender: { id: '42', kind: 'user' },
+			source: 'telegram:42:123:456',
+			text: 'Hello @Phil.',
+		}),
+		post(11, { text: 'Hello @Phil.' }),
+	];
+	const find = (id: number): Promise<LocalEvent | undefined> =>
+		Promise.resolve(id === parent.id ? parent : undefined);
+	const rules = { mentions: 0, replies: 0, sent: null };
+	const withSentOff = await automaticMatches(events, rules, matchNames, find);
+	const withSentOn = await automaticMatches(events, { ...rules, sent: 8 }, matchNames, find);
+
+	expect(withSentOff.map(({ id }) => id)).toEqual([9, 11]);
+	expect(withSentOn.map(({ id }) => id)).toEqual([9, 10, 11]);
+});
