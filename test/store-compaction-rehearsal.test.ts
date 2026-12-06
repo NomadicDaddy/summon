@@ -174,7 +174,9 @@ test('operator rehearsal compacts three families on a second copy and preserves 
 test('an exact wake replay reads the compacted terminal outcome before provider input', async () => {
 	const fixture = await mailHarness();
 	const original = process.env.SUMMON_HOME;
+	const originalAgent = process.env.SUMMON_AGENT;
 	try {
+		delete process.env.SUMMON_AGENT;
 		process.env.SUMMON_HOME = fixture.records;
 		const nonce = 'test-launch';
 		const target = { source: 'readiness' as const, key: nonce, through: 0, ids: [] };
@@ -225,6 +227,8 @@ test('an exact wake replay reads the compacted terminal outcome before provider 
 	} finally {
 		if (original === undefined) delete process.env.SUMMON_HOME;
 		else process.env.SUMMON_HOME = original;
+		if (originalAgent === undefined) delete process.env.SUMMON_AGENT;
+		else process.env.SUMMON_AGENT = originalAgent;
 		await fixture.dispose();
 	}
 });

@@ -251,8 +251,11 @@ export async function rehearseStoreCompaction(sourcePath: string, owner: string)
 	} finally {
 		if (originalHome === undefined) delete process.env.SUMMON_HOME;
 		else process.env.SUMMON_HOME = originalHome;
-		const current = await lstat(root, { bigint: true });
-		if (current.isDirectory() && current.dev === initial.dev && current.ino === initial.ino)
+		const current = await lstat(root, { bigint: true }).catch((error: unknown) => {
+			if (missing(error)) return undefined;
+			throw error;
+		});
+		if (current?.isDirectory() && current.dev === initial.dev && current.ino === initial.ino)
 			await rm(root, { recursive: true });
 	}
 }
