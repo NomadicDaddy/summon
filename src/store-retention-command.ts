@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { rehearseStoreCompaction } from './copied-store-rehearsal.ts';
 import { currentAgent } from './mail-identity.ts';
 import { mailRetentionPreview } from './mail-retention-command.ts';
 import { listSchedules } from './schedules.ts';
@@ -51,6 +52,20 @@ function decodeCursor(token: string): Cursor {
 
 /** First live slice: enumerate exact scheduled-run IDs without changing state. */
 export async function storeRetentionCommand(args: string[]): Promise<void> {
+	if (args[0] === 'rehearse') {
+		if (
+			args.length !== 5 ||
+			args[1] !== '--copy' ||
+			!args[2] ||
+			args[3] !== '--owner' ||
+			!args[4]
+		)
+			throw new Error(
+				'Usage: summon --store-retention rehearse --copy <directory> --owner <slug>',
+			);
+		console.log(JSON.stringify(await rehearseStoreCompaction(args[2], args[4])));
+		return;
+	}
 	if (args[0] !== 'preview' || args.length % 2 === 0)
 		throw new Error(
 			'Usage: summon --store-retention preview [--family schedule-run|mail] [--cursor <token>]',

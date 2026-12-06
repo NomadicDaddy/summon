@@ -1,4 +1,3 @@
-import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { MailChunk } from './mail-read-bytes.ts';
@@ -8,6 +7,7 @@ import { missing } from './mail-files.ts';
 import { messageId, ownMailbox } from './mail-identity.ts';
 import { readChunk } from './mail-read-bytes.ts';
 import { mailboxPath, pendingMessages } from './mailbox.ts';
+import { retainedFileNames } from './retained-files.ts';
 import { slugFor } from './store.ts';
 import { decodeSystemMail, systemMailStatus } from './system-mail.ts';
 
@@ -102,14 +102,9 @@ export async function readListedMail(name: string, files: string[], archive = fa
 }
 
 export async function readMailIndex(name: string, archive = false) {
-	if (archive) ownMailbox(name);
-	const files = archive
-		? await readdir(join(mailboxPath(name), 'archive')).catch((error: unknown) => {
-				if (missing(error)) return [];
-				throw error;
-			})
-		: await pendingMessages(name);
-	return readListedMail(name, files, archive);
+	if (!archive) return readListedMail(name, await pendingMessages(name));
+	ownMailbox(name);
+	return readListedMail(name, await retainedFileNames(join(mailboxPath(name), 'archive')), true);
 }
 
 /** Finish a previously indexed inbox read after a concurrent archive move. */

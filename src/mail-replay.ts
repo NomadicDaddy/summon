@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import { assertCommunicationsOpen } from './communication-state.ts';
 import { optionalText } from './mail-files.ts';
+import { retainedText } from './retained-files.ts';
 
 /** Retries regenerate only the transport timestamp; all other identity and body bytes matter. */
 export function sameMailContent(first: string, second: string): boolean {
@@ -64,7 +65,8 @@ export async function publishedMailMatches(
 	body: string,
 ): Promise<boolean> {
 	for (const folder of ['inbox', 'archive']) {
-		const previous = await optionalText(join(root, folder, `${id}.md`));
+		const path = join(root, folder, `${id}.md`);
+		const previous = await (folder === 'archive' ? retainedText(path) : optionalText(path));
 		if (previous === undefined) continue;
 		if (!sameMailContent(previous, body)) {
 			const attempted = envelope(body);

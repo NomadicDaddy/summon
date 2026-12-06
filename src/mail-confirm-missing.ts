@@ -7,9 +7,10 @@
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { missing, optionalText } from './mail-files.ts';
+import { missing } from './mail-files.ts';
 import { messageId, ownMailbox } from './mail-identity.ts';
 import { mailboxPath } from './mailbox.ts';
+import { packedFile, retainedText } from './retained-files.ts';
 
 export function notInInbox(
 	name: string,
@@ -19,10 +20,11 @@ export function notInInbox(
 	return async (error) => {
 		if (!missing(error)) throw error;
 		ownMailbox(name);
-		const archived = await stat(join(mailboxPath(name), 'archive', `${messageId(id)}.md`)).then(
+		const path = join(mailboxPath(name), 'archive', `${messageId(id)}.md`);
+		const archived = await stat(path).then(
 			() => true,
-			(statError: unknown) => {
-				if (missing(statError)) return false;
+			async (statError: unknown) => {
+				if (missing(statError)) return (await packedFile(path, 0, 1)) !== undefined;
 				throw statError;
 			},
 		);
@@ -30,7 +32,7 @@ export function notInInbox(
 			throw new Error(
 				`Message ${id} is not in your inbox or archive; this command sent no confirmation.`,
 			);
-		const confirmed = await optionalText(statePath(name, id, 'confirmed'));
+		const confirmed = await retainedText(statePath(name, id, 'confirmed'));
 		if (confirmed)
 			throw new Error(`Message ${id} is archived and was already confirmed (${confirmed}).`);
 		// No record cannot prove none was ever sent: a crash may have come between send and record.

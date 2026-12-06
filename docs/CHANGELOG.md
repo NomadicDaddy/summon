@@ -4,6 +4,11 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ## [Unreleased]
 
+### Added
+
+- Operators can rehearse wake and mailbox compaction and retired lock cleanup on a detached store
+  snapshot. Summon reports the file and byte counts and verifies that the records can be restored.
+
 ### Changed
 
 - Updated the Bun and Node type declarations and the development tools for linting, formatting and

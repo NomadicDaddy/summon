@@ -7,6 +7,7 @@ import { checkpointHash } from './checkpoint-package-model.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
+import { retainedText } from './retained-files.ts';
 import { unresolvedWakeIndex, updateWakeIndex } from './wake-delivery-index.ts';
 import { wakeFailureProjection } from './wake-failure.ts';
 import { wakeTargetRead } from './wake-read-proof.ts';
@@ -89,19 +90,24 @@ export async function loadWakeOutcome(
 	nonce: string,
 	id: string,
 ): Promise<WakeOutcome | undefined> {
+	const value = await inspectWakeOutcome(name, id);
+	if (value && value.nonce !== nonce)
+		throw new Error('Invalid wake delivery outcome; inspect before retrying.');
+	return value;
+}
+
+/** Validates the retained identity when the caller inventories outcomes across launches. */
+export async function inspectWakeOutcome(
+	name: string,
+	id: string,
+): Promise<WakeOutcome | undefined> {
 	ownMailbox(name);
-	const raw = await optionalText(outcomePath(name, id));
+	const raw = await retainedText(outcomePath(name, id));
 	if (raw === undefined) return undefined;
 	try {
 		if (Buffer.byteLength(raw) > 1_500_000) throw new Error('Oversized outcome');
 		const value = outcomeSchema.parse(JSON.parse(raw) as unknown);
-		if (
-			value.owner === name &&
-			value.nonce === nonce &&
-			value.id === id &&
-			validIdentity(value)
-		)
-			return value;
+		if (value.owner === name && value.id === id && validIdentity(value)) return value;
 	} catch {
 		/* Never include persisted data in diagnostics. */
 	}

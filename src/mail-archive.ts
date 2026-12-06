@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { errorCode, locked, missing, optionalText } from './mail-files.ts';
 import { sameMailContent } from './mail-replay.ts';
+import { packedFile } from './retained-files.ts';
 
 export class MailArchiveConflictError extends Error {
 	constructor(inbox: string, archive: string) {
@@ -17,6 +18,21 @@ export async function archiveMessage(root: string, id: string): Promise<void> {
 		const inbox = join(root, 'inbox', `${id}.md`);
 		const archive = join(root, 'archive', `${id}.md`);
 		await mkdir(join(root, 'archive'), { recursive: true, mode: 0o700 });
+		const packed = await packedFile(archive, 0, -1);
+		if (packed) {
+			const [pending, loose] = await Promise.all([
+				optionalText(inbox),
+				optionalText(archive),
+			]);
+			if (pending === undefined) return;
+			if (
+				(loose !== undefined && !sameMailContent(pending, loose)) ||
+				!sameMailContent(pending, Buffer.from(packed.bytes).toString('utf8'))
+			)
+				throw new MailArchiveConflictError(inbox, archive);
+			await unlink(inbox);
+			return;
+		}
 		try {
 			// Unlike rename, link cannot replace an already archived message.
 			await link(inbox, archive);

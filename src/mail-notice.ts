@@ -11,6 +11,7 @@ import { ownMailbox } from './mail-identity.ts';
 import { header, statePath } from './mail-read.ts';
 import { runtimePath } from './mail-session.ts';
 import { pendingMessages } from './mailbox.ts';
+import { retainedText } from './retained-files.ts';
 import { wakeTargetRead } from './wake-read-proof.ts';
 
 export function deliveryNotice(
@@ -91,7 +92,7 @@ const queuedMailPath = (name: string, nonce: string): string =>
 
 /** Still waiting for its reader: pending, not read, and not an obsolete notice. */
 async function awaitsRead(name: string, id: string, pending: Set<string>): Promise<boolean> {
-	if (!pending.has(`${id}.md`) || (await optionalText(statePath(name, id, 'read')))) return false;
+	if (!pending.has(`${id}.md`) || (await retainedText(statePath(name, id, 'read')))) return false;
 	const current = await header(name, id).catch((error: unknown) => {
 		if (missing(error)) return undefined;
 		throw error;
@@ -135,7 +136,7 @@ export async function prepareMailNotice(
 			!mail ||
 			mail.kind === 'receipt' ||
 			mail.noticeStatus === 'obsolete' ||
-			(await optionalText(statePath(name, id, 'read')))
+			(await retainedText(statePath(name, id, 'read')))
 		)
 			continue;
 		// Retained readiness bookkeeping never becomes a new work notice.
@@ -147,7 +148,7 @@ export async function prepareMailNotice(
 	const acknowledged = async (): Promise<boolean> =>
 		(
 			await Promise.all(
-				ids.map(async (id) => !!(await optionalText(statePath(name, id, 'read')))),
+				ids.map(async (id) => !!(await retainedText(statePath(name, id, 'read')))),
 			)
 		).every(Boolean);
 	return {
@@ -160,7 +161,7 @@ export async function prepareMailNotice(
 					ids.map(async (id) => {
 						if (
 							!pending.has(`${id}.md`) ||
-							(await optionalText(statePath(name, id, 'read')))
+							(await retainedText(statePath(name, id, 'read')))
 						)
 							return false;
 						const current = await header(name, id).catch((error: unknown) => {

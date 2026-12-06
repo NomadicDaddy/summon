@@ -16,6 +16,7 @@ import {
 	recoverReadProjections,
 } from './mail-sent-status.ts';
 import { mailboxPath, sendMessage } from './mailbox.ts';
+import { retainedText } from './retained-files.ts';
 import { slugFor } from './store.ts';
 
 export { assertReadWindow, boundedBytes, readChunk } from './mail-read-bytes.ts';
@@ -46,7 +47,7 @@ export async function recordRead(
 ): Promise<void> {
 	await queueReadProjection(name, mail.from, mail.id, mail.kind);
 	await finishReadProjection(name, mail.id).catch(async (error: unknown) => {
-		if (!(await optionalText(statePath(name, mail.id, 'read')))) throw error;
+		if (!(await retainedText(statePath(name, mail.id, 'read')))) throw error;
 		console.error('Read-status delivery remains pending; local read coverage remains durable.');
 	});
 	if (mail.kind !== 'receipt') return;
@@ -71,7 +72,7 @@ export async function confirmMessage(name: string, id: string, text: string): Pr
 	const mail = await header(name, id).catch(notInInbox(name, id, statePath));
 	if (mail.kind !== 'request' && mail.kind !== 'reply')
 		throw new Error('Only substantive requests or replies require confirmation.');
-	if (!(await optionalText(statePath(name, id, 'read')))) {
+	if (!(await retainedText(statePath(name, id, 'read')))) {
 		// Imported here: the checkpoint store it reads imports this module.
 		const { confirmGuidance } = await import('./mail-confirm-guidance.ts');
 		const offset = await optionalText(statePath(name, id, 'offset'));
@@ -79,7 +80,7 @@ export async function confirmMessage(name: string, id: string, text: string): Pr
 	}
 	const path = statePath(name, id, 'confirmed');
 	return locked(`${path}.lock`, async () => {
-		const existing = await optionalText(path);
+		const existing = await retainedText(path);
 		if (existing) return existing;
 		const confirmation = eventId(`${slugFor(name)}:${id}`, 'confirmed');
 		const reply = await sendMessage(name, mail.from, text, {
@@ -112,7 +113,7 @@ export async function receiveMail(
 	const cursorIndex = mails.findIndex((mail) => mail.id === cursor);
 	let afterCursor = mails.slice(cursor ? cursorIndex + 1 : 0);
 	if (cursor && cursorIndex < 0) {
-		if (archive || !(await optionalText(statePath(name, cursor, 'read'))))
+		if (archive || !(await retainedText(statePath(name, cursor, 'read'))))
 			throw new Error('Receive cursor expired; start receive again.');
 		let archivedCursor: MailHeader;
 		try {
@@ -132,7 +133,7 @@ export async function receiveMail(
 	const unread = new Set<string>();
 	if (view === 'unread')
 		for (const mail of mails)
-			if (!(await optionalText(statePath(name, mail.id, 'read')))) unread.add(mail.id);
+			if (!(await retainedText(statePath(name, mail.id, 'read')))) unread.add(mail.id);
 	const remaining = afterCursor.filter(
 		(mail) => (view !== 'unread' || unread.has(mail.id)) && select(mail),
 	);

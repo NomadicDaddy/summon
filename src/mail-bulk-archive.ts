@@ -8,6 +8,7 @@ import { locked, missing, optionalText } from './mail-files.ts';
 import { messageId, ownMailbox } from './mail-identity.ts';
 import { header, statePath } from './mail-read-index.ts';
 import { mailboxPath, pendingMessages } from './mailbox.ts';
+import { packedFile } from './retained-files.ts';
 
 const PAGE_SIZE = 20;
 const TOKEN_LIMIT = 8192;
@@ -64,7 +65,12 @@ async function marker(owner: string, id: string, state: string): Promise<string 
 		if (missing(error)) return null;
 		throw error;
 	});
-	if (!info) return undefined;
+	if (!info) {
+		const record = await packedFile(path, 0, 4097);
+		if (!record) return undefined;
+		if (record.size > 4096) throw new Error(`Mail marker identity is unverified: ${id}`);
+		return Buffer.from(record.bytes).toString('utf8');
+	}
 	if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1)
 		throw new Error(`Mail marker identity is unverified: ${id}`);
 	return optionalText(path);
@@ -100,10 +106,11 @@ async function inspect(
 	if (row.disposition === 'KEEP') return { row };
 	const retained = join(root, 'archive', `${id}.md`);
 	if (
-		await lstat(retained).catch((error: unknown) => {
+		(await lstat(retained).catch((error: unknown) => {
 			if (missing(error)) return null;
 			throw error;
-		})
+		})) ||
+		(await packedFile(retained, 0, 1))
 	) {
 		row.disposition = 'KEEP';
 		row.reason = 'archive-target-present';
@@ -222,10 +229,11 @@ export async function applyBulkArchive(owner: string, token: string) {
 					throw new Error(`Bulk archive inputs changed at ${candidate.id}; re-preview.`);
 				const retained = join(root, 'archive', `${candidate.id}.md`);
 				if (
-					await lstat(retained).catch((error: unknown) => {
+					(await lstat(retained).catch((error: unknown) => {
 						if (missing(error)) return null;
 						throw error;
-					})
+					})) ||
+					(await packedFile(retained, 0, 1))
 				)
 					throw new Error(`Bulk archive target appeared at ${candidate.id}; re-preview.`);
 				await archiveMessage(root, candidate.id);

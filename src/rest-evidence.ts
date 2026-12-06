@@ -1,4 +1,3 @@
-import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { readActivity } from './agent-activity.ts';
@@ -6,9 +5,10 @@ import { readBoard } from './board.ts';
 import { catchUpPending } from './checkpoint-skip-progress.ts';
 import { cachedLocalEvents } from './local-room.ts';
 import { ownHolds } from './mail-attention.ts';
-import { missing, optionalText } from './mail-files.ts';
+import { optionalText } from './mail-files.ts';
 import { header, statePath } from './mail-read.ts';
 import { mailboxPath, pendingMessages } from './mailbox.ts';
+import { retainedFileNames, retainedText } from './retained-files.ts';
 import { localCursorPath, roomCursor } from './room-cursor.ts';
 import { addressedTo, addressedToStopped } from './room-wake.ts';
 import { scheduledRestReason } from './schedule-summary.ts';
@@ -30,10 +30,7 @@ const validatedReadMarkers = new Map<string, Set<string>>();
 
 async function readMarkers(name: string): Promise<{ present: Set<string>; valid: Set<string> }> {
 	const directory = join(mailboxPath(name), 'delivery');
-	const entries = await readdir(directory).catch((error: unknown) => {
-		if (missing(error)) return [];
-		throw error;
-	});
+	const entries = await retainedFileNames(directory);
 	const present = new Set(entries.filter((entry) => entry.endsWith('.read')));
 	const valid = validatedReadMarkers.get(directory) ?? new Set<string>();
 	for (const id of valid) if (!present.has(`${id}.read`)) valid.delete(id);
@@ -100,7 +97,7 @@ export async function restEvidence(
 				const id = file.slice(0, -3);
 				if (!markers.present.has(`${id}.read`)) return { id, read: false };
 				if (markers.valid.has(id)) return { id, read: true };
-				const read = !!(await optionalText(statePath(name, id, 'read')));
+				const read = !!(await retainedText(statePath(name, id, 'read')));
 				if (read) markers.valid.add(id);
 				return { id, read };
 			}),

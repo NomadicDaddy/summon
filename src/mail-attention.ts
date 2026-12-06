@@ -6,6 +6,7 @@ import { atomicWrite, locked, missing, optionalText } from './mail-files.ts';
 import { messageId, operatorOnly, ownMailbox } from './mail-identity.ts';
 import { assertReadWindow, boundedBytes, header, type MailChunk, statePath } from './mail-read.ts';
 import { mailboxPath, sendMessage } from './mailbox.ts';
+import { retainedText } from './retained-files.ts';
 import { slugFor, storageRoot } from './store.ts';
 
 export interface Hold {
@@ -111,7 +112,7 @@ export async function holdMessage(
 			'A hold requires a reason and exact proposed action, including targets and constraints.',
 		);
 	const mail = await header(name, id);
-	if (!(await optionalText(statePath(name, id, 'confirmed'))))
+	if (!(await retainedText(statePath(name, id, 'confirmed'))))
 		throw new Error('Assess and confirm the request before holding it.');
 	const digest = createHash('sha256')
 		.update(JSON.stringify([name, id, reason, proposal]))

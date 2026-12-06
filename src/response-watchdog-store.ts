@@ -160,6 +160,10 @@ export async function responseStatus(name: string, nonce: string) {
 	};
 }
 
+export async function retainedWatchdogOutcomes(name: string): Promise<string[]> {
+	return Object.values((await readResponseState(name))?.outcomes ?? {});
+}
+
 /** A damaged diagnostic must not hide the rest of mail status or the member snapshot. */
 export async function responseStatusView(name: string, nonce: string) {
 	const diagnostic = await responseFailureView(name, nonce);

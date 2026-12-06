@@ -4,10 +4,11 @@ import { z } from 'zod';
 
 import type { WakeOutcome } from './wake-delivery-store.ts';
 
-import { atomicWrite, errorCode, LockBusyError } from './mail-files.ts';
+import { atomicWrite, errorCode, LockBusyError, missing } from './mail-files.ts';
 import { runtimePath } from './mail-session.ts';
 import { NotificationNotSentError } from './notification-delivery.ts';
 import { parseOwner, processAlive } from './process-owner.ts';
+import { packedFile } from './retained-files.ts';
 
 /** The call boundary where a wake delivery threw; never an inferred provider cause. */
 export type WakeBoundary =
@@ -164,7 +165,18 @@ export async function wakeFailureProjection(value: WakeOutcome): Promise<{
 /** One bounded read and a strict parse; any failure is omission, never an error. */
 async function readFailure(value: WakeOutcome): Promise<undefined | WakeFailure> {
 	try {
-		const handle = await open(failurePath(value.owner, value.id), 'r');
+		const path = failurePath(value.owner, value.id);
+		const handle = await open(path, 'r').catch((error: unknown) => {
+			if (missing(error)) return undefined;
+			throw error;
+		});
+		if (!handle) {
+			const packed = await packedFile(path, 0, SIDECAR_LIMIT + 1);
+			if (!packed || packed.size > SIDECAR_LIMIT) return undefined;
+			return failureSchema.parse(
+				JSON.parse(Buffer.from(packed.bytes).toString('utf8')) as unknown,
+			);
+		}
 		try {
 			const buffer = Buffer.alloc(SIDECAR_LIMIT + 1);
 			const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);

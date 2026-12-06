@@ -115,6 +115,7 @@ Mailbox (does not launch a session):
   summon --mail-retention preview [--pins-file <path>] [--cursor <token>]
                           Own-only read-only metadata; all rows KEEP, apply unavailable.
   summon --store-retention preview [--family schedule-run|mail] [--cursor <token>]
+  summon --store-retention rehearse --copy <directory> --owner <slug>
                           Read-only scheduled-run IDs or guarded own-mail metadata; all rows KEEP.
   summon --mail send <from> <to> <text>
   summon --mail check <name>

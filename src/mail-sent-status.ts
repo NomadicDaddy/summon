@@ -3,9 +3,10 @@ import { readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { atomicWrite, locked, missing, optionalText } from './mail-files.ts';
-import { messageId, ownMailbox } from './mail-identity.ts';
+import { messageId, operatorOnly, ownMailbox } from './mail-identity.ts';
 import { header } from './mail-read-index.ts';
 import { mailboxPath, sendMessage } from './mailbox.ts';
+import { retainedText } from './retained-files.ts';
 import { slugFor } from './store.ts';
 
 interface SentRecord {
@@ -76,7 +77,7 @@ export async function prepareSentStatus(from: string, to: string, id: string): P
 	const recipient = slugFor(to);
 	const path = sentPath(sender, id);
 	await locked(`${path}.lock`, async () => {
-		const previous = await optionalText(path);
+		const previous = await retainedText(path);
 		if (previous) {
 			const record = parseSent(previous, id);
 			if (record.to !== recipient)
@@ -94,7 +95,7 @@ export async function prepareSentStatus(from: string, to: string, id: string): P
 export async function markSentPublished(from: string, id: string): Promise<void> {
 	const path = sentPath(from, id);
 	await locked(`${path}.lock`, async () => {
-		const text = await optionalText(path);
+		const text = await retainedText(path);
 		if (!text) throw new Error('Missing sender read-status record after publication.');
 		const record = parseSent(text, id);
 		if (!record.published)
@@ -104,7 +105,7 @@ export async function markSentPublished(from: string, id: string): Promise<void>
 
 export async function sentStatus(name: string, id: string) {
 	ownMailbox(name);
-	const text = await optionalText(sentPath(name, id));
+	const text = await retainedText(sentPath(name, id));
 	if (!text) return { id, status: 'unknown' as const, readAt: null };
 	const record = parseSent(text, id);
 	if (record.to === null) return { id, status: 'unknown' as const, readAt: null };
@@ -116,6 +117,19 @@ export async function sentStatus(name: string, id: string) {
 	};
 }
 
+/** Used by the operator's copied-store inventory to verify the exact recipient projection. */
+export async function hasRecordedRecipientRead(
+	from: string,
+	to: string,
+	id: string,
+): Promise<boolean> {
+	operatorOnly();
+	const text = await retainedText(sentPath(from, id));
+	if (!text) return false;
+	const record = parseSent(text, id);
+	return record.published && record.to === slugFor(to) && record.readAt !== null;
+}
+
 /** Internal read-path write only: a recipient cannot query the sender's private projection. */
 async function projectRead(
 	to: string,
@@ -123,7 +137,7 @@ async function projectRead(
 ): Promise<'projected' | 'legacy' | 'ambiguous'> {
 	const path = sentPath(pending.from, pending.id);
 	return locked(`${path}.lock`, async () => {
-		const text = await optionalText(path);
+		const text = await retainedText(path);
 		if (!text) return 'legacy';
 		const record = parseSent(text, pending.id);
 		if (record.to === null) return 'ambiguous';
@@ -178,7 +192,7 @@ export async function finishReadProjection(to: string, id: string): Promise<void
 			throw new Error('Pending read status does not match the retained mail.');
 		const readPath = join(mailboxPath(to), 'delivery', `${id}.read`);
 		await locked(`${readPath}.lock`, async () => {
-			if (!(await optionalText(readPath))) await atomicWrite(readPath, pending.readAt);
+			if (!(await retainedText(readPath))) await atomicWrite(readPath, pending.readAt);
 		});
 		const projected = await projectRead(to, pending);
 		if (projected === 'legacy' && (pending.kind === 'request' || pending.kind === 'reply'))

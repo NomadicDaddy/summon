@@ -1,9 +1,9 @@
 import type { WakeTarget } from './wake-part.ts';
 
-import { optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { header, statePath } from './mail-read.ts';
 import { pendingMessages } from './mailbox.ts';
+import { retainedText } from './retained-files.ts';
 
 /** Bounded concurrency; already-read mail needs no header/body read or retained target. */
 export async function responseMailInventory(name: string) {
@@ -16,7 +16,7 @@ export async function responseMailInventory(name: string) {
 			files.slice(offset, offset + 16).map(async (file) => {
 				const id = file.slice(0, -3);
 				try {
-					if (await optionalText(statePath(name, id, 'read'))) return undefined;
+					if (await retainedText(statePath(name, id, 'read'))) return undefined;
 					const mail = await header(name, id);
 					if (
 						mail.kind === 'receipt' ||

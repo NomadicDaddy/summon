@@ -1,10 +1,11 @@
 import type { CheckpointInput } from './checkpoint-package-pages.ts';
 import type { MailHeader } from './mail-read.ts';
 
-import { missing, optionalText } from './mail-files.ts';
+import { missing } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { readIndexedChunk } from './mail-read-index.ts';
 import { header, readChunk, readMailIndex, statePath } from './mail-read.ts';
+import { retainedText } from './retained-files.ts';
 
 async function completeMail(name: string, mail: MailHeader, archive = false): Promise<string> {
 	let text = '';
@@ -62,7 +63,7 @@ export async function currentMailInputs(
 			Date.parse(mail.sent) > Date.parse(capturedAt) ||
 			['receipt', 'confirmation', 'rest-ready'].includes(mail.kind) ||
 			mail.noticeStatus === 'obsolete' ||
-			(await optionalText(statePath(name, mail.id, 'read'))) ||
+			(await retainedText(statePath(name, mail.id, 'read'))) ||
 			seen.has(mail.id)
 		)
 			continue;

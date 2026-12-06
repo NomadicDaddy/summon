@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { missing } from '../mail-files.ts';
 import { operatorOnly } from '../mail-identity.ts';
 import { mailboxPath } from '../mailbox.ts';
+import { retainedFileNames } from '../retained-files.ts';
 
 /** Operator-only counts; never returns message names or opens message bodies. */
 export async function unreadMailCount(name: string): Promise<number> {
@@ -16,7 +17,10 @@ export async function unreadMailCount(name: string): Promise<number> {
 			throw error;
 		}
 	};
-	const [inbox, delivery] = await Promise.all([entries('inbox'), entries('delivery')]);
+	const [inbox, delivery] = await Promise.all([
+		entries('inbox'),
+		retainedFileNames(join(mailboxPath(name), 'delivery')),
+	]);
 	const read = new Set(
 		delivery.filter((file) => file.endsWith('.read')).map((file) => file.slice(0, -5)),
 	);

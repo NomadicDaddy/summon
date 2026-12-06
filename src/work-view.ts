@@ -20,6 +20,7 @@ import { readMailIndex, statePath } from './mail-read.ts';
 import { deliveryView } from './mail-session.ts';
 import { pendingMessages } from './mailbox.ts';
 import { readRest } from './rest.ts';
+import { retainedText } from './retained-files.ts';
 import { localCursorPath, roomCursor } from './room-cursor.ts';
 import { summarizeSchedules } from './schedule-summary.ts';
 import { listSchedules } from './schedules.ts';
@@ -74,7 +75,7 @@ export async function workView() {
 	let unreadNonReceipts = 0;
 	let obsoleteNotices = 0;
 	for (const mail of mails) {
-		if (await optionalText(statePath(name, mail.id, 'read'))) continue;
+		if (await retainedText(statePath(name, mail.id, 'read'))) continue;
 		unread++;
 		if (mail.kind !== 'receipt') unreadNonReceipts++;
 		if (mail.noticeStatus === 'obsolete') obsoleteNotices++;

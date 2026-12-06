@@ -8,6 +8,7 @@ import { optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { statePath } from './mail-read.ts';
 import { runtimePath } from './mail-session.ts';
+import { retainedText } from './retained-files.ts';
 import { localCursorPath, roomCursor } from './room-cursor.ts';
 import { storageRoot } from './store.ts';
 import { telegramConfig } from './telegram-api.ts';
@@ -27,7 +28,7 @@ export async function wakeTargetRead(
 	if (target.source === 'mail')
 		return (
 			await Promise.all(
-				target.ids.map(async (id) => !!(await optionalText(statePath(name, id, 'read')))),
+				target.ids.map(async (id) => !!(await retainedText(statePath(name, id, 'read')))),
 			)
 		).every(Boolean);
 	if (target.source === 'holds') {

@@ -1,8 +1,10 @@
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { missing } from './mail-files.ts';
 import { coveringInbox, messageId, ownMailbox } from './mail-identity.ts';
 import { mailboxPath } from './mailbox.ts';
+import { packedFile } from './retained-files.ts';
 
 export interface MailChunk {
 	text: string;
@@ -44,10 +46,19 @@ export async function readChunk(
 	if (archive) ownMailbox(name);
 	else await coveringInbox(name);
 	assertReadWindow(offset, limit);
-	const file = await open(
-		join(mailboxPath(name), archive ? 'archive' : 'inbox', `${messageId(id)}.md`),
-		'r',
-	);
+	const path = join(mailboxPath(name), archive ? 'archive' : 'inbox', `${messageId(id)}.md`);
+	const file = await open(path, 'r').catch((error: unknown) => {
+		if (!archive || !missing(error)) throw error;
+		return packedFile(path, offset, limit + 4).then((record) => {
+			if (!record) throw error;
+			return record;
+		});
+	});
+	if ('bytes' in file) {
+		if (offset > file.size) throw new Error('Read offset exceeds message size.');
+		const { text, count } = boundedBytes(Buffer.from(file.bytes), limit);
+		return { text, end: offset + count, size: file.size };
+	}
 	try {
 		const { size } = await file.stat();
 		if (offset > size) throw new Error('Read offset exceeds message size.');
