@@ -49,7 +49,7 @@ const storedSchema = z
 		cause: z.enum(AWAY_CAUSES),
 	})
 	.refine((value) => (value.state === 'away') === (value.since !== undefined), {
-		message: 'Away needs its start time, and Here has none.',
+		error: 'Away needs its start time, and Here has none.',
 	});
 type Stored = z.infer<typeof storedSchema>;
 

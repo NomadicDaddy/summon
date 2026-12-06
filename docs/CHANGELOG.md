@@ -2,6 +2,13 @@
 
 Notable changes to summon are recorded here using Keep a Changelog categories and semantic versions.
 
+## [Unreleased]
+
+### Changed
+
+- Updated the Bun and Node type declarations and the development tools for linting, formatting and
+  unused-code checks.
+
 ## [1.2.35] - 2026-12-06
 
 ### Fixed
