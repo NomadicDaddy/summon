@@ -41,6 +41,19 @@ function nested(parent: string, path: string): boolean {
 	return child === '' || (!isAbsolute(child) && child !== '..' && !child.startsWith(`..${sep}`));
 }
 
+async function hasOwnerState(root: string, owner: string): Promise<boolean> {
+	for (const section of ['mailboxes', 'runtime']) {
+		const path = join(root, section, owner);
+		const actual = await realpath(path).catch((error: unknown) => {
+			if (missing(error)) return undefined;
+			throw error;
+		});
+		if (actual && sameStoragePath(actual, path) && (await lstat(path)).isDirectory())
+			return true;
+	}
+	return false;
+}
+
 /** Copy only retained state. Omit credentials, providers, registrations and launch entry points. */
 async function copyEvidence(source: string, destination: string) {
 	const links = new Map<string, { first: string; observed: number; expected: bigint }>();
@@ -163,6 +176,10 @@ export async function rehearseStoreCompaction(sourcePath: string, owner: string)
 		throw new Error(
 			'Supply a detached store copy outside the selected and registered team stores.',
 		);
+	if (!(await hasOwnerState(source, owner)))
+		throw new Error(
+			'Detached store copy has no mailbox or runtime directory for the selected owner.',
+		);
 	const root = await mkdtemp(join(await realpath(tmpdir()), 'summon-rehearsal-'));
 	const originalHome = process.env.SUMMON_HOME;
 	const initial = await lstat(root, { bigint: true });
@@ -181,23 +198,41 @@ export async function rehearseStoreCompaction(sourcePath: string, owner: string)
 		process.env.SUMMON_HOME = root;
 		const refreshMail = async () => {
 			const references = await copiedMailReferences(root);
-			const { entries, generation } = await mailCompactionInputs(
+			const { entries, generation, complete } = await mailCompactionInputs(
 				owner,
 				references,
 				completeLinks,
 			);
-			return previewCopiedStoreCompaction(entries, generation);
+			return { ...(await previewCopiedStoreCompaction(entries, generation)), complete };
 		};
 		const refreshWake = async () => {
-			const { entries, generation } = await wakeCompactionInputs(owner, completeLinks);
-			return previewCopiedStoreCompaction(entries, generation);
+			const { entries, generation, complete } = await wakeCompactionInputs(
+				owner,
+				completeLinks,
+			);
+			return { ...(await previewCopiedStoreCompaction(entries, generation)), complete };
 		};
 		const report = [];
+		const coverage: Partial<
+			Record<
+				'mail' | 'wake',
+				{
+					complete: boolean;
+					keptByReason: Record<string, number>;
+				}
+			>
+		> = {};
 		for (const [family, refresh] of [
 			['mail', refreshMail],
 			['wake', refreshWake],
 		] as const) {
 			const plan = await refresh();
+			const keptByReason: Record<string, number> = {};
+			for (const row of plan.rows) {
+				if (row.status === 'KEEP')
+					keptByReason[row.reason] = (keptByReason[row.reason] ?? 0) + 1;
+			}
+			coverage[family] = { complete: plan.complete, keptByReason };
 			const before = await Promise.all(
 				plan.batches.map(({ directory, candidates }) =>
 					totals(directory, [
@@ -247,7 +282,13 @@ export async function rehearseStoreCompaction(sourcePath: string, owner: string)
 			}
 		}
 		const lockBackup = await totals(root, [restoreDatabase]);
-		return { detachedRehearsal: true, completeLinks, lockBackup, report };
+		return {
+			detachedRehearsal: true,
+			completeLinks,
+			coverage: { ...coverage, lock: { complete: completeLinks } },
+			lockBackup,
+			report,
+		};
 	} finally {
 		if (originalHome === undefined) delete process.env.SUMMON_HOME;
 		else process.env.SUMMON_HOME = originalHome;

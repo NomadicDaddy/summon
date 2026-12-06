@@ -8,7 +8,7 @@ import { ownHolds } from './mail-attention.ts';
 import { missing } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { header } from './mail-read-index.ts';
-import { hasRecordedRecipientRead, sentStatus } from './mail-sent-status.ts';
+import { hasSettledSentProjection } from './mail-sent-status.ts';
 import { mailboxPath, pendingMessages } from './mailbox.ts';
 import { retainedFileNames, retainedText } from './retained-files.ts';
 
@@ -84,7 +84,7 @@ export async function mailCompactionInputs(
 			if (bookkeeping && mail.noticeStatus !== 'unverifiable') projectedToSender.add(id);
 			else if (
 				tracked &&
-				(await hasRecordedRecipientRead(mail.from, owner, id).catch(() => false))
+				(await hasSettledSentProjection(mail.from, id, owner).catch(() => false))
 			)
 				projectedToSender.add(id);
 		}
@@ -95,9 +95,9 @@ export async function mailCompactionInputs(
 		if (!name.endsWith('.json')) continue;
 		const id = name.slice(0, -5);
 		if (!uuid.test(id)) continue;
-		const status = await sentStatus(owner, id).catch(() => undefined);
-		inventory.update(JSON.stringify([id, status]));
-		if (status?.status === 'recorded-read') recorded.add(id);
+		const settled = await hasSettledSentProjection(owner, id).catch(() => false);
+		inventory.update(JSON.stringify([id, settled]));
+		if (settled) recorded.add(id);
 	}
 	const generation = inventory.digest('hex');
 	const graphComplete = references.complete && /^[a-f0-9]{64}$/.test(references.fingerprint);
@@ -154,5 +154,5 @@ export async function mailCompactionInputs(
 			});
 		}
 	}
-	return { entries, generation };
+	return { entries, generation, complete: graphComplete && writerQuiescent };
 }

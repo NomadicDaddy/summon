@@ -18,6 +18,29 @@ test('operator rehearsal compacts three families on a second copy and preserves 
 		const archive = join(root, 'mailboxes', 'alpha', 'archive');
 		const delivery = join(root, 'mailboxes', 'alpha', 'delivery');
 		const statuses = join(root, 'mailboxes', 'alpha', 'sent-status');
+		const operator = { SUMMON_HOME: join(fixture.root, 'selected-elsewhere') };
+		const command = ['--store-retention', 'rehearse', '--copy', root, '--owner', 'alpha'];
+		const nonexistent = await fixture.run([...command.slice(0, -1), 'unknown'], '', operator);
+		expect(nonexistent.code).not.toBe(0);
+		expect(nonexistent.error).toContain('selected owner');
+		const unrelatedFolder = join(fixture.root, 'empty detached folder');
+		await mkdir(unrelatedFolder);
+		const emptyFolder = await fixture.run(
+			['--store-retention', 'rehearse', '--copy', unrelatedFolder, '--owner', 'alpha'],
+			'',
+			operator,
+		);
+		expect(emptyFolder.code).not.toBe(0);
+		expect(emptyFolder.error).toContain('selected owner');
+		const verifiedZero = await fixture.run(command, '', operator);
+		expect(verifiedZero.code).toBe(0);
+		expect(JSON.parse(verifiedZero.out) as unknown).toMatchObject({
+			coverage: { mail: { complete: true, keptByReason: {} } },
+			report: [
+				{ family: 'mail', compacted: 0, kept: 0 },
+				{ family: 'wake', compacted: 0, kept: 0 },
+			],
+		});
 		await Promise.all(
 			[wakes, archive, delivery, statuses].map((path) => mkdir(path, { recursive: true })),
 		);
@@ -62,6 +85,16 @@ test('operator rehearsal compacts three families on a second copy and preserves 
 			);
 			if (index === 0) await seed(join(runtime, `${nonce}.wake-delivery`), wakeId);
 		}
+		const contradictory = randomUUID();
+		await seed(
+			join(statuses, `${contradictory}.json`),
+			JSON.stringify({
+				id: contradictory,
+				to: 'beta',
+				published: false,
+				readAt: timestamp,
+			}),
+		);
 		const held = randomUUID();
 		const unknown = randomUUID();
 		for (const id of [held, unknown]) {
@@ -115,8 +148,6 @@ test('operator rehearsal compacts three families on a second copy and preserves 
 		await seed(pending, JSON.stringify({ pid: previous.pid, nonce }));
 		await link(pending, reaped);
 
-		const command = ['--store-retention', 'rehearse', '--copy', root, '--owner', 'alpha'];
-		const operator = { SUMMON_HOME: join(fixture.root, 'selected-elsewhere') };
 		const refused = await fixture.run(command, 'alpha');
 		expect(refused.code).not.toBe(0);
 		expect(refused.error).toContain('human operator only');
@@ -152,9 +183,24 @@ test('operator rehearsal compacts three families on a second copy and preserves 
 			['lock', 2, 0, 2],
 		]);
 		expect(report.find(({ area }) => area.endsWith('archive'))?.kept).toBe(3);
+		expect(report.find(({ area }) => area.endsWith('sent-status'))?.kept).toBe(5);
 		for (const [path, value] of copiedSources) expect(await readFile(path, 'utf8')).toBe(value);
 		expect(await readFile(reaped, 'utf8')).toBe(copiedSources.get(pending) ?? '');
 		expect(await readdir(wakes)).toHaveLength(4);
+		const unreadableReference = join(runtime, 'opaque-reference.bin');
+		await writeFile(unreadableReference, Uint8Array.of(0xff, 0xfe));
+		const incomplete = await fixture.run(command, '', operator);
+		expect(incomplete.code).toBe(0);
+		const withheld = JSON.parse(incomplete.out) as {
+			coverage: { mail: { complete: boolean; keptByReason: Record<string, number> } };
+			report: { family: string; compacted?: number }[];
+		};
+		expect(withheld.coverage.mail.complete).toBe(false);
+		expect(withheld.coverage.mail.keptByReason['reference-graph-incomplete']).toBeGreaterThan(
+			0,
+		);
+		expect(withheld.report.find(({ family }) => family === 'mail')?.compacted).toBe(0);
+		await unlink(unreadableReference);
 		const unrelated = join(fixture.root, 'other integrations');
 		await mkdir(join(unrelated, 'telegram-state'), { recursive: true });
 		const linked = join(root, 'integrations');

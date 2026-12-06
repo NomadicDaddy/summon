@@ -118,16 +118,22 @@ export async function sentStatus(name: string, id: string) {
 }
 
 /** Used by the operator's copied-store inventory to verify the exact recipient projection. */
-export async function hasRecordedRecipientRead(
+export async function hasSettledSentProjection(
 	from: string,
-	to: string,
 	id: string,
+	to?: string,
 ): Promise<boolean> {
 	operatorOnly();
 	const text = await retainedText(sentPath(from, id));
 	if (!text) return false;
 	const record = parseSent(text, id);
-	return record.published && record.to === slugFor(to) && record.readAt !== null;
+	return (
+		record.published &&
+		record.readAt !== null &&
+		record.to !== null &&
+		slugFor(record.to) === record.to &&
+		(to === undefined || record.to === slugFor(to))
+	);
 }
 
 /** Internal read-path write only: a recipient cannot query the sender's private projection. */

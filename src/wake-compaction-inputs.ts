@@ -118,5 +118,5 @@ export async function wakeCompactionInputs(owner: string, writerQuiescent: boole
 			},
 		});
 	}
-	return { entries, generation };
+	return { entries, generation, complete: complete && writerQuiescent };
 }

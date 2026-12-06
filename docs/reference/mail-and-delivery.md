@@ -83,12 +83,13 @@ Message kinds and parents remain unclassified. The combined reference graph, ext
 coverage, operator header resolution and writer-admission protocol are still open retention work.
 
 An operator can run `summon --store-retention rehearse --copy <directory> --owner <slug>` on a
-detached store snapshot outside Summon's registered stores. Summon prepares a private second copy
+detached snapshot with the owner's mailbox or runtime directory. Summon prepares a private second copy
 and measures files and bytes for eligible wake outcomes, mailbox bookkeeping and retired lock
 aliases. It verifies the restored bytes and lock link counts before removing the second copy.
-The report includes SQLite storage overhead. Keep the supplied snapshot for inspection and a
-repeat run. Live compaction requires a separate maintenance procedure that establishes writer
-and reaper exclusion.
+The report includes SQLite storage overhead, coverage for each family and reasons for keeping
+records. An incomplete scan leaves the affected records in place. Keep the supplied snapshot for
+inspection and a repeat run. Live compaction requires a separate maintenance procedure that
+establishes writer and reaper exclusion.
 Its output is not a deletion manifest, a savings estimate or evidence that cleanup has run.
 
 The receiving agent assesses a request or a reply proposing work, explicitly confirms its
