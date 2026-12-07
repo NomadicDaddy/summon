@@ -96,7 +96,7 @@ The provider's reply, a completed task, and a permission request are separate ev
   [startup troubleshooting guide](guides/troubleshoot-startup-and-delivery.md).
 - If startup instructions cannot be read completely, leave the teammate stopped. Do not tell it
   to continue with stale instructions, reset its cursors or remove a lock to force a launch.
-- If Electron's installed version differs from the package, close Team Windows yourself before
+- If Summon reports a stale Electron package or runtime, close Team Windows yourself before
   using the [documented repair](reference/team-window.md).
 
 Return to the [documentation index](README.md) for controls, profiles and maintenance.

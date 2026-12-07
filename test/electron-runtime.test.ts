@@ -3,13 +3,14 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
+import { dependencies } from '../package.json';
 import { assertElectronRuntime } from '../src/electron-runtime.ts';
 
 let root: string;
 beforeEach(async () => {
 	root = await mkdtemp(join(tmpdir(), 'summon-electron-version-'));
 	await mkdir(join(root, 'dist'));
-	await writeFile(join(root, 'package.json'), JSON.stringify({ version: '44.5.0' }));
+	await writeFile(join(root, 'package.json'), JSON.stringify({ version: dependencies.electron }));
 });
 afterEach(async () => {
 	if (
@@ -21,7 +22,7 @@ afterEach(async () => {
 });
 
 test('matching runtime versions accept normalized version-file whitespace and prefix', async () => {
-	for (const version of ['44.5.0', 'v44.5.0\n']) {
+	for (const version of [dependencies.electron, `v${dependencies.electron}\n`]) {
 		await writeFile(join(root, 'dist', 'version'), version);
 		await assertElectronRuntime(root);
 	}
@@ -32,10 +33,22 @@ test('mismatch and missing runtime refuse with versions and operator repair inst
 		if (version) await writeFile(join(root, 'dist', 'version'), version);
 		const error = await assertElectronRuntime(root).catch(String);
 		expect(error).toContain(version ?? 'missing');
-		expect(error).toContain('44.5.0');
+		expect(error).toContain(dependencies.electron);
 		expect(error).toContain('Close all Summon Team Windows');
 		expect(error).toContain('bun scripts/install-electron.ts');
 	}
+});
+
+test('matching stale package and runtime refuse when Summon pins a different Electron', async () => {
+	const staleVersion = '44.9.1';
+	await writeFile(join(root, 'package.json'), JSON.stringify({ version: staleVersion }));
+	await writeFile(join(root, 'dist', 'version'), staleVersion);
+	const error = await assertElectronRuntime(root).catch(String);
+	expect(error).toContain(
+		`Installed Electron package ${staleVersion} does not match Summon's pin ${dependencies.electron}`,
+	);
+	expect(error).toContain('bun install --frozen-lockfile');
+	expect(error).toContain('matching Summon installer');
 });
 
 test('installer wrapper preserves child failure and reports the Windows lock recovery', async () => {

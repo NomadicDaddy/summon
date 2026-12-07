@@ -33,13 +33,13 @@ export async function pruneTeamLogs(runtime: string): Promise<void> {
 export async function openTeam(): Promise<void> {
 	operatorOnly();
 	await assertNonElevated();
+	await assertElectronRuntime(dirname(Bun.resolveSync('electron/package.json', import.meta.dir)));
 	await prepareStorageLayout();
 	await operatorScratchExpiry();
 	if (!(await Bun.file(resolve(teamDist, 'main.mjs')).exists())) await buildTeam();
 	await assertTeamBuildLayout();
 	const electron: unknown = (await import('electron')).default;
 	if (typeof electron !== 'string') throw new Error('Electron executable is unavailable.');
-	await assertElectronRuntime(dirname(Bun.resolveSync('electron/package.json', import.meta.dir)));
 	const runtime = resolve(teamWindowRuntime());
 	await mkdir(runtime, { recursive: true, mode: 0o700 });
 	const receipt = resolve(runtime, `launch-${crypto.randomUUID()}.json`);

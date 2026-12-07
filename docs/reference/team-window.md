@@ -536,6 +536,9 @@ write access to the Summon storage directory.
 
 The window uses Electron, node-pty and xterm.js. Run `bun run build:team` after changing desktop
 source; first launch builds missing assets, and package creation builds them automatically.
-Summon refuses to open the window when the installed Electron runtime version differs from its
-package version. Close all Team Windows and run `bun scripts/install-electron.ts` to repair it.
+Before opening the window, Summon checks that the installed Electron package matches Summon's pin
+and that the runtime matches the installed package. Close all Team Windows before repairing either
+mismatch. For a stale package in a source checkout, run `bun install --frozen-lockfile`. If only the
+runtime differs or is missing, run `bun scripts/install-electron.ts` from the checkout. For a Windows
+installer copy, rerun the matching Summon installer.
 Windows is the tested desktop target.

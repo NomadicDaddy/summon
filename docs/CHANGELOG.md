@@ -8,6 +8,11 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 - Development now pins Bun 1.4.5 to match the Bun type declarations.
 
+### Fixed
+
+- Team Window startup refuses an Electron install that is older than Summon's pinned version and
+  tells you how to repair it.
+
 ## [1.2.36] - 2026-12-06
 
 ### Added
