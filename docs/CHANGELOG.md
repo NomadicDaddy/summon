@@ -4,6 +4,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ## [Unreleased]
 
+## [1.2.37] - 2026-12-07
+
 ### Changed
 
 - Development now pins Bun 1.4.5 to match the Bun type declarations.
