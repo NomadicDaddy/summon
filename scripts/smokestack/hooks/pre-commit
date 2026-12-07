@@ -73,11 +73,15 @@ bash "$hooks_dir/leak-guard.sh"
 # The gates below run without git's variables for this repository (GIT_DIR, GIT_INDEX_FILE and the
 # rest `git rev-parse --local-env-vars` names). A step that makes scratch repositories would
 # otherwise write into this one: from a linked worktree, a fixture's `git init --bare` made the
-# repository itself bare (smokestack, 2026-11-05). The leak guard above and the staged-file check
-# below keep them, since both read what this commit stages.
+# repository itself bare (smokestack, 2026-11-05). They also run without the identity git sets for
+# the commit in progress (GIT_AUTHOR_* and GIT_COMMITTER_*): a test that commits in a scratch
+# repository would otherwise record the committer instead of its fixture's author (commitwatch,
+# 2026-12-06). The leak guard above and the staged-file check below keep all of them, since both
+# read what this commit stages.
 without_repo_env() {
 	# shellcheck disable=SC2046 # one variable name per word, which unset needs split
-	(unset $(git rev-parse --local-env-vars) && "$@")
+	(unset $(git rev-parse --local-env-vars) GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE \
+		GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_COMMITTER_DATE && "$@")
 }
 
 echo "pre-commit: qc (cached subset of smoke:qc)"
