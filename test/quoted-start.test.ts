@@ -43,6 +43,8 @@ function post(kind: Kind, text: string) {
 const forms = {
 	'inline code': (token: string) => `write \`${token}\` like this.`,
 	fenced: (token: string) => `Example:\n\`\`\`\n${token}\n\`\`\``,
+	'tilde fence': (token: string) => `Example:\n~~~text\n${token}\n~~~`,
+	'nested backticks': (token: string) => `write \`\`using \`${token}\` here\`\` like this.`,
 	'double-quoted': (token: string) => `type "${token}" to call them.`,
 	blockquoted: (token: string) => `> ${token} said this earlier.`,
 } as const;

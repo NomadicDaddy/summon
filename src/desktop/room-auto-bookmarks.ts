@@ -3,6 +3,7 @@ import type { OperatorIdentity } from '../operator-identity-model.ts';
 import type { BookmarkRules, BookmarkTrigger, RoomBookmark } from './room-bookmarks-store.ts';
 import type { TeamAgent } from './types.ts';
 
+import { maskRoomCode } from '../room-address.ts';
 import { isRoomReaction } from '../room-reaction-kind.ts';
 import { readableError } from './ipc-error.ts';
 import {
@@ -38,7 +39,7 @@ export async function automaticMatches(
 		const mentioned = (): boolean => {
 			const web = roomLinks(event.text);
 			const links = [...web, ...roomFileLinks(event.text, web)];
-			return names(event.text).some(
+			return names(maskRoomCode(event.text)).some(
 				({ kind, label, at }) =>
 					kind === 'human' &&
 					label.startsWith('@') &&

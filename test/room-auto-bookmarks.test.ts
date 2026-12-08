@@ -18,6 +18,25 @@ const post = (id: number, rest: Partial<LocalEvent> = {}): LocalEvent => ({
 });
 const operator = { id: 'operator', kind: 'user' } as const;
 
+test('bookmarks prose mentions while ignoring mentions inside Markdown code', async () => {
+	const events = [
+		post(8, { text: '@morgan @roger passed. The report names `@Phil` as an example.' }),
+		post(9, { text: 'Example:\r\n```ts\r\n@Phil\r\n```' }),
+		post(10, { text: 'Example:\n~~~text\n@Phil\n~~~\n\nHello @Phil.' }),
+		post(11, { text: '🧪 ``quoted `@Phil``` still code ``' }),
+		post(12, { text: '`example` https://example.test/@Phil' }),
+		post(13, { text: 'An unmatched ` does not turn @Phil into code.' }),
+		post(14, { text: '```text\n@Phil in an open fence' }),
+	];
+	const matches = await automaticMatches(
+		events,
+		{ mentions: 0, replies: null, sent: null },
+		matchNames,
+		() => Promise.resolve(undefined),
+	);
+	expect(matches.map(({ id }) => id)).toEqual([10, 13]);
+});
+
 test('matches only enabled future triggers, including replies to an operator reply', async () => {
 	const lookups: number[] = [];
 	const events = [

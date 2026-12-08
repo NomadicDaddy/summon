@@ -4,6 +4,13 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ## [Unreleased]
 
+## [1.2.38] - 2026-12-08
+
+### Fixed
+
+- Room mentions inside inline code and fenced code blocks no longer trigger automatic bookmarks
+  or mention-based wakes.
+
 ## [1.2.37] - 2026-12-07
 
 ### Changed
