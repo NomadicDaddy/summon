@@ -53,6 +53,10 @@ for (const provider of ['grok', 'claude'] as const) {
 		const h = harness();
 		const status = () => deliveryStatus('alpha', 'grok-fixture');
 		const delivery = () => wakeDeliveryStatus('alpha', 'grok-fixture');
+		const observeIdle = () =>
+			provider === 'grok'
+				? observeFixtureGrokIdle('alpha', 'grok-fixture', 'disposable-grok-thread')
+				: observeFixtureClaudeIdle('alpha', 'grok-fixture');
 		try {
 			await writeFile(
 				join(fixture.records, 'alpha.json'),
@@ -97,31 +101,44 @@ for (const provider of ['grok', 'claude'] as const) {
 			await waitFor(() => h.inputs.some((text) => text.includes('--mail ready')));
 			process.env.SUMMON_NONCE = 'grok-fixture';
 			await markReady('alpha', 'grok-fixture');
-			if (provider === 'grok')
-				await observeFixtureGrokIdle('alpha', 'grok-fixture', 'disposable-grok-thread');
-			else await observeFixtureClaudeIdle('alpha', 'grok-fixture');
+			await observeIdle();
 			await sendMessage('beta', 'alpha', 'Later peer handoff');
 			await waitFor(() => h.inputs.some((text) => text.includes('mailbox event')));
 			await waitFor(async () => (await delivery()).latest?.state === 'provider-submitted');
-			await waitFor(async () => (await status()).reason.startsWith('Notices held'));
-			expect((await status()).state).toBe('queued-only');
-			if (provider === 'claude')
-				expect((await status()).noticeHold?.kind).toBe('provider-not-idle');
-			if (provider === 'grok')
-				await observeFixtureGrokIdle('alpha', 'grok-fixture', 'disposable-grok-thread');
-			else await observeFixtureClaudeIdle('alpha', 'grok-fixture');
-			await waitFor(async () => (await status()).state === 'live');
+			// Claude may clear the hold when nothing is queued. Keep a Room notice pending
+			// behind the submitted mailbox notice until the fixture reports native idle.
 			await appendLocalEvent({
 				sender: { kind: 'agent', id: 'beta' },
 				text: '@alpha later handoff',
 				replyTo: null,
 				source: 'local',
 			});
-			await waitFor(() => h.inputs.some((text) => text.includes('summon room through')));
+			const roomNoticeSubmitted = () =>
+				h.inputs.some((text) => text.includes('summon room through'));
+			await waitFor(async () => {
+				const snapshot = await status();
+				return (
+					snapshot.state === 'queued-only' &&
+					snapshot.reason.startsWith('Notices held') &&
+					(provider !== 'claude' || snapshot.noticeHold?.kind === 'provider-not-idle')
+				);
+			});
+			expect(roomNoticeSubmitted()).toBe(false);
+			await observeIdle();
+			await waitFor(roomNoticeSubmitted);
+			await waitFor(async () => {
+				const latest = (await delivery()).latest;
+				return (
+					latest?.state === 'provider-submitted' &&
+					latest.sources.some(({ source }) => source === 'room')
+				);
+			});
 			if (provider === 'claude') {
 				await waitFor(() => h.inputs.at(-1) === '\r');
 				expect(h.inputs.filter((text) => text.startsWith('\u001b[200~'))).toHaveLength(3);
 			} else expect(h.inputs.every((text) => text.endsWith('\r'))).toBe(true);
+			await observeIdle();
+			await waitFor(async () => (await status()).state === 'live');
 			const count = h.inputs.length;
 			await syncTerminalReceivers(h.team);
 			await Bun.sleep(2200);
