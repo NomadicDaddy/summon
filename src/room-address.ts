@@ -39,9 +39,10 @@ export function maskRoomCode(text: string): string {
 
 // Quoted examples and code are not assignments to their mentioned names.
 export function addressableText(text: string): string {
+	const originalLines = text.split('\n');
 	return maskRoomCode(text)
 		.split('\n')
-		.filter((line) => !/^\s*>/.test(line))
+		.filter((_, index) => !/^\s*>/.test(originalLines[index] ?? ''))
 		.join('\n')
 		.replace(/"[^"\n]*"/g, '');
 }

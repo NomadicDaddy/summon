@@ -75,6 +75,12 @@ const QUOTED: { who: string; kind: Kind; text: string }[] = [
 
 const REAL: { who: string; kind: Kind; text: string; starts: string[] }[] = [
 	{
+		who: 'a real mention after code and a greater-than sign beside a blockquoted mention',
+		kind: 'agent',
+		text: '`example` > @alpha\n> @beta',
+		starts: ['alpha'],
+	},
+	{
 		who: "an agent's real name beside a quoted one",
 		kind: 'agent',
 		text: '@alpha: write `@beta` like this.',
