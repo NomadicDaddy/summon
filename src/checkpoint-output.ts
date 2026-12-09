@@ -1,5 +1,6 @@
 import type { CheckpointPackage, CheckpointState } from './checkpoint-package-model.ts';
 
+import { TELEGRAM_CACHED_CHECKPOINT } from './checkpoint-package-model.ts';
 import { checkpointText } from './checkpoint-text.ts';
 import {
 	CATCH_UP_ITEMS,
@@ -45,6 +46,7 @@ interface PagePosition {
 }
 
 function transportWarning(error: string, concise: boolean): string {
+	if (error === TELEGRAM_CACHED_CHECKPOINT) return error;
 	const busy = error === TELEGRAM_REFRESH_BUSY_REASON;
 	const kind = busy ? 'refresh busy' : 'request failed';
 	if (concise)
@@ -140,8 +142,10 @@ export function checkpointOutput(
 	const laterPages = addressed
 		.filter((item) => item.lastPage > index)
 		.map((item) => Math.max(index + 1, item.firstPage));
+	const payload = { ...page?.payload };
+	delete payload.telegramConfigRevision;
 	return delivery(
-		page?.payload ?? {},
+		payload,
 		page?.receipt ?? packet.finalReceipt,
 		{
 			id: packet.id,

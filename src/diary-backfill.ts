@@ -5,6 +5,7 @@ import type { DiaryBackfillPlan } from './diary-backfill-model.ts';
 import type { DiaryEntry } from './diary.ts';
 
 import { communicationSend } from './communication-gate.ts';
+import { assertCommunicationsOpen } from './communication-state.ts';
 import { diaryBackfillPlan, diaryEntryHash } from './diary-backfill-model.ts';
 import { DIARY_MAX_BYTES, diaryDocument, diaryEntry } from './diary-model.ts';
 import { diaryPath, validateDiaryReferences } from './diary.ts';
@@ -189,6 +190,7 @@ export async function applyDiaryBackfill(value: unknown) {
 			}
 			if ((await optionalText(backup)) !== before)
 				throw new Error('Backfill backup verification failed.');
+			await assertCommunicationsOpen();
 			await atomicWrite(diaryPath(), result.next);
 			if ((await optionalText(diaryPath())) !== result.next)
 				throw new Error(

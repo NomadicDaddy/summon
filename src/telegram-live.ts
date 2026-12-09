@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { CheckpointPackage } from './checkpoint-package-model.ts';
 import type { WakePart } from './wake-part.ts';
 
-import { checkpointHash } from './checkpoint-package-model.ts';
+import { checkpointHash, checkpointTelegramRevision } from './checkpoint-package-model.ts';
 import { CHECKPOINT_NOTICE_INSTRUCTION } from './checkpoint-work.ts';
 import { atomicWrite, optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
@@ -19,8 +19,12 @@ import {
 	trackRoomWakeBatch,
 	wakeCauseText,
 } from './room-wake.ts';
-import { storageRoot } from './store.ts';
-import { telegramConfig, type TelegramConfig } from './telegram-api.ts';
+import {
+	optionalTelegramConfig,
+	type TelegramConfig,
+	TelegramConfigurationChanged,
+	withCurrentTelegram,
+} from './telegram-api.ts';
 import { type RoomEvent, roomEvents, roomRoot } from './telegram-room.ts';
 import { syncTelegram } from './telegram-sync.ts';
 
@@ -45,7 +49,7 @@ function noticePath(config: TelegramConfig, name: string, nonce: string): string
 	if (!/^[a-z0-9-]+$/i.test(nonce)) throw new Error('Invalid launch nonce.');
 	return join(
 		runtimePath(name),
-		`${nonce}-telegram-${config.botToken.split(':')[0]}-${config.chatId}.notice`,
+		`${nonce}-telegram-${config.botToken.split(':')[0]}-${config.chatId}${config.authority ? `-${config.authority.revision}` : ''}.notice`,
 	);
 }
 
@@ -89,8 +93,12 @@ export async function roomDeliveryStatus(
 /** A receiver wakes its own active provider; it never starts providers or sends room replies. */
 export async function pollWakeTelegram(name: string, onPollSuccess?: () => void): Promise<number> {
 	ownMailbox(name);
-	if (await optionalText(join(storageRoot(), 'integrations', 'telegram.json')))
-		return syncTelegram(await telegramConfig(), false, 2000, false, onPollSuccess);
+	const config = await optionalTelegramConfig();
+	if (config)
+		return syncTelegram(config, false, 2000, false, onPollSuccess).catch((error: unknown) => {
+			if (error instanceof TelegramConfigurationChanged) return 0;
+			throw error;
+		});
 	return 0;
 }
 
@@ -100,8 +108,8 @@ export async function prepareTelegramNotice(
 	packet?: CheckpointPackage,
 ): Promise<WakePart | undefined> {
 	ownMailbox(name);
-	if (!(await optionalText(join(storageRoot(), 'integrations', 'telegram.json')))) return;
-	const config = await telegramConfig();
+	const config = await optionalTelegramConfig();
+	if (!config) return;
 	const key = checkpointHash([config.botToken.split(':')[0], config.chatId]);
 	const previous = await notice(config, name, nonce);
 	const read = roomCursor((await optionalText(roomCursorPath(config, name))) ?? '0');
@@ -110,7 +118,12 @@ export async function prepareTelegramNotice(
 	const history = await cachedEvents(join(roomRoot(config), 'events.json'), () =>
 		roomEvents(config),
 	);
-	const covered = packet?.sources.telegram?.key === key ? packet.sources.telegram.through : 0;
+	const source = packet?.sources.telegram;
+	const revision = packet && checkpointTelegramRevision(packet);
+	const covered =
+		source?.key === key && (revision === undefined || revision === config.authority?.revision)
+			? source.through
+			: 0;
 	const unread = history.filter(
 		(event) =>
 			event.sequence > Math.max(read, notified, covered) &&
@@ -141,15 +154,20 @@ export async function prepareTelegramNotice(
 			CHECKPOINT_NOTICE_INSTRUCTION +
 			(await currentRoomRequest(name)),
 		needed: async () => {
-			const current = await telegramConfig();
+			const current = await optionalTelegramConfig();
 			return (
-				checkpointHash([current.botToken.split(':')[0], current.chatId]) === key &&
+				current !== undefined &&
+				current.authority?.revision === config.authority?.revision &&
 				!(await acknowledged())
 			);
 		},
 		acknowledged,
 		mark: async (state) => {
-			await atomicWrite(path, JSON.stringify({ through, state }));
+			await withCurrentTelegram(config, () =>
+				atomicWrite(path, JSON.stringify({ through, state })),
+			).catch((error: unknown) => {
+				if (!(error instanceof TelegramConfigurationChanged)) throw error;
+			});
 		},
 	};
 }

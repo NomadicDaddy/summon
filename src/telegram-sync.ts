@@ -3,12 +3,26 @@ import { join } from 'node:path';
 import { applyTelegramSignal } from './communication-state.ts';
 import { humanHibernationCommand } from './hibernation.ts';
 import { atomicWrite, LockBusyError, locked, optionalText } from './mail-files.ts';
-import { type TelegramConfig, telegramRequest, TelegramRequestError } from './telegram-api.ts';
+import {
+	type TelegramConfig,
+	telegramRequest,
+	TelegramRequestError,
+	withCurrentTelegram,
+} from './telegram-api.ts';
 import { recordTelegramHealth } from './telegram-health.ts';
+import { recordTelegramPollStatus } from './telegram-poll-status.ts';
 import { recordRoomEvent, repairRoomMirrors, telegramRoot } from './telegram-room.ts';
 
 const LOCAL_READ_LOCK_ATTEMPTS = 40;
 const LOCAL_SEND_LOCK_ATTEMPTS = 320;
+export const TELEGRAM_UNDRAINED = 'Telegram backlog is not drained; sync again before sending.';
+
+export async function telegramBacklogKnown(config: TelegramConfig): Promise<boolean> {
+	const state = await optionalText(join(telegramRoot(config), 'backlog'));
+	if (state === undefined || state === 'clear') return false;
+	if (state === 'pending') return true;
+	throw new Error('Invalid Telegram backlog state.');
+}
 
 function object(value: unknown): Record<string, unknown> | undefined {
 	return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -22,6 +36,7 @@ export async function syncTelegram(
 	minimumInterval = 0,
 	local = false,
 	onPollSuccess?: () => void,
+	deadline?: AbortSignal,
 ): Promise<number> {
 	if (!config.allowedUserIds.length)
 		throw new Error(
@@ -39,85 +54,130 @@ export async function syncTelegram(
 		async () => {
 			if (await recent()) return 0;
 			// Share the polling cadence across active receivers, including during API outages.
-			await atomicWrite(polledPath, String(Date.now()));
+			await withCurrentTelegram(
+				config,
+				() => atomicWrite(polledPath, String(Date.now())),
+				deadline,
+			);
 			const offsetPath = join(telegramRoot(config), 'offset');
+			const backlogPath = join(telegramRoot(config), 'backlog');
 			let offset = Number((await optionalText(offsetPath)) ?? '0');
 			if (!Number.isSafeInteger(offset) || offset < 0)
 				throw new Error('Invalid Telegram update cursor.');
 			let accepted = 0;
 			for (let batch = 0; batch < 10; batch++) {
-				const result = await telegramRequest(config, 'getUpdates', {
-					offset,
-					timeout: 0,
-					limit: 100,
-					allowed_updates: ['message'],
-				}).catch(async (error: unknown) => {
-					if (error instanceof TelegramRequestError)
-						await recordTelegramHealth(config, error);
+				const result = await telegramRequest(
+					config,
+					'getUpdates',
+					{
+						offset,
+						timeout: 0,
+						limit: 100,
+						allowed_updates: ['message'],
+					},
+					deadline,
+				).catch(async (error: unknown) => {
+					if (error instanceof TelegramRequestError && !deadline?.aborted)
+						await withCurrentTelegram(config, async () => {
+							await recordTelegramPollStatus(config, error.reason);
+							await recordTelegramHealth(config, error);
+						});
+					if (batch > 0) throw new Error(TELEGRAM_UNDRAINED, { cause: error });
 					throw error;
 				});
 				if (!Array.isArray(result)) throw new Error('Telegram returned invalid updates.');
-				for (const item of result) {
-					const update = object(item);
-					if (
-						!update ||
-						!Number.isSafeInteger(update.update_id) ||
-						Number(update.update_id) < 0
-					)
-						throw new Error('Telegram returned an invalid update ID.');
-					if (Number(update.update_id) < offset) continue;
-					const message = object(update.message);
-					const chat = object(message?.chat);
-					const sender = object(message?.from);
-					if (
-						message &&
-						chat &&
-						sender &&
-						String(chat.id) === config.chatId &&
-						sender.is_bot === false &&
-						config.allowedUserIds.includes(String(sender.id)) &&
-						!message.sender_chat &&
-						!message.forward_origin &&
-						typeof message.text === 'string' &&
-						message.text.length <= 4096 &&
-						Number.isSafeInteger(message.message_id) &&
-						Number(message.message_id) > 0
-					) {
-						const reply = object(message.reply_to_message);
-						await humanHibernationCommand(message.text, Number(message.date) * 1000);
-						await applyTelegramSignal(
-							config.botToken.split(':')[0] ?? '',
-							Number(update.update_id),
-							message.date,
-							message.text,
-							String(sender.id),
+				try {
+					if (result.length > 0 && !(await telegramBacklogKnown(config)))
+						await withCurrentTelegram(
+							config,
+							() => atomicWrite(backlogPath, 'pending'),
+							deadline,
 						);
-						await recordRoomEvent(config, {
-							messageId: Number(message.message_id),
-							sender: { kind: 'user', id: String(sender.id) },
-							text: message.text,
-							replyTo: Number.isSafeInteger(reply?.message_id)
-								? Number(reply?.message_id)
-								: null,
-						});
-						accepted++;
+					for (const item of result) {
+						const update = object(item);
+						if (
+							!update ||
+							!Number.isSafeInteger(update.update_id) ||
+							Number(update.update_id) < 0
+						)
+							throw new Error('Telegram returned an invalid update ID.');
+						if (Number(update.update_id) < offset) continue;
+						await withCurrentTelegram(
+							config,
+							async () => {
+								const message = object(update.message);
+								const chat = object(message?.chat);
+								const sender = object(message?.from);
+								if (
+									message &&
+									chat &&
+									sender &&
+									String(chat.id) === config.chatId &&
+									sender.is_bot === false &&
+									config.allowedUserIds.includes(String(sender.id)) &&
+									!message.sender_chat &&
+									!message.forward_origin &&
+									typeof message.text === 'string' &&
+									message.text.length <= 4096 &&
+									Number.isSafeInteger(message.message_id) &&
+									Number(message.message_id) > 0
+								) {
+									const reply = object(message.reply_to_message);
+									await humanHibernationCommand(
+										message.text,
+										Number(message.date) * 1000,
+									);
+									await applyTelegramSignal(
+										config.botToken.split(':')[0] ?? '',
+										Number(update.update_id),
+										message.date,
+										message.text,
+										String(sender.id),
+									);
+									await recordRoomEvent(config, {
+										messageId: Number(message.message_id),
+										sender: { kind: 'user', id: String(sender.id) },
+										text: message.text,
+										replyTo: Number.isSafeInteger(reply?.message_id)
+											? Number(reply?.message_id)
+											: null,
+									});
+									accepted++;
+								}
+								offset = Number(update.update_id) + 1;
+								// Persist only after the event is durable; a crash replays safely by message ID.
+								await atomicWrite(offsetPath, String(offset));
+							},
+							deadline,
+						);
 					}
-					offset = Number(update.update_id) + 1;
-					// Persist only after the event is durable; a crash replays safely by message ID.
-					await atomicWrite(offsetPath, String(offset));
+					await withCurrentTelegram(
+						config,
+						async () => {
+							if (result.length < 100 && (await telegramBacklogKnown(config)))
+								await atomicWrite(backlogPath, 'clear');
+							if (!drain || result.length < 100) {
+								await repairRoomMirrors(config);
+								await recordTelegramHealth(config);
+								await recordTelegramPollStatus(config);
+								onPollSuccess?.();
+							}
+						},
+						deadline,
+					);
+				} catch (error: unknown) {
+					if (deadline?.aborted && (batch > 0 || result.length > 0))
+						throw new Error(TELEGRAM_UNDRAINED, { cause: error });
+					throw error;
 				}
-				if (!drain || result.length < 100) {
-					await repairRoomMirrors(config);
-					await recordTelegramHealth(config);
-					onPollSuccess?.();
-					return accepted;
-				}
+				if (!drain || result.length < 100) return accepted;
 			}
-			throw new Error('Telegram backlog is not drained; sync again before sending.');
+			throw new Error(TELEGRAM_UNDRAINED);
 		},
 		// A local send needs its own fetch after a poll that began before the send. Reads keep the
 		// shorter cached-state fallback; direct Telegram sends retain their existing longer wait.
 		local ? (drain ? LOCAL_SEND_LOCK_ATTEMPTS : LOCAL_READ_LOCK_ATTEMPTS) : drain ? 800 : 1,
+		deadline,
 	).catch((error: unknown) => {
 		// Another receiver owns the refresh. Reads can use the durable history meanwhile.
 		// Local consumers need an explicit busy diagnostic rather than implied freshness.

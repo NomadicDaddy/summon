@@ -10,8 +10,7 @@ import { statePath } from './mail-read.ts';
 import { runtimePath } from './mail-session.ts';
 import { retainedText } from './retained-files.ts';
 import { localCursorPath, roomCursor } from './room-cursor.ts';
-import { storageRoot } from './store.ts';
-import { telegramConfig } from './telegram-api.ts';
+import { optionalTelegramConfig } from './telegram-api.ts';
 import { roomCursorPath } from './telegram-live.ts';
 
 /** Complete source read coverage only. Neither provider submission nor status inspection is a read. */
@@ -38,8 +37,8 @@ export async function wakeTargetRead(
 			return !!id && !!fingerprint && state.seenHolds[id] === fingerprint;
 		});
 	}
-	if (!(await optionalText(join(storageRoot(), 'integrations', 'telegram.json')))) return false;
-	const config = await telegramConfig();
+	const config = await optionalTelegramConfig();
+	if (!config) return false;
 	return (
 		checkpointHash([config.botToken.split(':')[0], config.chatId]) === target.key &&
 		roomCursor((await optionalText(roomCursorPath(config, name))) ?? '0') >= target.through

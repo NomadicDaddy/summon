@@ -15,6 +15,11 @@ import { profileFor, saveProfile } from '../team-maintenance.ts';
 import { readTeamSettings, saveTeamSettings, type TeamSettings } from '../team-settings.ts';
 import { teamWindowRuntime } from '../team-startup.ts';
 import { readTeammateGallery } from '../teammate-gallery.ts';
+import {
+	checkAndSaveTelegram,
+	readTelegramSettings,
+	setTelegramEnabled,
+} from '../telegram-settings.ts';
 import { cliStatuses } from './cli-status.ts';
 import { checkLaunch, installedProviders } from './launch-check.ts';
 import { createMentionScanRecorder, paneSwitchDiagnostic } from './mention-scan-metrics.ts';
@@ -140,6 +145,26 @@ export function maintenanceIpc(
 		const settings = await saveTeamSettings(value);
 		settingsChanged?.(settings);
 		return settings;
+	});
+	ipcMain.handle('team:telegram-settings', async (event) => {
+		trusted(event);
+		return readTelegramSettings().catch(() => {
+			throw new Error('Telegram settings could not be read.');
+		});
+	});
+	ipcMain.handle('team:check-telegram-settings', (event, value: unknown) => {
+		trusted(event);
+		return checkAndSaveTelegram(value).catch(() => ({
+			field: 'form',
+			error: 'Telegram settings could not be saved.',
+		}));
+	});
+	ipcMain.handle('team:set-telegram-enabled', (event, enabled: unknown) => {
+		trusted(event);
+		return setTelegramEnabled(enabled).catch(() => ({
+			field: 'form',
+			error: 'The Telegram setting could not be changed.',
+		}));
 	});
 	ipcMain.handle('team:macros', (event) => {
 		trusted(event);

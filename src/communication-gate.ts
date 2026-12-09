@@ -1,9 +1,5 @@
-import { join } from 'node:path';
-
 import { assertCommunicationsOpen } from './communication-state.ts';
-import { optionalText } from './mail-files.ts';
-import { storageRoot } from './store.ts';
-import { telegramConfig, TelegramRequestError } from './telegram-api.ts';
+import { optionalTelegramConfig, TelegramRequestError } from './telegram-api.ts';
 import { refreshTelegramForLocal } from './telegram-local-refresh.ts';
 import { syncTelegram } from './telegram-sync.ts';
 
@@ -30,6 +26,8 @@ function refreshReason(error: unknown): string {
 		'Telegram configuration requires botToken and numeric chatId strings.',
 		'Telegram allowedUserIds must be an array of numeric user ID strings.',
 		'Group chats require allowedUserIds in telegram.json.',
+		'Telegram backlog is not drained; sync again before sending.',
+		'Invalid Telegram backlog state.',
 	]);
 	return typeof details.message === 'string' && safeMessages.has(details.message)
 		? details.message
@@ -55,8 +53,8 @@ export interface CommunicationSendTiming {
 async function checkCommunicationSend(operation: CommunicationOperation): Promise<void> {
 	// Poll even while paused: authenticated proceed is the only remote way to resume.
 	try {
-		if (await optionalText(join(storageRoot(), 'integrations', 'telegram.json'))) {
-			const config = await telegramConfig();
+		const config = await optionalTelegramConfig();
+		if (config) {
 			if (operation === 'send the Telegram message') await syncTelegram(config, true);
 			else
 				await refreshTelegramForLocal(config, true, (reason) => {

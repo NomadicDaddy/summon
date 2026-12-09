@@ -98,6 +98,9 @@ export async function prepareCatchUp(name: string, keepPages: number) {
 			...(config
 				? {
 						telegram: { ...remote, key: telegramIdentity(config) },
+						...(config.authority
+							? { telegramRevision: config.authority.revision }
+							: {}),
 						telegramHash: checkpointHash(
 							telegram.filter((event) => event.sequence <= remote.through),
 						),

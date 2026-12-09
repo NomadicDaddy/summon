@@ -1,5 +1,8 @@
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
+import { assertCommunicationsOpen } from './communication-state.ts';
+import { locked } from './mail-files.ts';
 import { storageRoot } from './store.ts';
 import { readTelegramConfig } from './telegram-config-file.ts';
 
@@ -7,6 +10,54 @@ export interface TelegramConfig {
 	botToken: string;
 	chatId: string;
 	allowedUserIds: string[];
+	/** Private authority for operations that cross an async boundary. */
+	authority?: { root: string; revision: string };
+}
+
+export class TelegramConfigurationChanged extends Error {
+	constructor() {
+		super('Telegram settings changed before the operation finished.');
+		this.name = 'TelegramConfigurationChanged';
+	}
+}
+
+export function telegramConfigPath(root = storageRoot()): string {
+	return join(root, 'integrations', 'telegram.json');
+}
+
+export function telegramConfigRevision(raw: string): string {
+	return createHash('sha256').update(raw).digest('hex');
+}
+
+export function lockTelegramConfiguration<T>(
+	root: string,
+	operation: () => Promise<T>,
+	signal?: AbortSignal,
+): Promise<T> {
+	return locked(`${telegramConfigPath(root)}.lock`, operation, undefined, signal);
+}
+
+export async function withCurrentTelegram<T>(
+	config: TelegramConfig,
+	operation: () => Promise<T>,
+	signal?: AbortSignal,
+): Promise<T> {
+	const authority = config.authority;
+	if (!authority) return operation();
+	return lockTelegramConfiguration(
+		authority.root,
+		async () => {
+			const current = await optionalTelegramConfig(false, authority.root);
+			if (
+				storageRoot() !== authority.root ||
+				current?.authority?.revision !== authority.revision
+			)
+				throw new TelegramConfigurationChanged();
+			signal?.throwIfAborted();
+			return operation();
+		},
+		signal,
+	);
 }
 
 /** Public diagnostics never retain fetch errors, which may contain the credential-bearing URL. */
@@ -90,10 +141,7 @@ async function readBounded(response: Response): Promise<string> {
 	}
 }
 
-export async function telegramConfig(readOnly = false): Promise<TelegramConfig> {
-	const path = join(storageRoot(), 'integrations', 'telegram.json');
-	const raw = await readTelegramConfig(path, readOnly);
-	if (!raw) throw new Error(`Telegram is not configured. Configure ${path}.`);
+export function parseTelegramConfig(raw: string): TelegramConfig & { enabled: boolean } {
 	let value: unknown;
 	try {
 		value = JSON.parse(raw) as unknown;
@@ -102,6 +150,8 @@ export async function telegramConfig(readOnly = false): Promise<TelegramConfig> 
 	}
 	if (!value || typeof value !== 'object') throw new Error('Invalid Telegram configuration.');
 	const config = value as Record<string, unknown>;
+	if (config.enabled !== undefined && typeof config.enabled !== 'boolean')
+		throw new Error('Invalid Telegram enabled setting.');
 	if (
 		typeof config.botToken !== 'string' ||
 		!/^\d+:[A-Za-z0-9_-]+$/.test(config.botToken) ||
@@ -118,29 +168,71 @@ export async function telegramConfig(readOnly = false): Promise<TelegramConfig> 
 		throw new Error('Telegram allowedUserIds must be an array of numeric user ID strings.');
 	if (Number(config.chatId) < 0 && ids.length === 0)
 		throw new Error('Group chats require allowedUserIds in telegram.json.');
-	return { botToken: config.botToken, chatId: config.chatId, allowedUserIds: ids as string[] };
+	return {
+		botToken: config.botToken,
+		chatId: config.chatId,
+		allowedUserIds: ids as string[],
+		enabled: config.enabled !== false,
+	};
+}
+
+export async function optionalTelegramConfig(
+	readOnly = false,
+	root = storageRoot(),
+): Promise<TelegramConfig | undefined> {
+	const raw = await readTelegramConfig(telegramConfigPath(root), readOnly);
+	if (raw === undefined) return undefined;
+	const { enabled, ...config } = parseTelegramConfig(raw);
+	if (!enabled) return undefined;
+	return {
+		...config,
+		authority: { root, revision: telegramConfigRevision(raw) },
+	};
+}
+
+export async function telegramConfig(readOnly = false): Promise<TelegramConfig> {
+	const config = await optionalTelegramConfig(readOnly);
+	if (!config) throw new Error('Telegram is off or not configured for this team.');
+	return config;
 }
 
 export async function telegramRequest(
 	config: TelegramConfig,
-	method: 'sendMessage' | 'getUpdates',
+	method: 'sendMessage' | 'getUpdates' | 'getMe' | 'getChat',
 	body: Record<string, unknown>,
+	deadline?: AbortSignal,
 ): Promise<unknown> {
+	const timeout = AbortSignal.timeout(15_000);
+	const signal = deadline ? AbortSignal.any([timeout, deadline]) : timeout;
+	const { request } = await withCurrentTelegram(
+		config,
+		async () => {
+			if (method === 'sendMessage') await assertCommunicationsOpen();
+			signal.throwIfAborted();
+			const request = fetch(`https://api.telegram.org/bot${config.botToken}/${method}`, {
+				method: 'POST',
+				redirect: 'error',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(body),
+				signal,
+			}).catch((error: unknown) => ({ failure: requestFailure(error) }));
+			return { request };
+		},
+		deadline,
+	);
 	let response: Response;
 	let value: unknown;
 	let parsing = false;
 	try {
-		response = await fetch(`https://api.telegram.org/bot${config.botToken}/${method}`, {
-			method: 'POST',
-			redirect: 'error',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(body),
-			signal: AbortSignal.timeout(15_000),
-		});
+		const result = await request;
+		if ('failure' in result) throw result.failure;
+		response = result;
 		const text = await readBounded(response);
+		deadline?.throwIfAborted();
 		parsing = true;
 		value = JSON.parse(text) as unknown;
 	} catch (error: unknown) {
+		deadline?.throwIfAborted();
 		if (error instanceof TelegramRequestError) throw error;
 		throw parsing
 			? new TelegramRequestError('Telegram returned invalid JSON.', true)

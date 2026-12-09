@@ -16,6 +16,7 @@ import {
 import { setupMaintenanceProfile } from './maintenance-profile.ts';
 import { setupMaintenanceRevisions } from './maintenance-revisions.ts';
 import { keepFocus, type MaintenanceTab, setupMaintenanceTabs } from './maintenance-tabs.ts';
+import { setupTelegramSettings } from './maintenance-telegram.ts';
 import { setupMemberType } from './member-type.ts';
 import { activitySummary } from './observation-unavailable.ts';
 import { setupProviderBehaviour } from './provider-behaviour.ts';
@@ -43,6 +44,8 @@ export function setupMaintenance(
 	const error = get('maint-error');
 	const activity = get('maint-activity');
 	const teamSettings = setupTeamSettings(get, (work) => void run(work));
+	const telegramSettings = setupTelegramSettings(get);
+	let telegramStatusTimer: number | undefined;
 	// Person saves explicitly; Team settings save as they change.
 	let addMode = false;
 	const tabs = setupMaintenanceTabs(get, (tab) => {
@@ -179,6 +182,8 @@ export function setupMaintenance(
 		// overwrite what the user wrote, and this dialog has no undo.
 		gallery.show(adding);
 		dialog.showModal();
+		void telegramSettings.refresh(true);
+		telegramStatusTimer ??= window.setInterval(() => void telegramSettings.refresh(), 5000);
 		select.value = slug;
 		tabs.show(tab);
 		return run(async () => {
@@ -200,6 +205,11 @@ export function setupMaintenance(
 	});
 	get('maint-close').addEventListener('click', () => {
 		if (!busy.active() && mayDiscard()) dialog.close();
+	});
+	dialog.addEventListener('close', () => {
+		window.clearInterval(telegramStatusTimer);
+		telegramStatusTimer = undefined;
+		telegramSettings.clearToken();
 	});
 	// Clicking away answers to the same guard as Escape and the close button. This form holds typed
 	// work, and a misclick that discarded it silently would be a worse bug than the one being fixed.

@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { systemMailSchema } from './system-mail.ts';
 
 export const checkpointId = z.string().regex(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
+export const TELEGRAM_CACHED_CHECKPOINT =
+	'Ordinary checkpoints use cached Telegram history. Unseen remote updates may remain.';
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const position = z.number().int().nonnegative();
 const sourceKind = z.enum(['room', 'telegram', 'mail', 'hold', 'mail-error']);
@@ -53,7 +55,11 @@ const packageSchema = z
 			.object({
 				room: z.object({ from: position, through: position }).strict(),
 				telegram: z
-					.object({ from: position, through: position, key: hash })
+					.object({
+						from: position,
+						through: position,
+						key: hash,
+					})
 					.strict()
 					.optional(),
 				holds: z.record(checkpointId, hash),
@@ -65,6 +71,7 @@ export const checkpointStateSchema = z
 	.object({
 		version: z.literal(2),
 		lastAck: checkpointId.optional(),
+		skippedTelegramReceipt: checkpointId.optional(),
 		emptyReceipt: checkpointId.optional(),
 		completedPackage: checkpointId.optional(),
 		supersededPackage: checkpointId.optional(),
@@ -112,6 +119,7 @@ export function parseCheckpointPackage(raw: string): CheckpointPackage {
 		const parsed = packageSchema.safeParse(JSON.parse(raw) as unknown);
 		if (parsed.success) {
 			checkpointTelegramError(parsed.data);
+			checkpointTelegramRevision(parsed.data);
 			return parsed.data;
 		}
 	} catch {
@@ -125,4 +133,9 @@ export function checkpointTelegramError(packet: CheckpointPackage): string | und
 	const value = packet.telegramRefreshError ?? packet.pages[0]?.payload.telegramRefreshError;
 	if (value === undefined) return undefined;
 	return z.string().max(512).parse(value);
+}
+
+/** Version 1 readers permit metadata extensions in the hash-bound page payload. */
+export function checkpointTelegramRevision(packet: CheckpointPackage): string | undefined {
+	return hash.optional().parse(packet.pages[0]?.payload.telegramConfigRevision);
 }

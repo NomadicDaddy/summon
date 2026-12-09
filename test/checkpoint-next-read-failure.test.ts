@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { TELEGRAM_CACHED_CHECKPOINT } from '../src/checkpoint-package-model.ts';
 import { newRecord } from '../src/store.ts';
 import { telegramHarness, update } from './fixtures/telegram-harness.ts';
 import { persistedOutage } from './fixtures/telegram-outage.ts';
@@ -28,6 +29,7 @@ for (const provider of ['claude', 'codex', 'grok', 'kilo'] as const)
 			const invoke = (receipt?: string, mode = 'success') =>
 				h.invoke(receipt ? [receipt] : [], mode, 'test-agent', '42', '--checkpoint');
 			await writeFile(join(h.root, 'updates.json'), JSON.stringify([update(42, 'Original')]));
+			expect((await h.invoke(['sync'], 'success', '')).code).toBe(0);
 			const first = JSON.parse((await invoke()).out) as Batch;
 			const final = JSON.parse((await invoke(first.receipt)).out) as Batch;
 			expect(final.package?.phase).toBe('final');
@@ -52,7 +54,7 @@ for (const provider of ['claude', 'codex', 'grok', 'kilo'] as const)
 			expect(outcome).toMatchObject({
 				changed: true,
 				more: true,
-				telegramRefreshError: 'The Telegram request timed out.',
+				telegramRefreshError: TELEGRAM_CACHED_CHECKPOINT,
 				telegramFresh: false,
 			});
 			expect(outcome.package?.phase).toBe('page');
@@ -88,8 +90,9 @@ for (const provider of ['claude', 'codex', 'grok', 'kilo'] as const)
 			});
 			const quiet = JSON.parse((await invoke(localFinal.receipt, 'network')).out) as Batch;
 			expect(quiet).toMatchObject({ changed: false, more: false, telegramFresh: false });
-			expect(quiet.telegramRefreshError).toContain('network request failed');
+			expect(quiet.telegramRefreshError).toBe(TELEGRAM_CACHED_CHECKPOINT);
 			expect(await readFile(cursor, 'utf8')).toBe('1');
+			expect((await h.invoke(['sync'], 'success', '')).code).toBe(0);
 			const recovered = JSON.parse((await invoke()).out) as Batch;
 			expect(await readFile(join(h.root, 'runtime/test-agent/room.cursor'), 'utf8')).toBe(
 				'3',
@@ -120,14 +123,14 @@ test('a first transient outage stays quiet but still reports its freshness to th
 			changed: false,
 			more: false,
 			telegramFresh: false,
-			telegramRefreshError: 'The Telegram request timed out.',
+			telegramRefreshError: TELEGRAM_CACHED_CHECKPOINT,
 		});
 		expect(failed.out).not.toContain('Telegram refresh failed');
 		const recovered = await h.invoke([], 'success', 'test-agent', '42', '--checkpoint');
 		expect(recovered.code).toBe(0);
 		expect(recovered.out).not.toContain('Telegram refresh recovered');
 		const health = join(h.root, 'integrations/telegram-state/123/health.json');
-		expect(await readFile(health, 'utf8')).toBe('null');
+		expect(await Bun.file(health).exists()).toBe(false);
 	} finally {
 		await h.dispose();
 	}
@@ -137,6 +140,7 @@ test('first-read outage delivers the operator notice before local quiet', async 
 	const h = await telegramHarness();
 	try {
 		await persistedOutage(h.root);
+		expect((await h.invoke(['sync'], 'timeout', '')).code).toBe(1);
 		const failed = await h.invoke([], 'timeout', 'test-agent', '42', '--checkpoint');
 		expect(failed.code).toBe(0);
 		expect(failed.err).toBe('');
@@ -144,7 +148,7 @@ test('first-read outage delivers the operator notice before local quiet', async 
 			changed: true,
 			more: true,
 			telegramFresh: false,
-			telegramRefreshError: 'The Telegram request timed out.',
+			telegramRefreshError: TELEGRAM_CACHED_CHECKPOINT,
 		});
 		expect(await Bun.file(join(h.root, 'runtime/test-agent/room.cursor')).exists()).toBe(false);
 		const first = JSON.parse(failed.out) as Batch;
@@ -179,7 +183,7 @@ test('outage provenance survives multiple frozen pages after remote recovery', a
 			(await h.invoke([], 'timeout', 'test-agent', '42', '--checkpoint')).out,
 		) as Batch;
 		const id = batch.package?.id;
-		expect(batch.transportWarning).toContain('because the Telegram request failed');
+		expect(batch.transportWarning).toBe(TELEGRAM_CACHED_CHECKPOINT);
 		const interruptedRead = JSON.parse(
 			(await h.invoke([], 'success', 'test-agent', '42', '--checkpoint')).out,
 		) as Batch;
@@ -193,9 +197,9 @@ test('outage provenance survives multiple frozen pages after remote recovery', a
 		while (batch.package?.phase === 'page') {
 			expect(batch).toMatchObject({
 				telegramFresh: false,
-				telegramRefreshError: 'The Telegram request timed out.',
+				telegramRefreshError: TELEGRAM_CACHED_CHECKPOINT,
 			});
-			if (pages > 0) expect(batch.transportWarning).toContain('cached-only (request failed)');
+			if (pages > 0) expect(batch.transportWarning).toBe(TELEGRAM_CACHED_CHECKPOINT);
 			pages++;
 			batch = JSON.parse(
 				(await h.invoke([batch.receipt], 'success', 'test-agent', '42', '--checkpoint'))
@@ -206,15 +210,15 @@ test('outage provenance survives multiple frozen pages after remote recovery', a
 		expect(pages).toBeGreaterThan(1);
 		expect(batch).toMatchObject({
 			telegramFresh: false,
-			telegramRefreshError: 'The Telegram request timed out.',
+			telegramRefreshError: TELEGRAM_CACHED_CHECKPOINT,
 		});
-		expect(batch.transportWarning).toContain('cached-only (request failed)');
+		expect(batch.transportWarning).toBe(TELEGRAM_CACHED_CHECKPOINT);
 		const quiet = JSON.parse(
 			(await h.invoke([batch.receipt], 'success', 'test-agent', '42', '--checkpoint')).out,
 		) as Batch;
-		expect(quiet.room?.events[0]?.text).toContain('Telegram refresh recovered.');
-		expect(quiet.telegramFresh).toBeUndefined();
-		expect(quiet.transportWarning).toBeUndefined();
+		expect(quiet.room?.events[0]?.text).toBeUndefined();
+		expect(quiet.telegramFresh).toBe(false);
+		expect(quiet.transportWarning).toBe(TELEGRAM_CACHED_CHECKPOINT);
 	} finally {
 		await h.dispose();
 	}
@@ -241,35 +245,67 @@ test('unknown receipt is rejected before next-read failure recovery', async () =
 	}
 });
 
-test('changed Telegram source refuses final receipt without mutating checkpoint state', async () => {
-	const h = await telegramHarness();
-	try {
-		await writeFile(join(h.root, 'updates.json'), JSON.stringify([update(42, 'Original')]));
-		const first = JSON.parse(
-			(await h.invoke([], 'success', 'test-agent', '42', '--checkpoint')).out,
-		) as Batch;
-		const final = JSON.parse(
-			(await h.invoke([first.receipt], 'success', 'test-agent', '42', '--checkpoint')).out,
-		) as Batch;
-		const statePath = join(h.root, 'runtime/test-agent/checkpoint.json');
-		const before = await readFile(statePath, 'utf8');
-		await writeFile(
-			join(h.root, 'integrations/telegram.json'),
-			JSON.stringify({ botToken: '123:fake-test-token', chatId: '999' }),
-		);
-		const failed = await h.invoke(
-			[final.receipt],
-			'timeout',
-			'test-agent',
-			'42',
-			'--checkpoint',
-		);
-		expect(failed.code).toBe(1);
-		expect(failed.err).toContain('Telegram source changed during this package');
-		expect(failed.out).toBe('');
-		expect(await readFile(statePath, 'utf8')).toBe(before);
-		expect(await Bun.file(join(h.root, 'runtime/test-agent/room.cursor')).exists()).toBe(false);
-	} finally {
-		await h.dispose();
-	}
-});
+for (const change of ['disabled', 'replaced'] as const)
+	test(`${change} Telegram preserves the skipped cursor outcome across a failed local write and reinstall`, async () => {
+		const h = await telegramHarness();
+		try {
+			await writeFile(join(h.root, 'updates.json'), JSON.stringify([update(42, 'Original')]));
+			expect((await h.invoke(['sync'], 'success', '')).code).toBe(0);
+			const first = JSON.parse(
+				(await h.invoke([], 'success', 'test-agent', '42', '--checkpoint')).out,
+			) as Batch;
+			const final = JSON.parse(
+				(await h.invoke([first.receipt], 'success', 'test-agent', '42', '--checkpoint'))
+					.out,
+			) as Batch;
+			const statePath = join(h.root, 'runtime/test-agent/checkpoint.json');
+			const configPath = join(h.root, 'integrations/telegram.json');
+			const localCursor = join(h.root, 'runtime/test-agent/room.cursor');
+			const oldRemoteCursor = join(h.root, 'runtime/test-agent/telegram-123-456.cursor');
+			const newRemoteCursor = join(h.root, 'runtime/test-agent/telegram-123-999.cursor');
+			const original = await readFile(configPath, 'utf8');
+			expect(final.package?.phase).toBe('final');
+			await writeFile(
+				configPath,
+				JSON.stringify(
+					change === 'disabled'
+						? { botToken: '123:fake-test-token', chatId: '456', enabled: false }
+						: { botToken: '123:fake-test-token', chatId: '999' },
+				),
+			);
+			await writeFile(localCursor, 'invalid');
+			const failed = await h.invoke(
+				[final.receipt],
+				'timeout',
+				'test-agent',
+				'42',
+				'--checkpoint',
+			);
+			expect(failed.code).toBe(1);
+			expect(failed.out).toBe('');
+			expect(await readFile(localCursor, 'utf8')).toBe('invalid');
+			expect(JSON.parse(await readFile(statePath, 'utf8'))).toMatchObject({
+				skippedTelegramReceipt: final.receipt,
+			});
+			await writeFile(configPath, original);
+			await writeFile(localCursor, '0');
+			for (let attempt = 0; attempt < 2; attempt++) {
+				const result = await h.invoke(
+					[final.receipt, '--work'],
+					'timeout',
+					'test-agent',
+					'42',
+					'--checkpoint',
+				);
+				expect(result.code).toBe(0);
+				expect(JSON.parse(result.out)).toMatchObject({
+					telegramAcknowledgment: 'skipped-source-off-or-changed',
+				});
+				expect(await readFile(localCursor, 'utf8')).toBe('1');
+				expect(await Bun.file(oldRemoteCursor).exists()).toBe(false);
+				expect(await Bun.file(newRemoteCursor).exists()).toBe(false);
+			}
+		} finally {
+			await h.dispose();
+		}
+	});

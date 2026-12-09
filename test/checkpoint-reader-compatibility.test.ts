@@ -6,6 +6,7 @@ import {
 	checkpointHash,
 	checkpointTelegramError,
 	parseCheckpointPackage,
+	TELEGRAM_CACHED_CHECKPOINT,
 } from '../src/checkpoint-package-model.ts';
 import { checkpointPages } from '../src/checkpoint-package-pages.ts';
 import { newRecord } from '../src/store.ts';
@@ -32,8 +33,9 @@ for (const provider of ['claude', 'codex', 'grok', 'kilo'] as const)
 				join(h.root, 'test-agent.json'),
 				JSON.stringify(newRecord('test-agent', h.root, provider)),
 			);
-			// A persistent outage that this first failed read announces, freezing a package with its notice.
+			// A background poll announces the persistent outage before checkpoint freezes the cache.
 			await persistedOutage(h.root);
+			expect((await h.invoke(['sync'], 'timeout', '')).code).toBe(1);
 			const result = await h.invoke([], 'timeout', 'test-agent', '42', '--checkpoint');
 			expect(result.code).toBe(0);
 			const batch = JSON.parse(result.out) as Batch;
@@ -42,7 +44,7 @@ for (const provider of ['claude', 'codex', 'grok', 'kilo'] as const)
 			const current = parseCheckpointPackage(raw);
 			const old = oldReader(raw);
 			expect(current.telegramRefreshError).toBeUndefined();
-			expect(checkpointTelegramError(current)).toBe('The Telegram request timed out.');
+			expect(checkpointTelegramError(current)).toBe(TELEGRAM_CACHED_CHECKPOINT);
 			expect(oldHash(old)).toBe(checkpointHash(current));
 			expect(old.pages[0]?.receipt).toBe(batch.receipt);
 			// Positive baseline and negative envelope-extension controls exercise the frozen parser.

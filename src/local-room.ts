@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 
 import { withActiveSeatWrite } from './agent-activity.ts';
+import { assertCommunicationsOpen } from './communication-state.ts';
 import { openLocalHistory } from './local-room-segments.ts';
 import { historyReader } from './local-room-snapshot.ts';
 import { readLocalHistory, rotateCommittedEvents } from './local-room-storage.ts';
@@ -110,6 +111,7 @@ export const ROOM_TEXT_LIMIT = 4096;
 export async function appendLocalEvent(
 	input: Omit<LocalEvent, 'id' | 'at'>,
 	resolvePresence?: PresenceResolver,
+	beforePublication?: () => Promise<void>,
 ): Promise<LocalEvent> {
 	if ((!input.text.trim() && !input.image) || input.text.length > ROOM_TEXT_LIMIT)
 		throw new Error('Room messages require 1–4096 characters.');
@@ -160,10 +162,19 @@ export async function appendLocalEvent(
 		};
 		const live = await rotateCommittedEvents(events, snapshot.liveStart);
 		live.push(event);
-		const write = (): Promise<void> => atomicWrite(localRoomPath(), JSON.stringify(live));
+		const write = async (): Promise<void> => {
+			await beforePublication?.();
+			await atomicWrite(localRoomPath(), JSON.stringify(live));
+		};
 		await (input.sender.kind === 'agent' ? withActiveSeatWrite(write) : write());
 		return event;
 	});
+}
+
+export function appendLocalCommunication(
+	input: Omit<LocalEvent, 'id' | 'at'>,
+): Promise<LocalEvent> {
+	return appendLocalEvent(input, undefined, assertCommunicationsOpen);
 }
 
 /** Up to 20 events and 28,000 bytes after `after`, sliced from the snapshot by id. */

@@ -34,6 +34,7 @@ const skipPlanSchema = z
 		roomHash: hash,
 		telegram: range.extend({ key: hash }).optional(),
 		telegramHash: hash.optional(),
+		telegramRevision: hash.optional(),
 		/** Set when the Telegram refresh was incomplete: its cursor is held and nothing from it is skipped. */
 		telegramHeld: z.enum(['refresh-busy', 'request-failed']).optional(),
 		references: z.array(reference),
@@ -89,6 +90,7 @@ export function validateSkipPlan(value: unknown, owner: string): SkipPlan {
 		plan.room.count !== plan.room.through - plan.room.from ||
 		(plan.telegram && plan.telegram.through < plan.telegram.from) ||
 		Boolean(plan.telegram) !== Boolean(plan.telegramHash) ||
+		(plan.telegramRevision !== undefined && !plan.telegram) ||
 		(plan.telegramHeld !== undefined &&
 			(!plan.telegram ||
 				plan.telegram.count !== 0 ||

@@ -8,6 +8,7 @@ import {
 	checkpointHash,
 	checkpointId,
 	checkpointTelegramError,
+	checkpointTelegramRevision,
 	parseCheckpointState,
 } from './checkpoint-package-model.ts';
 import {
@@ -25,6 +26,8 @@ import { ackLocalRoom, localAgent } from './local-room-access.ts';
 import { locked, optionalText } from './mail-files.ts';
 import { recordRead } from './mail-read.ts';
 import { recoverReadProjections } from './mail-sent-status.ts';
+import { storageRoot } from './store.ts';
+import { lockTelegramConfiguration } from './telegram-api.ts';
 import { ackRoom } from './telegram.ts';
 
 function receiptError(kind: 'Invalid' | 'Unknown'): Error {
@@ -48,16 +51,25 @@ async function acknowledge(
 		state.current = { ...current, page: current.page + 1 };
 	} else {
 		if (packet.finalReceipt !== token) throw receiptError('Unknown');
-		const config = await checkpointConfig();
-		if (
-			packet.sources.telegram &&
-			(!config || telegramIdentity(config) !== packet.sources.telegram.key)
-		)
-			throw new Error(
-				'Telegram source changed during this package. Nothing was acknowledged. Restore the source before retrying the final receipt.',
-			);
-		if (packet.sources.telegram && config)
-			await ackRoom(config, String(packet.sources.telegram.through));
+		const source = packet.sources.telegram;
+		if (source && state.skippedTelegramReceipt !== token) {
+			const revision = checkpointTelegramRevision(packet);
+			await lockTelegramConfiguration(storageRoot(), async () => {
+				const config = await checkpointConfig();
+				if (
+					config &&
+					telegramIdentity(config) === source.key &&
+					(revision === undefined || config.authority?.revision === revision)
+				) {
+					await ackRoom(config, String(source.through));
+				} else {
+					// Pin the skipped outcome before local cursors move. Retrying after re-enable
+					// must not acknowledge Telegram under a receipt that already skipped it.
+					state.skippedTelegramReceipt = token;
+					await saveCheckpointState(name, state);
+				}
+			});
+		}
 		await ackLocalRoom(String(packet.sources.room.through));
 		Object.assign(state.seenHolds, packet.sources.holds);
 		state.completedPackage = packet.id;
@@ -103,6 +115,10 @@ export async function checkpoint(token?: string, work = false): Promise<Record<s
 				}
 			}
 		}
+		const receiptDisposition =
+			token !== undefined && state.skippedTelegramReceipt === token
+				? { telegramAcknowledgment: 'skipped-source-off-or-changed', telegramFresh: false }
+				: {};
 		// Do not chain a fresh package into the work package's final acknowledgement.
 		// Quiet receipts and repeated acknowledgements must still capture new arrivals.
 		if (work && completedPackage) {
@@ -112,6 +128,7 @@ export async function checkpoint(token?: string, work = false): Promise<Record<s
 				more: false,
 				sourcesRefreshed: false,
 				work: checkpointWork(true),
+				...receiptDisposition,
 			};
 		}
 		let telegramRefreshError: string | undefined;
@@ -130,20 +147,24 @@ export async function checkpoint(token?: string, work = false): Promise<Record<s
 				changed: false,
 				more: false,
 				...transport,
+				...receiptDisposition,
 			};
 		}
-		return checkpointOutput(
-			packet,
-			state,
-			paused,
-			work,
-			telegramRefreshError,
-			repeated
-				? 'acknowledged'
-				: replay && (token === undefined || emptyAcknowledgment)
-					? 'issued'
-					: undefined,
-		);
+		return {
+			...checkpointOutput(
+				packet,
+				state,
+				paused,
+				work,
+				telegramRefreshError,
+				repeated
+					? 'acknowledged'
+					: replay && (token === undefined || emptyAcknowledgment)
+						? 'issued'
+						: undefined,
+			),
+			...receiptDisposition,
+		};
 	});
 }
 

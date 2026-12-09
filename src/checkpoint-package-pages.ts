@@ -163,6 +163,8 @@ function payload(parts: Part[], context: PageContext): Record<string, unknown> {
 	const result: Record<string, unknown> = context.telegramRefreshError
 		? { telegramRefreshError: context.telegramRefreshError }
 		: {};
+	if (context.sources.telegram && context.config?.authority)
+		result.telegramConfigRevision = context.config.authority.revision;
 	if (room.length) result.room = roomPage;
 	if (telegram.length)
 		result.telegram = context.config

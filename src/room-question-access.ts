@@ -1,6 +1,6 @@
 import { communicationSend } from './communication-gate.ts';
 import { localAgent } from './local-room-access.ts';
-import { appendLocalEvent, localEvents } from './local-room.ts';
+import { appendLocalCommunication, appendLocalEvent, localEvents } from './local-room.ts';
 import { operatorOnly } from './mail-identity.ts';
 import { ROOM_CHOICE_MAX_LENGTH, type RoomQuestion } from './room-question.ts';
 
@@ -33,7 +33,7 @@ export async function askRoom(args: string[]) {
 			throw new Error(
 				`Room choice ${overlong + 1} exceeds ${ROOM_CHOICE_MAX_LENGTH} UTF-16 code units.`,
 			);
-		return appendLocalEvent({
+		return appendLocalCommunication({
 			sender: { kind: 'agent', id: name },
 			text,
 			replyTo: null,

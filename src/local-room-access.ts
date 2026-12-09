@@ -1,7 +1,7 @@
 import { communicationSend } from './communication-gate.ts';
 import { communicationState, setCommunicationPause } from './communication-state.ts';
 import { humanHibernationCommand } from './hibernation.ts';
-import { appendLocalEvent, localPage } from './local-room.ts';
+import { appendLocalCommunication, appendLocalEvent, localPage } from './local-room.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { currentAgent, operatorOnly } from './mail-identity.ts';
 import { compactLocalPage } from './room-catch-up.ts';
@@ -47,7 +47,12 @@ export async function ackLocalRoom(value: string): Promise<number> {
 export async function sendLocal(text: string, replyTo: number | null = null) {
 	const name = await localAgent();
 	return communicationSend('send the Room post', () =>
-		appendLocalEvent({ sender: { kind: 'agent', id: name }, text, replyTo, source: 'local' }),
+		appendLocalCommunication({
+			sender: { kind: 'agent', id: name },
+			text,
+			replyTo,
+			source: 'local',
+		}),
 	);
 }
 
@@ -57,7 +62,7 @@ export async function sendCliMessage(text: string) {
 		throw new Error('Room messages require 1–4096 characters.');
 	await humanHibernationCommand(text);
 	return communicationSend('send the Room post', () =>
-		appendLocalEvent({
+		appendLocalCommunication({
 			sender: { kind: 'cli', id: 'CLI' },
 			text,
 			replyTo: null,

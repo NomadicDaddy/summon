@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 import { communicationSend } from './communication-gate.ts';
-import { appendLocalEvent } from './local-room.ts';
+import { appendLocalCommunication } from './local-room.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { operatorOnly } from './mail-identity.ts';
 import { storageRoot } from './store.ts';
@@ -160,7 +160,7 @@ export async function setOperatorAway(away: boolean, cause: AwayCause): Promise<
 		if (wasAway === away) return { changed: true, view };
 		try {
 			await communicationSend('send the Room post', () =>
-				appendLocalEvent({
+				appendLocalCommunication({
 					sender: { ...AWAY_ROOM_SENDER },
 					text: awayRoomText(away),
 					replyTo: null,

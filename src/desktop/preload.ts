@@ -59,6 +59,16 @@ const bridge: TeamBridge = {
 	settings: () => ipcRenderer.invoke('team:settings') as Promise<TeamSettings>,
 	saveSettings: (value) =>
 		ipcRenderer.invoke('team:save-settings', value) as Promise<TeamSettings>,
+	telegramSettings: () =>
+		ipcRenderer.invoke('team:telegram-settings') as ReturnType<TeamBridge['telegramSettings']>,
+	checkTelegramSettings: (value) =>
+		ipcRenderer.invoke('team:check-telegram-settings', value) as ReturnType<
+			TeamBridge['checkTelegramSettings']
+		>,
+	setTelegramEnabled: (enabled) =>
+		ipcRenderer.invoke('team:set-telegram-enabled', enabled) as ReturnType<
+			TeamBridge['setTelegramEnabled']
+		>,
 	macros: () => ipcRenderer.invoke('team:macros') as Promise<TeamMacro[]>,
 	saveMacros: (value) => ipcRenderer.invoke('team:save-macros', value) as Promise<TeamMacro[]>,
 	openProjectPage: () => ipcRenderer.invoke('team:open-project-page') as Promise<void>,

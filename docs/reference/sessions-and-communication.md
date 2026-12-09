@@ -37,12 +37,19 @@ what you need and let the teammate with the relevant expertise respond. No speci
 Teammates announce ownership, discuss competing claims, agree on one owner, and ask you if they cannot
 agree. Casual conversation remains context rather than automatically becoming work.
 
-Create `~/.summon/team-default/integrations/telegram.json` (or under `SUMMON_HOME`) locally with string
-fields `botToken` and `chatId`. Use your Telegram bot token and the numeric destination chat ID.
-Keep this credential file private and outside the repository. Teammate CLIs can still read it; see
-the [credential and environment boundaries](../../SECURITY.md#known-boundaries). Start a chat with your bot in Telegram
-before using it. `summon --telegram status` checks configuration without displaying credentials or
-sending a message. Agents discover the skill through their startup instructions and `--skills status`.
+Start a chat with your bot in Telegram. In **Team Maintenance → Team → Telegram**, enter the bot
+token and the numeric destination chat ID, choose **Check and save**, then turn on **Use Telegram**.
+The check verifies the bot and chat without posting. Leave the token field blank to keep the saved
+token. For a group, enter the negative chat ID and list each allowed Telegram user ID on its own line.
+The window reports Connected after a successful poll of the current settings within 60 seconds.
+Turning Telegram off stops new Telegram polling and sends for this team and preserves history and
+saved read positions for later use.
+
+Existing installations can use the private file `integrations/telegram.json` under the selected
+team store. Keep the credential file outside the repository. Teammate CLIs can still read it. See
+the [credential and environment boundaries](../../SECURITY.md#known-boundaries).
+`summon --telegram status` checks configuration without displaying credentials or sending a message.
+Agents discover the skill through their startup instructions and `--skills status`.
 
 On POSIX, configuration reads restrict this file to mode `0600` and its directory to `0700`, and
 refuse linked files or directories. Windows continues to rely on the user profile's ACLs.
@@ -202,9 +209,12 @@ continues; suppressed receipts and blocked sends are not queued to burst out aft
 is retained. This stops communications, not ongoing project work. Messages already in flight cannot
 be recalled. Enforcement covers summon commands, not arbitrary third-party tools or direct file edits.
 
-With Telegram configured, sends first fetch pending human signals. Remote request failures warn
-and allow local work using the recorded communication state, halt or proceed; a halt that has not
-yet reached Summon cannot be enforced during the outage. An undrained backlog or invalid local state still refuses sends.
+With Telegram enabled, local sends allow up to two seconds to wait for the shared poll and fetch
+pending human signals. During an outage or when Telegram is off, local sends use the recorded
+communication state. A known undrained backlog or invalid local safety state still refuses the send.
+Ordinary checkpoints use cached Telegram history and identify that coverage. If the integration was
+turned off or replaced after a package was frozen, its final receipt commits the local positions and
+reports that Telegram acknowledgement was skipped.
 Actual Telegram sends still wait for the poll lock and require a successful refresh before
 attempting delivery; the local fallback does not relax their remote checks.
 Run the optional `--telegram watch` to observe signals continuously. A local halt cannot be

@@ -5,7 +5,7 @@ import type { LocalEvent } from './local-room.ts';
 
 import { communicationSend } from './communication-gate.ts';
 import { openLocalHistory } from './local-room-segments.ts';
-import { appendLocalEvent, localRoomPath, scanLocalEvents } from './local-room.ts';
+import { appendLocalCommunication, localRoomPath, scanLocalEvents } from './local-room.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { operatorOnly } from './mail-identity.ts';
 import { teamWindowRuntime } from './team-startup.ts';
@@ -125,7 +125,7 @@ export async function saveAutoHeadDownSetting(enabled: boolean): Promise<AutoHea
 			changedAt: new Date().toISOString(),
 		};
 		const event = await communicationSend('send the Room post', () =>
-			appendLocalEvent({
+			appendLocalCommunication({
 				sender: { kind: 'user', id: 'operator' },
 				text: settingText(next),
 				replyTo: null,
@@ -154,7 +154,7 @@ function autoGrantText(name: string, grant: GrantDetails): string {
 
 export async function appendAutoGrant(name: string, grant: GrantDetails): Promise<LocalEvent> {
 	return communicationSend('send the Room post', () =>
-		appendLocalEvent({
+		appendLocalCommunication({
 			sender: { kind: 'agent', id: name },
 			text: autoGrantText(name, grant),
 			replyTo: null,

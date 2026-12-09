@@ -5,7 +5,13 @@ import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { currentAgent, operatorOnly } from './mail-identity.ts';
 import { roomCursor as integer } from './room-cursor.ts';
 import { loadAgent } from './store.ts';
-import { telegramConfig, type TelegramConfig, telegramRequest } from './telegram-api.ts';
+import {
+	optionalTelegramConfig,
+	telegramConfig,
+	type TelegramConfig,
+	telegramRequest,
+	withCurrentTelegram,
+} from './telegram-api.ts';
 import { roomCursorPath as cursorPath, roomDeliveryStatus } from './telegram-live.ts';
 import { recordRoomEvent, type RoomEvent, roomEvents } from './telegram-room.ts';
 import { syncTelegram } from './telegram-sync.ts';
@@ -106,13 +112,15 @@ async function send(
 	)
 		throw new Error('Telegram returned an unexpected receipt. Check the chat before retrying.');
 	try {
-		await recordRoomEvent(config, {
-			messageId: Number(result.message_id),
-			sender: { kind: 'agent', id: slug },
-			text: toUser ? `📣 FOR YOU\n\n${text.trim()}` : text.trim(),
-			replyTo,
-			...(localReplyTo === undefined ? {} : { localReplyTo }),
-		});
+		await withCurrentTelegram(config, () =>
+			recordRoomEvent(config, {
+				messageId: Number(result.message_id),
+				sender: { kind: 'agent', id: slug },
+				text: toUser ? `📣 FOR YOU\n\n${text.trim()}` : text.trim(),
+				replyTo,
+				...(localReplyTo === undefined ? {} : { localReplyTo }),
+			}),
+		);
 	} catch {
 		const recorded = await roomEvents(config)
 			.then((events) => events.some((event) => event.messageId === Number(result.message_id)))
@@ -142,7 +150,7 @@ export async function sendRoomReply(localReplyTo: number, text: string): Promise
 	await send(config, text, telegramTarget?.messageId ?? null, true, localReplyTo);
 }
 
-async function watch(config: TelegramConfig): Promise<void> {
+async function watch(): Promise<void> {
 	operatorOnly();
 	const controller = new AbortController();
 	const stopped = (): boolean => controller.signal.aborted;
@@ -158,7 +166,8 @@ async function watch(config: TelegramConfig): Promise<void> {
 		while (!stopped()) {
 			let wait = 2000;
 			try {
-				const count = await syncTelegram(config);
+				const config = await optionalTelegramConfig();
+				const count = config ? await syncTelegram(config) : 0;
 				if (count) console.log(`Recorded ${count} room message(s).`);
 				failures = 0;
 				lastError = '';
@@ -198,12 +207,17 @@ export async function telegramCommand(args: string[]): Promise<void> {
 		return;
 	}
 	if (action === 'ack' && args.length === 2 && first) {
-		const cursor = await ackRoom(await telegramConfig(), first);
+		const config = await telegramConfig();
+		const cursor = await withCurrentTelegram(config, () => ackRoom(config, first));
 		console.log(`Room read through ${cursor}. This does not mean work was performed.`);
 		return;
 	}
 	if (args.length === 1 && action === 'status') {
-		const config = await telegramConfig();
+		const config = await optionalTelegramConfig();
+		if (!config) {
+			console.log('Telegram is off or not configured for this team.');
+			return;
+		}
 		console.log(
 			`Telegram configured for ${Number(config.chatId) > 0 ? 'your existing private bot chat' : 'a group room'}. Credentials and connectivity have not been verified.`,
 		);
@@ -222,7 +236,7 @@ export async function telegramCommand(args: string[]): Promise<void> {
 		return;
 	}
 	if (args.length === 1 && action === 'watch') {
-		await watch(await telegramConfig());
+		await watch();
 		return;
 	}
 	throw new Error(usage);

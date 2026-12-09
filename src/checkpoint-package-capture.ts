@@ -1,17 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { lstat } from 'node:fs/promises';
-import { join } from 'node:path';
 
 import type { CheckpointPackage, CheckpointState } from './checkpoint-package-model.ts';
 import type { CheckpointInput } from './checkpoint-package-pages.ts';
 import type { TelegramConfig } from './telegram-api.ts';
 
-import { checkpointHash } from './checkpoint-package-model.ts';
+import { checkpointHash, TELEGRAM_CACHED_CHECKPOINT } from './checkpoint-package-model.ts';
 import { checkpointPages } from './checkpoint-package-pages.ts';
 import { communicationState } from './communication-state.ts';
 import { cachedLocalEvents } from './local-room.ts';
 import { ownHolds } from './mail-attention.ts';
-import { missing, optionalText } from './mail-files.ts';
+import { optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { readIndexedChunk } from './mail-read-index.ts';
 import { readMailIndex, statePath } from './mail-read.ts';
@@ -21,31 +19,16 @@ import { localCursorPath, roomCursor } from './room-cursor.ts';
 import { roomImagePath } from './room-image.ts';
 import { answerRecipient } from './room-question.ts';
 import { addressedTo } from './room-wake.ts';
-import { storageRoot } from './store.ts';
 import { readTeamStartup } from './team-startup.ts';
-import { telegramConfig } from './telegram-api.ts';
+import { optionalTelegramConfig } from './telegram-api.ts';
 import { roomCursorPath } from './telegram-live.ts';
-import { refreshTelegramForLocal } from './telegram-local-refresh.ts';
 import { roomEvents } from './telegram-room.ts';
 
 export function telegramIdentity(config: TelegramConfig): string {
 	return checkpointHash([config.botToken.split(':')[0], config.chatId]);
 }
 
-export async function checkpointConfig(readOnly = false): Promise<TelegramConfig | undefined> {
-	if (!readOnly)
-		return (await optionalText(join(storageRoot(), 'integrations', 'telegram.json')))
-			? telegramConfig()
-			: undefined;
-	// Do not read config bytes before the secure handle check or repair permissions in this view.
-	const exists = await lstat(join(storageRoot(), 'integrations', 'telegram.json')).catch(
-		(error: unknown) => {
-			if (missing(error)) return undefined;
-			throw error;
-		},
-	);
-	return exists ? telegramConfig(readOnly) : undefined;
-}
+export const checkpointConfig = optionalTelegramConfig;
 
 /** Capture each source once; arrivals after its boundary belong to the next package. */
 export async function captureCheckpoint(
@@ -55,12 +38,8 @@ export async function captureCheckpoint(
 ): Promise<CheckpointPackage> {
 	ownMailbox(name);
 	const config = await checkpointConfig();
-	let telegramRefreshError: string | undefined;
-	if (config)
-		await refreshTelegramForLocal(config, false, (reason) => {
-			telegramRefreshError = reason;
-			onTelegramUnavailable(reason);
-		});
+	const telegramRefreshError = config ? TELEGRAM_CACHED_CHECKPOINT : undefined;
+	if (telegramRefreshError) onTelegramUnavailable(telegramRefreshError);
 	const history = await cachedLocalEvents();
 	const from = roomCursor((await optionalText(localCursorPath(name))) ?? '0');
 	const sources: CheckpointPackage['sources'] = {
@@ -91,7 +70,11 @@ export async function captureCheckpoint(
 		const after = roomCursor((await optionalText(roomCursorPath(config, name))) ?? '0');
 		const through = events.at(-1)?.sequence ?? 0;
 		if (after > through) throw new Error('Telegram cursor exceeds frozen history.');
-		sources.telegram = { from: after, through, key: telegramIdentity(config) };
+		sources.telegram = {
+			from: after,
+			through,
+			key: telegramIdentity(config),
+		};
 		for (const event of events.filter((item) => item.sequence > after)) {
 			const own = event.sender.kind === 'agent' && event.sender.id === name;
 			const parent = events.find((item) => item.messageId === event.replyTo);

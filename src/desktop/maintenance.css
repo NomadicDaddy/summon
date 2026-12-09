@@ -179,6 +179,16 @@
 	padding: 10px;
 	overflow-wrap: anywhere;
 }
+#maintenance #maint-telegram-form .maint-hint,
+#maintenance #maint-telegram-scope {
+	margin: 5px 0 12px;
+}
+#maint-telegram-form [role='alert'] {
+	color: var(--warn);
+}
+#maintenance #maint-telegram-form p:empty {
+	margin: 0;
+}
 #maint-removal {
 	margin-top: 24px;
 	border-top: 1px solid var(--line-stronger);

@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
 import type { CommunicationSendTiming } from '../src/communication-gate.ts';
 
 import { communicationSend } from '../src/communication-gate.ts';
-import { communicationState } from '../src/communication-state.ts';
+import { communicationState, setCommunicationPause } from '../src/communication-state.ts';
+import { sendCliMessage } from '../src/local-room-access.ts';
+import { localRoomPath } from '../src/local-room.ts';
+import { locked } from '../src/mail-files.ts';
 import {
 	refreshTelegramForLocal,
 	type TelegramUnavailable,
@@ -37,9 +40,9 @@ afterEach(async () => {
 	await fixture.dispose();
 });
 
-async function until(check: () => boolean): Promise<void> {
+async function until(check: () => boolean | Promise<boolean>): Promise<void> {
 	for (let attempt = 0; attempt < 50; attempt++) {
-		if (check()) return;
+		if (await check()) return;
 		await Bun.sleep(20);
 	}
 	throw new Error('Telegram poll did not begin.');
@@ -119,6 +122,112 @@ test('publication failure retains both timings and the original error', async ()
 	expect(timing.publishMs).toBeGreaterThanOrEqual(0);
 });
 
+test('a local Room publisher rechecks Halt after waiting on the Room lock', async () => {
+	globalThis.fetch = Object.assign(
+		() => Promise.resolve(Response.json({ ok: true, result: [] })),
+		{ preconnect: originalFetch.preconnect },
+	);
+	const acquired = Promise.withResolvers<boolean>();
+	const release = Promise.withResolvers<boolean>();
+	const path = localRoomPath();
+	const holding = locked(`${path}.lock`, async () => {
+		acquired.resolve(true);
+		await release.promise;
+	});
+	await acquired.promise;
+	const sending = sendCliMessage('queued').catch((failure: unknown) => failure);
+	try {
+		await until(
+			async () =>
+				(await readdir(dirname(path))).filter(
+					(name) => name.startsWith('events.json.lock.') && name.endsWith('.pending'),
+				).length === 2,
+		);
+		await setCommunicationPause(true, 'cli');
+	} finally {
+		release.resolve(true);
+		await holding;
+	}
+	expect(String(await sending)).toContain('Halt:');
+	expect(await Bun.file(path).exists()).toBe(false);
+});
+
+test('lock wait and fetch share one deadline and a temporary deadline does not suppress recovery', async () => {
+	const first = Promise.withResolvers<Response>();
+	const release = Promise.withResolvers<boolean>();
+	let requests = 0;
+	const restore = setTimeout(() => first.resolve(Response.json({ ok: true, result: [] })), 1250);
+	globalThis.fetch = Object.assign(
+		(_url: Parameters<typeof fetch>[0], options?: RequestInit) => {
+			requests++;
+			if (requests === 1) return first.promise;
+			if (requests === 2) {
+				return new Promise<Response>((_resolve, reject) => {
+					const signal = options?.signal;
+					signal?.addEventListener(
+						'abort',
+						() => {
+							release.resolve(true);
+							reject(signal.reason as Error);
+						},
+						{ once: true },
+					);
+				});
+			}
+			return Promise.resolve(Response.json({ ok: true, result: [] }));
+		},
+		{ preconnect: originalFetch.preconnect },
+	);
+	const polling = syncTelegram(config);
+	try {
+		await until(() => requests === 1);
+		const timing: CommunicationSendTiming = {};
+		await communicationSend('send the Room post', () => Promise.resolve(), timing);
+		await release.promise;
+		expect(requests).toBe(2);
+		expect(timing.guardMs).toBeGreaterThanOrEqual(1800);
+		expect(timing.guardMs).toBeLessThan(2700);
+		await communicationSend('send the Room post', () => Promise.resolve());
+		expect(requests).toBe(3);
+	} finally {
+		clearTimeout(restore);
+		first.resolve(Response.json({ ok: true, result: [] }));
+		await polling;
+	}
+}, 8000);
+
+test('a failed continuation refuses publication after a full batch', async () => {
+	let requests = 0;
+	globalThis.fetch = Object.assign(
+		(_url: Parameters<typeof fetch>[0], options?: RequestInit) => {
+			requests++;
+			if (requests === 1)
+				return Promise.resolve(
+					Response.json({
+						ok: true,
+						result: Array.from({ length: 100 }, (_, index) => ({ update_id: index })),
+					}),
+				);
+			return new Promise<Response>((_resolve, reject) => {
+				const signal = options?.signal;
+				signal?.addEventListener('abort', () => reject(signal.reason as Error), {
+					once: true,
+				});
+			});
+		},
+		{ preconnect: originalFetch.preconnect },
+	);
+	let published = false;
+	const result = await communicationSend('send the Room post', () => {
+		published = true;
+		return Promise.resolve();
+	}).catch((failure: unknown) => failure);
+	expect(String(result)).toContain('Telegram backlog is not drained');
+	expect(requests).toBe(2);
+	expect(published).toBe(false);
+	expect(await fixture.read('integrations/telegram-state/123/backlog')).toBe('pending');
+}, 8000);
+
 test('a read reports cached-only promptly while another poll is still pending', async () => {
 	const first = Promise.withResolvers<Response>();
 	let requests = 0;
@@ -162,7 +271,8 @@ test('a local send reports cached-only after its bounded wait expires', async ()
 	await refreshTelegramForLocal(config, true, (_reason, kind) => {
 		unavailable.push(kind);
 	});
-	expect(Date.now() - started).toBeGreaterThan(6_000);
+	expect(Date.now() - started).toBeGreaterThanOrEqual(1800);
+	expect(Date.now() - started).toBeLessThan(2700);
 	expect(unavailable).toEqual(['refresh-busy']);
 	expect(requests).toBe(0);
 }, 15_000);

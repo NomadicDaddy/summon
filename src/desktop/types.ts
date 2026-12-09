@@ -20,6 +20,11 @@ import type { Provider } from '../store.ts';
 import type { TeamMacro } from '../team-macros.ts';
 import type { TeamSettings } from '../team-settings.ts';
 import type { GallerySnapshot } from '../teammate-templates.ts';
+import type {
+	TelegramSettingsDraft,
+	TelegramSettingsResult,
+	TelegramSettingsView,
+} from '../telegram-settings.ts';
 import type { CliStatus } from './cli-status.ts';
 import type { PaneSwitchDiagnostic } from './mention-scan-metrics.ts';
 import type { NotificationPauseView } from './notification-pause.ts';
@@ -161,6 +166,9 @@ export interface TeamBridge {
 	chooseFolder: () => Promise<string | null>;
 	settings: () => Promise<TeamSettings>;
 	saveSettings: (value: Partial<TeamSettings>) => Promise<TeamSettings>;
+	telegramSettings: () => Promise<TelegramSettingsView>;
+	checkTelegramSettings: (value: TelegramSettingsDraft) => Promise<TelegramSettingsResult>;
+	setTelegramEnabled: (enabled: boolean) => Promise<TelegramSettingsResult>;
 	macros: () => Promise<TeamMacro[]>;
 	saveMacros: (value: TeamMacro[]) => Promise<TeamMacro[]>;
 	openProjectPage: () => Promise<void>;

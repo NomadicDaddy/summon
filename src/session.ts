@@ -37,6 +37,7 @@ import {
 	storageRoot,
 	updateAgentRecord,
 } from './store.ts';
+import { optionalTelegramConfig } from './telegram-api.ts';
 import { assertNonElevated } from './windows-integrity.ts';
 
 export async function runSession(
@@ -103,8 +104,9 @@ async function runLockedSession(
 	if (claudeMode && record.provider !== 'claude')
 		throw new Error('--claude-mail-channel requires a Claude agent.');
 	const hasRoom =
-		(await Bun.file(resolve(storageRoot(), 'integrations', 'telegram.json')).exists()) ||
-		(await Bun.file(resolve(storageRoot(), 'room', 'events.json')).exists());
+		record.provider === 'claude' &&
+		((await Bun.file(resolve(storageRoot(), 'room', 'events.json')).exists()) ||
+			Boolean(await optionalTelegramConfig().catch(() => undefined)));
 	const enableClaudeChannel =
 		record.provider === 'claude' &&
 		claudeMode !== 'checkpoint' &&

@@ -20,6 +20,7 @@ import {
 	boardSnapshotSchema,
 } from './board-model.ts';
 import { communicationSend } from './communication-gate.ts';
+import { assertCommunicationsOpen } from './communication-state.ts';
 import { atomicWrite, locked, missing, optionalText } from './mail-files.ts';
 import { currentAgent, messageId } from './mail-identity.ts';
 import { roomCache } from './room-cache.ts';
@@ -224,6 +225,7 @@ async function mutate(id: string | null, revision: number, value: unknown): Prom
 				const serialized = JSON.stringify(data);
 				if (Buffer.byteLength(serialized) > MAX_BYTES)
 					throw new Error('Board storage limit reached; history was not discarded.');
+				await assertCommunicationsOpen();
 				await atomicWrite(boardPath(), serialized);
 				return { revision: data.revision, items: data.items };
 			}),
@@ -265,6 +267,7 @@ export async function addBoardComment(id: string, body: unknown): Promise<BoardS
 				const serialized = JSON.stringify(data);
 				if (Buffer.byteLength(serialized) > MAX_BYTES)
 					throw new Error('Board storage limit reached; the comment was not added.');
+				await assertCommunicationsOpen();
 				await atomicWrite(boardPath(), serialized);
 				return { revision: data.revision, items: data.items };
 			}),

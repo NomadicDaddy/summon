@@ -1,5 +1,3 @@
-import { join } from 'node:path';
-
 import type { WakeTarget } from './wake-part.ts';
 
 import { checkpointHash } from './checkpoint-package-model.ts';
@@ -11,8 +9,7 @@ import { responseMailInventory } from './response-watchdog-mail.ts';
 import { localCursorPath, roomCursor } from './room-cursor.ts';
 import { receivesRoutineRoom } from './room-wake-policy.ts';
 import { roomWakeImmediate } from './room-wake.ts';
-import { storageRoot } from './store.ts';
-import { telegramConfig } from './telegram-api.ts';
+import { optionalTelegramConfig } from './telegram-api.ts';
 import { roomCursorPath } from './telegram-live.ts';
 import { roomEvents } from './telegram-room.ts';
 import { wakeTargetRead } from './wake-read-proof.ts';
@@ -79,8 +76,8 @@ export async function responseInventory(name: string, nonce: string, addressedOn
 			.map((event) => ({ source: 'room', key: 'local', through: event.id, ids: [] }));
 	});
 	await collect('telegram', async () => {
-		if (!(await optionalText(join(storageRoot(), 'integrations', 'telegram.json')))) return [];
-		const config = await telegramConfig();
+		const config = await optionalTelegramConfig();
+		if (!config) return [];
 		const read = roomCursor((await optionalText(roomCursorPath(config, name))) ?? '0');
 		const key = checkpointHash([config.botToken.split(':')[0], config.chatId]);
 		const events = await roomEvents(config);

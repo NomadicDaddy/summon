@@ -1,12 +1,11 @@
 import { dirname, join } from 'node:path';
 
 import { localRoomPath } from './local-room.ts';
-import { optionalText } from './mail-files.ts';
 import { runtimePath } from './mail-session.ts';
 import { mailboxPath } from './mailbox.ts';
 import { slotGrantFile } from './slot-grant.ts';
 import { storageRoot } from './store.ts';
-import { telegramConfig } from './telegram-api.ts';
+import { optionalTelegramConfig } from './telegram-api.ts';
 import { roomRoot } from './telegram-room.ts';
 
 export interface ReceiverWatchSource {
@@ -46,18 +45,22 @@ export async function receiverWatchSources(name: string): Promise<ReceiverWatchS
 			accept: (file) => !file || file === 'operator-view.json',
 		},
 		{ directory: join(root, 'settings'), accept: (file) => !file || file === 'room-wake.json' },
+		{
+			directory: join(root, 'integrations'),
+			accept: (file) => !file || file === 'telegram.json',
+		},
 		{ directory: root, accept: (file) => !file || file === `${name}.json` },
 	];
-	if (await optionalText(join(root, 'integrations', 'telegram.json'))) {
-		try {
-			const config = await telegramConfig();
+	try {
+		const config = await optionalTelegramConfig();
+		if (config) {
 			sources.push({
 				directory: roomRoot(config),
 				accept: (file) => !file || file === 'events.json',
 			});
-		} catch {
-			// The coordinator reports the invalid integration; local watches still start.
 		}
+	} catch {
+		// The coordinator reports the invalid integration; local watches still start.
 	}
 	return sources;
 }

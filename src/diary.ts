@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { readActivity, withActiveSeatWrite } from './agent-activity.ts';
 import { readBoard } from './board.ts';
 import { communicationSend } from './communication-gate.ts';
+import { assertCommunicationsOpen } from './communication-state.ts';
 import { DIARY_MAX_BYTES, diaryDocument, diaryEntry, diaryFields } from './diary-model.ts';
 import { localEvents } from './local-room.ts';
 import { atomicWrite, locked, missing, optionalText } from './mail-files.ts';
@@ -92,6 +93,7 @@ export async function addDiary(value: unknown): Promise<DiaryEntry> {
 				const raw = JSON.stringify({ version: 1, entries: [...saved, item] });
 				if (Buffer.byteLength(raw) > DIARY_MAX_BYTES)
 					throw new Error('Diary storage exceeds its safety limit.');
+				await assertCommunicationsOpen();
 				await atomicWrite(diaryPath(), raw);
 				return item;
 			}),

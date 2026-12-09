@@ -28,7 +28,7 @@ interface RoomState {
 
 export function telegramRoot(config: TelegramConfig): string {
 	return join(
-		storageRoot(),
+		config.authority?.root ?? storageRoot(),
 		'integrations',
 		'telegram-state',
 		config.botToken.split(':')[0] ?? '',

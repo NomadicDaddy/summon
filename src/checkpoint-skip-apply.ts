@@ -18,6 +18,7 @@ import { cachedLocalEvents } from './local-room.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { runtimePath } from './mail-session.ts';
 import { localCursorPath, roomCursor } from './room-cursor.ts';
+import { withCurrentTelegram } from './telegram-api.ts';
 import { roomCursorPath } from './telegram-live.ts';
 import { roomEvents } from './telegram-room.ts';
 import { ackRoom } from './telegram.ts';
@@ -63,7 +64,11 @@ export async function applyCatchUp(name: string, id: string) {
 					'Checkpoint changed after the preview. Nothing further was skipped; prepare a new plan.',
 				);
 			const config = await checkpointConfig(true);
-			if ((config ? telegramIdentity(config) : undefined) !== plan.telegram?.key)
+			if (
+				(config ? telegramIdentity(config) : undefined) !== plan.telegram?.key ||
+				(plan.telegramRevision !== undefined &&
+					config?.authority?.revision !== plan.telegramRevision)
+			)
 				throw new Error('Telegram source changed. No further cursor changes were made.');
 			const history = await cachedLocalEvents();
 			const remoteHistory = config ? await roomEvents(config) : [];
@@ -93,11 +98,15 @@ export async function applyCatchUp(name: string, id: string) {
 					'History cursor changed after the preview. Nothing further was skipped.',
 				);
 			const intent: SkipProgress = { version: 1, id, sha256: digest, phase: 'applying' };
-			await atomicWrite(skipPath(name), JSON.stringify(intent));
 			// Never pass an unshown page receipt or call recordRead here. Direct mail/holds are untouched.
 			// A held Telegram range skips nothing, so its cursor is not touched.
-			if (config && plan.telegram && plan.telegram.count > 0)
-				await ackRoom(config, String(plan.telegram.through));
+			const remoteRange = plan.telegram;
+			if (config && remoteRange && remoteRange.count > 0) {
+				await withCurrentTelegram(config, async () => {
+					await atomicWrite(skipPath(name), JSON.stringify(intent));
+					await ackRoom(config, String(remoteRange.through));
+				});
+			} else await atomicWrite(skipPath(name), JSON.stringify(intent));
 			await ackLocalRoom(String(plan.room.through));
 			await saveCheckpointState(name, next);
 			await atomicWrite(

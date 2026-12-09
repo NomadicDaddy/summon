@@ -564,6 +564,78 @@
 							until ended.
 						</p>
 					</div>
+					<section aria-labelledby="maint-telegram-heading">
+						<h3 class="maint-group" id="maint-telegram-heading">
+							Telegram
+							<span
+								id="maint-telegram-status"
+								class="cli-setup-summary"
+								role="status"
+							></span>
+						</h3>
+						<p class="maint-hint" id="maint-telegram-scope">
+							Applies to this team only.
+						</p>
+						<label class="maint-setting">
+							<input
+								id="maint-telegram-enabled"
+								type="checkbox"
+								aria-describedby="maint-telegram-scope"
+								disabled
+							/>
+							Use Telegram
+						</label>
+						<form id="maint-telegram-form">
+							<label for="maint-telegram-token">Bot token</label>
+							<input
+								id="maint-telegram-token"
+								type="password"
+								autocomplete="off"
+								spellcheck="false"
+								maxlength="512"
+								aria-describedby="maint-telegram-token-hint maint-telegram-token-error"
+							/>
+							<p class="maint-hint" id="maint-telegram-token-hint">
+								Leave blank to keep the saved token.
+							</p>
+							<p class="maint-hint" id="maint-telegram-token-error" role="alert"></p>
+							<label for="maint-telegram-chat">Chat ID</label>
+							<input
+								id="maint-telegram-chat"
+								type="text"
+								maxlength="24"
+								aria-describedby="maint-telegram-chat-hint maint-telegram-chat-error"
+							/>
+							<p class="maint-hint" id="maint-telegram-chat-hint">
+								Use the leading minus on a group chat ID.
+							</p>
+							<p class="maint-hint" id="maint-telegram-chat-error" role="alert"></p>
+							<label for="maint-telegram-users">Allowed Telegram user IDs</label>
+							<textarea
+								id="maint-telegram-users"
+								rows="3"
+								maxlength="4096"
+								aria-describedby="maint-telegram-users-hint maint-telegram-users-error"
+							></textarea>
+							<p class="maint-hint" id="maint-telegram-users-hint">
+								Enter one numeric Telegram user ID per line. Required for groups. A
+								blank list in a private chat uses the chat ID.
+							</p>
+							<p class="maint-hint" id="maint-telegram-users-error" role="alert"></p>
+							<p class="maint-hint" id="maint-telegram-check-hint">
+								Summon checks the bot and chat with Telegram before saving.
+							</p>
+							<button
+								type="submit"
+								id="maint-telegram-check"
+								aria-describedby="maint-telegram-check-hint"
+							>
+								Check and save
+							</button>
+							<p class="maint-hint" id="maint-telegram-verified" role="status"></p>
+							<p class="maint-hint" id="maint-telegram-form-error" role="alert"></p>
+						</form>
+					</section>
 					<h3 class="maint-group">Display</h3>
 					<label class="maint-setting">
 						<input id="maint-show-coverage" type="checkbox" checked />

@@ -103,22 +103,26 @@ export async function locked<T>(
 	path: string,
 	operation: () => Promise<T>,
 	attempts = DEFAULT_LOCK_ATTEMPTS,
+	signal?: AbortSignal,
 ): Promise<T> {
+	signal?.throwIfAborted();
 	await mkdir(dirname(path), { recursive: true, mode: 0o700 });
 	const owner = JSON.stringify({ pid: process.pid, nonce: randomUUID() });
 	const candidate = `${path}.${randomUUID()}.pending`;
 	await writeFile(candidate, owner, { flag: 'wx', mode: 0o600 });
 	try {
 		for (let attempt = 0; attempt < attempts; attempt += 1) {
+			signal?.throwIfAborted();
 			try {
 				await lockFileOperation(() => link(candidate, path));
 			} catch (error: unknown) {
 				if (errorCode(error) !== 'EEXIST') throw error;
 				await recoverLock(path);
-				if (attempt + 1 < attempts) await delay(25);
+				if (attempt + 1 < attempts) await delay(25, undefined, { signal });
 				continue;
 			}
 			try {
+				signal?.throwIfAborted();
 				return await operation();
 			} finally {
 				await lockFileOperation(() => unlink(path));
