@@ -96,15 +96,16 @@ held until then.
 | `send`   |                         | Clicks Send. The post goes to the fabricated room. |
 | `wait`   |                         | Nothing; holds the screen.                         |
 
-Screens are `teamRoom`, `board`, `diary`, `repos`, `schedules` and `maintenance`. The one target is
-`composer`. Scripts name screens, seats and targets, never selectors or coordinates. An unknown
-action, screen, seat or target, a step out of time order, typing that would run into the next
-step, or an element that is not shown stops the run with the step named.
+Screens are `teamRoom`, `board`, `diary`, `repos` and `schedules`. The one target is `composer`.
+Scripts name screens, seats and targets, never selectors or coordinates. An unknown action, screen,
+seat or target, a step out of time order, typing that would run into the next step, or an element
+that is not shown stops the run with the step named.
 
-Three screens need care in a video meant for others, and `demo-90s.json` leaves them out:
+Maintenance is refused by name. It opens as a modal over the roster and hides the `simulated` mark
+for as long as it is open, and the mark has to show in every frame.
 
-- `maintenance` opens as a modal over the roster, which hides the `simulated` mark for as long as
-  it is open, so a frame of it breaks the rule that the mark shows in every frame.
+Two screens need care in a video meant for others, and `demo-90s.json` leaves them out:
+
 - `repos` lists the seats' working folder, `/projects/simulated-app`, which does not exist, so it
   shows a "no such file or directory" error with a real drive letter.
 - `diary` is empty, because the store seeds no diary entries.

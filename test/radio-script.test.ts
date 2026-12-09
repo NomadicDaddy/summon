@@ -32,6 +32,11 @@ test('an unknown action, screen, target or seat stops with the step named', () =
 	expect(() => parseScript(withStep(0, { at: 0, do: 'open', screen: 'telegram' }))).toThrow(
 		/^step 0 \(open\): screen/,
 	);
+	// Maintenance's modal hides the Simulated team mark (spec 3), so it is refused by name.
+	for (const action of ['open', 'close'])
+		expect(() =>
+			parseScript(withStep(0, { at: 0, do: action, screen: 'maintenance' })),
+		).toThrow(/^step 0 \((open|close)\): Maintenance is not a Radio screen/);
 	expect(() =>
 		parseScript(withStep(TYPE, { at: 18, do: 'type', target: 'title', text: 'Hi', cps: 10 })),
 	).toThrow(/^step 4 \(type\): target/);

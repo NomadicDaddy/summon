@@ -6,7 +6,9 @@ import { z } from 'zod';
 import { boardStates } from '../../src/board-states.ts';
 import { providers } from '../../src/store.ts';
 
-export const screens = ['teamRoom', 'board', 'diary', 'repos', 'schedules', 'maintenance'] as const;
+// Maintenance is left out on purpose: it opens as a modal over the roster and hides the Simulated
+// team mark, which spec 3 requires in every frame of every run.
+export const screens = ['teamRoom', 'board', 'diary', 'repos', 'schedules'] as const;
 export type Screen = (typeof screens)[number];
 const targets = ['composer'] as const;
 
@@ -115,7 +117,16 @@ export function parseScript(raw: unknown): Script {
 	if (!Array.isArray(steps) || steps.length === 0) throw new Error('The script needs steps.');
 	const seats = new Set(storeResult.data.seats.map((entry) => entry.name.toLowerCase()));
 	const parsed: Step[] = [];
-	for (const [index, value] of steps.entries()) {
+	for (const [index, value] of (steps as unknown[]).entries()) {
+		if (
+			value &&
+			typeof value === 'object' &&
+			'screen' in value &&
+			value.screen === 'maintenance'
+		)
+			throw new Error(
+				`${describe(index, value)}: Maintenance is not a Radio screen; its modal hides the Simulated team mark.`,
+			);
 		const result = stepSchema.safeParse(value);
 		if (!result.success)
 			throw new Error(`${describe(index, value)}: ${issueText(result.error)}`);

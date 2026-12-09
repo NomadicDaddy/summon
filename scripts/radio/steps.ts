@@ -12,7 +12,6 @@ const SCREENS: Record<Screen, { open: string; close: string; shown: string }> = 
 	diary: { open: '#diary-toggle', close: '#diary-toggle', shown: '#diary' },
 	repos: { open: '#repos-toggle', close: '#repos-toggle', shown: '#repos' },
 	schedules: { open: '#schedules-toggle', close: '#schedules-toggle', shown: '#schedules' },
-	maintenance: { open: '#maintenance-toggle', close: '#maint-close', shown: '#maintenance' },
 };
 const TARGETS = { composer: '#room-text' } as const;
 const SEND = '#room-send';
