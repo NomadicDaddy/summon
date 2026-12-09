@@ -10,6 +10,7 @@ import { prepareCatchUp } from '../src/checkpoint-skip-capture.ts';
 import { skipProgress, skipProgressPath } from '../src/checkpoint-skip-progress.ts';
 import { loadSkipPlan, saveSkipPlan, skipBody } from '../src/checkpoint-skip-store.ts';
 import { holdMessage } from '../src/mail-attention.ts';
+import { locked } from '../src/mail-files.ts';
 import { confirmMessage, readOwnChunk } from '../src/mail-read.ts';
 import { sendMessage } from '../src/mailbox.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
@@ -219,14 +220,18 @@ import { checkpointHash } from '../src/checkpoint-package-model.ts';
 for (const legacy of [false, true]) {
 	test(`an interrupted ${legacy ? 'legacy' : 'current'} catch-up settles after a Telegram mirror is repaired`, async () => {
 		const root = await telegram();
-		const { catchUp } = await prepareCatchUp('alpha', 1);
-		const plan = await loadSkipPlan('alpha', catchUp.id);
 		const path = join(root, 'telegram-state/123/-456/events.json');
 		const value = JSON.parse(await readFile(path, 'utf8')) as { events: RoomEvent[] };
 		const first = value.events[0];
-		if (!plan.telegram || !first) throw new Error('Missing Telegram fixture coverage.');
+		if (!first) throw new Error('Missing Telegram fixture history.');
 		first.mirrorPending = true;
 		await writeFile(path, JSON.stringify(value));
+		const { catchUp } = await locked(join(fixture.records, 'room/events.json.lock'), () =>
+			prepareCatchUp('alpha', 1),
+		);
+		const plan = await loadSkipPlan('alpha', catchUp.id);
+		if (!plan.telegram) throw new Error('Missing Telegram fixture coverage.');
+		expect(await readFile(path, 'utf8')).toContain('"mirrorPending":true');
 		if (legacy) {
 			delete plan.telegramHashMode;
 			plan.telegramHash = checkpointHash(
