@@ -37,8 +37,6 @@
 
 /* The pane gives up height to the conversation before its content starts scrolling. */
 #room-bookmarks-frame {
-	--bookmark-edge-fade: 14px;
-	--bookmark-focus-gap: 4px;
 	position: relative;
 	display: flex;
 	flex-direction: column;
@@ -57,15 +55,17 @@
 #room-bookmarks {
 	min-height: 0;
 	overflow-y: auto;
-	padding: 0 8px var(--bookmark-focus-gap);
-	scroll-padding-block: calc(var(--bookmark-head-height, 0px) + var(--bookmark-focus-gap))
-		calc(var(--bookmark-edge-fade) + var(--bookmark-focus-gap));
+	/* A 4px gap keeps a focused bookmark's outline clear of the sticky head and of the 14px fade
+	   below (18px = fade + gap). theme.css owns every var() token, so these lengths are literal. */
+	padding: 0 8px 4px;
+	scroll-padding-block: calc(var(--bookmark-head-height, 0px) + 4px) 18px;
 }
 #room-bookmarks-frame:has(#room-bookmarks[data-more-below])::after {
 	content: '';
 	position: absolute;
 	inset: auto 0 0;
-	height: var(--bookmark-edge-fade);
+	/* Change with #room-bookmarks' 18px scroll padding, which includes this fade. */
+	height: 14px;
 	background: linear-gradient(to bottom, transparent, var(--bg-raised));
 	pointer-events: none;
 }
