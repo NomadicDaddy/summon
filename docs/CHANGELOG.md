@@ -20,6 +20,19 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   when the take ends. `scripts/radio/ryan-2min.json` uses them to show one card handed out, built,
   reviewed and released.
 
+## [1.2.41] - 2026-12-09
+
+### Added
+
+- Team Settings can check and save Telegram credentials, show the connection state and
+  turn the integration off for the selected team.
+
+### Fixed
+
+- A slow or unavailable Telegram connection no longer stalls local sends and checkpoints.
+  Local sends still honor recorded Halt and check for pending Telegram controls when reachable.
+  A frozen checkpoint can finish its local acknowledgement when Telegram is off or replaced.
+
 ## [1.2.40] - 2026-12-09
 
 ### Fixed
