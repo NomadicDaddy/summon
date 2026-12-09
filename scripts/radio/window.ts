@@ -81,13 +81,6 @@ async function probeWindowPaths(env: Record<string, string>): Promise<ResolvedPa
 }
 
 /**
- * End the window and everything it started. On Windows, killing Electron's main process leaves its
- * children running: a provider `--version` check from Maintenance outlived it and wrote into the
- * canary after the temp folder was removed. So the whole tree goes, while its parent still links it.
- * The wait is bounded, and a tree whose end cannot be confirmed is an error, so the run fails rather
- * than hanging or passing with a process still loose.
- */
-/**
  * The text a failure is reported by. An AggregateError (a failed launch whose stop also failed)
  * gives its own message, then each inner error's, so the launch's real cause is never dropped.
  */
@@ -101,6 +94,13 @@ export function failureMessage(error: unknown): string | null {
 	return typeof error === 'string' ? error : 'A non-Error failure was thrown.';
 }
 
+/**
+ * End the window and everything it started. On Windows, killing Electron's main process leaves its
+ * children running: a provider `--version` check the window starts outlived it and wrote into the
+ * canary after the temp folder was removed. So the whole tree goes, while its parent still links it.
+ * The wait is bounded, and a tree whose end cannot be confirmed is an error, so the run fails rather
+ * than hanging or passing with a process still loose.
+ */
 export async function stopTree(child: Bun.Subprocess): Promise<void> {
 	let unconfirmed: string | null = null;
 	if (process.platform !== 'win32') child.kill();
