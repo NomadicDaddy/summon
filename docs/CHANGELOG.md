@@ -8,7 +8,7 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Fixed
 
-- The title bar reads `summon` for the default team and shows the team name for named teams.
+- The title bar reads `summon` and adds the team name for named teams, as in `summon · demo`.
 - Get Repose opens the [Repose project site](https://beazley.org/projects/repose/).
 
 ## [1.2.39] - 2026-12-09

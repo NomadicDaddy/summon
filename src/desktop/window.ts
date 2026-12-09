@@ -5,6 +5,7 @@ import { teamLabel } from '../store.ts';
 import { isTextPaste } from './paste.ts';
 
 export function createTeamWindow(onError: (error: unknown) => void): BrowserWindow {
+	const team = teamLabel();
 	const window = new BrowserWindow({
 		width: 1280,
 		height: 820,
@@ -16,7 +17,7 @@ export function createTeamWindow(onError: (error: unknown) => void): BrowserWind
 		// scaling one image, and the 16 and 24px entries are drawn from icons/summon-small.svg, a
 		// wider bell, so it still reads as a bell at taskbar size.
 		icon: fileURLToPath(new URL('./icons/summon.ico', import.meta.url)),
-		title: teamLabel() || 'summon',
+		title: team ? `summon · ${team}` : 'summon',
 		show: false,
 		webPreferences: {
 			preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)),
