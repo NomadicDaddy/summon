@@ -98,11 +98,20 @@ export async function runStep(
 	}
 }
 
-/** Stop unless the roster shows exactly the declared seats and none of them is running. */
-export async function checkRoster(cdp: Cdp, seats: readonly string[]): Promise<void> {
-	for (const slug of seats)
-		if (!(await cdp.centre(seatSelector(slug))))
-			throw new Error(`The roster does not show seat ${slug}.`);
+/**
+ * Stop unless the roster shows exactly the declared seats and none of them is running. `waitMs`
+ * gives a freshly loaded window time to fill its roster before a missing seat counts.
+ */
+export async function checkRoster(cdp: Cdp, seats: readonly string[], waitMs = 0): Promise<void> {
+	const deadline = Date.now() + waitMs;
+	for (;;) {
+		const missing: string[] = [];
+		for (const slug of seats) if (!(await cdp.centre(seatSelector(slug)))) missing.push(slug);
+		if (!missing.length) break;
+		if (Date.now() >= deadline)
+			throw new Error(`The roster does not show seat ${missing.join(', ')}.`);
+		await Bun.sleep(100);
+	}
 	const others = seats.map((slug) => `:not([data-slug="${slug}"])`).join('');
 	if (await cdp.centre(`#roster button.member${others}`))
 		throw new Error('The roster shows a seat the script did not declare.');

@@ -79,6 +79,21 @@ async function probeWindowPaths(env: Record<string, string>): Promise<ResolvedPa
 	return JSON.parse(stdout) as ResolvedPaths;
 }
 
+/**
+ * End the window and everything it started. On Windows, killing Electron's main process leaves its
+ * children running: a provider `--version` check from Maintenance outlived it and wrote into the
+ * canary after the temp folder was removed. So the whole tree goes, while its parent still links it.
+ */
+export async function stopTree(child: Bun.Subprocess): Promise<void> {
+	if (process.platform === 'win32' && child.exitCode === null)
+		Bun.spawnSync(['taskkill', '/pid', String(child.pid), '/T', '/F'], {
+			stdout: 'ignore',
+			stderr: 'ignore',
+		});
+	else child.kill();
+	await child.exited;
+}
+
 export async function launchWindow(
 	temp: string,
 	store: string,
@@ -125,8 +140,7 @@ export async function launchWindow(
 		const cdp = await Cdp.connect(page.webSocketDebuggerUrl, onFrame);
 		return { child, cdp, launcherSha256: launcher.sha256, resolved };
 	} catch (error: unknown) {
-		child.kill();
-		await child.exited;
+		await stopTree(child);
 		throw error;
 	}
 }

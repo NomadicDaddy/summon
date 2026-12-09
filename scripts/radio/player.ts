@@ -15,7 +15,7 @@ import { baseNames, captureBases, setupStore, STORE_FOLDER } from './engine-setu
 import { parseScript } from './script.ts';
 import { checkRoster, runStep, type StepRecord } from './steps.ts';
 import { verifyStore } from './store-check.ts';
-import { electronPath, type Launched, launchWindow, mainPath, root } from './window.ts';
+import { electronPath, type Launched, launchWindow, mainPath, root, stopTree } from './window.ts';
 
 const [scriptArg, outArg] = process.argv.slice(2);
 if (!scriptArg || !outArg)
@@ -88,7 +88,7 @@ try {
 		throw new Error(
 			`The page is ${String(clientWidth)}x${String(clientHeight)}, not 1920x1080.`,
 		);
-	await checkRoster(cdp, built.seats);
+	await checkRoster(cdp, built.seats, 10_000);
 	recordingStart = Date.now() / 1000;
 	const clock = (): number => Date.now() / 1000 - recordingStart;
 	await cdp.send('Page.startScreencast', {
@@ -111,8 +111,7 @@ try {
 	failure = error;
 } finally {
 	window?.cdp.close();
-	window?.child.kill();
-	await window?.child.exited;
+	if (window) await stopTree(window.child);
 	await Promise.all(writes);
 	// Read before the temp folder goes: anything under the canary's .summon would have hit a real base.
 	canary = await canaryReport(join(temp, 'home')).catch((error: unknown) => {

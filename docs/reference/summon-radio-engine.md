@@ -44,8 +44,10 @@ Every run uses a new fabricated team, never a real one:
   schedule, board or room write command runs, and the player's environment is never changed.
 - A seat name registered in any real team is refused. Posts come only from the script's fictional
   seats or the operator.
-- Every fictional seat is hibernated, so no session or provider process can start, whatever the
-  window does. Script text may not contain `@` or `--`, so it cannot mention or command a seat.
+- Every fictional seat is hibernated, so no seat's session can start, whatever the window does.
+  Opening Maintenance still runs each installed provider CLI's `--version` check, as it always
+  does; under the canary home below, those checks see no real configuration. When the run ends,
+  the window's whole process tree is stopped, so no such check outlives it. Script text may not contain `@` or `--`, so it cannot mention or command a seat.
 - Before the window opens, a read-only child reads the store back through Summon's readers and the
   run stops on any difference. The window then runs with no `SUMMON_*` variable, off-screen, and
   its title reads `summon · simulated` in every frame.
