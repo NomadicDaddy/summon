@@ -7,8 +7,8 @@ import type { RoomEvent } from '../src/telegram-room.ts';
 
 import { applyCatchUp } from '../src/checkpoint-skip-apply.ts';
 import { prepareCatchUp } from '../src/checkpoint-skip-capture.ts';
-import { skipProgress } from '../src/checkpoint-skip-progress.ts';
-import { loadSkipPlan, skipBody } from '../src/checkpoint-skip-store.ts';
+import { skipProgress, skipProgressPath } from '../src/checkpoint-skip-progress.ts';
+import { loadSkipPlan, saveSkipPlan, skipBody } from '../src/checkpoint-skip-store.ts';
 import { holdMessage } from '../src/mail-attention.ts';
 import { confirmMessage, readOwnChunk } from '../src/mail-read.ts';
 import { sendMessage } from '../src/mailbox.ts';
@@ -214,3 +214,49 @@ test('a changed retained source and malformed own plan refuse before creating re
 	expect((await failure(() => applyCatchUp('alpha', catchUp.id))).length).toBeGreaterThan(0);
 	expect(await Bun.file(join(fixture.records, 'runtime/alpha/room.cursor')).exists()).toBe(false);
 });
+import { checkpointHash } from '../src/checkpoint-package-model.ts';
+
+for (const legacy of [false, true]) {
+	test(`an interrupted ${legacy ? 'legacy' : 'current'} catch-up settles after a Telegram mirror is repaired`, async () => {
+		const root = await telegram();
+		const { catchUp } = await prepareCatchUp('alpha', 1);
+		const plan = await loadSkipPlan('alpha', catchUp.id);
+		const path = join(root, 'telegram-state/123/-456/events.json');
+		const value = JSON.parse(await readFile(path, 'utf8')) as { events: RoomEvent[] };
+		const first = value.events[0];
+		if (!plan.telegram || !first) throw new Error('Missing Telegram fixture coverage.');
+		first.mirrorPending = true;
+		await writeFile(path, JSON.stringify(value));
+		if (legacy) {
+			delete plan.telegramHashMode;
+			plan.telegramHash = checkpointHash(
+				value.events.filter((event) => event.sequence <= (plan.telegram?.through ?? 0)),
+			);
+			await saveSkipPlan('alpha', plan);
+		}
+		await writeFile(
+			skipProgressPath('alpha'),
+			JSON.stringify({
+				version: 1,
+				id: plan.id,
+				sha256: checkpointHash(plan),
+				phase: 'applying',
+			}),
+		);
+		delete first.mirrorPending;
+		await writeFile(path, JSON.stringify(value));
+		const { catchUp: recovered } = await applyCatchUp('alpha', plan.id);
+		expect((await skipProgress('alpha'))?.phase).toBe('applied');
+		if (legacy) {
+			expect(recovered.telegramCoverage).toEqual({
+				held: true,
+				reason: 'history-unverified',
+			});
+			expect(
+				await Bun.file(
+					join(fixture.records, 'runtime/alpha/telegram-123--456.cursor'),
+				).exists(),
+			).toBe(false);
+		} else expect(recovered.skipped.telegram?.through).toBe(plan.telegram.through);
+	});
+}

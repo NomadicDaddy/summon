@@ -1,10 +1,9 @@
 import { join } from 'node:path';
 
-import type { SkipPlan } from './checkpoint-skip-model.ts';
-
 import { checkpointConfig, telegramIdentity } from './checkpoint-package-capture.ts';
 import { checkpointHash, parseCheckpointState } from './checkpoint-package-model.ts';
 import { checkpointStatePath, saveCheckpointState } from './checkpoint-package-store.ts';
+import { type SkipPlan, telegramSkipHash } from './checkpoint-skip-model.ts';
 import { skipProgress, type SkipProgress } from './checkpoint-skip-progress.ts';
 import {
 	appliedSkip,
@@ -70,19 +69,34 @@ export async function applyCatchUp(name: string, id: string) {
 					current?.authority?.revision === plan.telegramRevision);
 			if (!matches && !resuming)
 				throw new Error('Telegram source changed. No further cursor changes were made.');
-			const telegramSkipped = resuming && (progress.telegramSkipped || !matches);
-			const config = telegramSkipped ? undefined : current;
 			const history = await cachedLocalEvents();
-			const remoteHistory = config ? await roomEvents(config) : [];
-			const remoteThrough = plan.telegram?.through ?? 0;
+			const alreadyHeld = resuming && progress.telegramSkipped;
+			const remoteHistory =
+				current && matches && plan.telegram && !alreadyHeld
+					? (await roomEvents(current)).filter(
+							(event) => event.sequence <= (plan.telegram?.through ?? 0),
+						)
+					: [];
+			const remoteChanged =
+				plan.telegram &&
+				matches &&
+				!alreadyHeld &&
+				(plan.telegramHashMode === 'source-events'
+					? telegramSkipHash(remoteHistory)
+					: checkpointHash(remoteHistory)) !== plan.telegramHash;
+			// Older intents hashed the transient mirror marker. If that proof cannot be
+			// reconstructed, finish only the already-authorized local half.
+			const telegramHistoryUnverified =
+				resuming &&
+				(progress.telegramHistoryUnverified ||
+					(remoteChanged && plan.telegramHashMode === undefined));
+			const telegramSkipped =
+				resuming && (progress.telegramSkipped || !matches || telegramHistoryUnverified);
+			const config = telegramSkipped ? undefined : current;
 			if (
 				checkpointHash(history.filter((event) => event.id <= plan.room.through)) !==
 					plan.roomHash ||
-				(!telegramSkipped &&
-					plan.telegram &&
-					checkpointHash(
-						remoteHistory.filter((event) => event.sequence <= remoteThrough),
-					) !== plan.telegramHash)
+				(!telegramSkipped && remoteChanged)
 			)
 				throw new Error(
 					'Historical source changed after the preview. No further cursor changes were made.',
@@ -102,7 +116,10 @@ export async function applyCatchUp(name: string, id: string) {
 				throw new Error(
 					'History cursor changed after the preview. Nothing further was skipped.',
 				);
-			const recovery = telegramSkipped ? { telegramSkipped: true as const } : {};
+			const recovery = {
+				...(telegramSkipped ? { telegramSkipped: true as const } : {}),
+				...(telegramHistoryUnverified ? { telegramHistoryUnverified: true as const } : {}),
+			};
 			const intent: SkipProgress = {
 				version: 1,
 				id,

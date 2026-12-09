@@ -78,10 +78,14 @@ export async function syncTelegram(
 					deadline,
 				).catch(async (error: unknown) => {
 					if (error instanceof TelegramRequestError && !deadline?.aborted)
-						await withCurrentTelegram(config, async () => {
-							await recordTelegramPollStatus(config, error.reason);
-							await recordTelegramHealth(config, error);
-						});
+						await withCurrentTelegram(
+							config,
+							async () => {
+								await recordTelegramPollStatus(config, error.reason);
+								await recordTelegramHealth(config, error);
+							},
+							deadline,
+						);
 					if (batch > 0) throw new Error(TELEGRAM_UNDRAINED, { cause: error });
 					throw error;
 				});
@@ -126,6 +130,7 @@ export async function syncTelegram(
 									await humanHibernationCommand(
 										message.text,
 										Number(message.date) * 1000,
+										deadline,
 									);
 									await applyTelegramSignal(
 										config.botToken.split(':')[0] ?? '',

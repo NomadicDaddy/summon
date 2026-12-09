@@ -1,6 +1,18 @@
 import { z } from 'zod';
 
-import { checkpointId, checkpointStateSchema } from './checkpoint-package-model.ts';
+import type { RoomEvent } from './telegram-room.ts';
+
+import { checkpointHash, checkpointId, checkpointStateSchema } from './checkpoint-package-model.ts';
+
+export function telegramSkipHash(events: RoomEvent[]): string {
+	return checkpointHash(
+		events.map((event) => {
+			const source = { ...event };
+			delete source.mirrorPending;
+			return source;
+		}),
+	);
+}
 
 const position = z.number().int().nonnegative();
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -34,6 +46,7 @@ const skipPlanSchema = z
 		roomHash: hash,
 		telegram: range.extend({ key: hash }).optional(),
 		telegramHash: hash.optional(),
+		telegramHashMode: z.literal('source-events').optional(),
 		telegramRevision: hash.optional(),
 		/** Set when the Telegram refresh was incomplete: its cursor is held and nothing from it is skipped. */
 		telegramHeld: z.enum(['refresh-busy', 'request-failed']).optional(),
@@ -53,6 +66,7 @@ export const skipAppliedSchema = z
 		appliedAt: z.string(),
 		disposition: z.literal('skipped'),
 		telegramSkipped: z.literal(true).optional(),
+		telegramHistoryUnverified: z.literal(true).optional(),
 	})
 	.strict();
 

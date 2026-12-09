@@ -92,6 +92,13 @@ export async function recordRoomEvent(
 			const history = await state(config);
 			const existing = history.events.find((event) => event.messageId === input.messageId);
 			if (existing) {
+				if (
+					existing.mirrorPending &&
+					history.events.some(
+						(item) => item.sequence < existing.sequence && item.mirrorPending,
+					)
+				)
+					return existing;
 				const mirrored = await mirror(existing, config, deferMirror !== undefined);
 				if (mirrored && existing.mirrorPending) {
 					delete existing.mirrorPending;

@@ -172,22 +172,29 @@ export async function updateAgentRecord(
 	slug: string,
 	update: (record: AgentRecord) => Promise<void> | void,
 	progress?: WriteProgress,
+	signal?: AbortSignal,
 ): Promise<void> {
-	await locked(`${recordPath(slug)}.write-lock`, async () => {
-		const record = await loadAgent(slug);
-		if (!record) throw new Error(`No stored agent named ${slug}.`);
-		const memberType = record.memberType ?? 'teammate';
-		const canStopResting = record.canStopResting ?? false;
-		const claudeConfigDir = record.claudeConfigDir;
-		await update(record);
-		if (process.env.SUMMON_AGENT) {
-			if (claudeConfigDir) record.claudeConfigDir = claudeConfigDir;
-			else delete record.claudeConfigDir;
-			record.memberType = memberType;
-			record.canStopResting = canStopResting;
-		}
-		await writeAgent(slug, record, progress);
-	});
+	await locked(
+		`${recordPath(slug)}.write-lock`,
+		async () => {
+			const record = await loadAgent(slug);
+			if (!record) throw new Error(`No stored agent named ${slug}.`);
+			const memberType = record.memberType ?? 'teammate';
+			const canStopResting = record.canStopResting ?? false;
+			const claudeConfigDir = record.claudeConfigDir;
+			await update(record);
+			signal?.throwIfAborted();
+			if (process.env.SUMMON_AGENT) {
+				if (claudeConfigDir) record.claudeConfigDir = claudeConfigDir;
+				else delete record.claudeConfigDir;
+				record.memberType = memberType;
+				record.canStopResting = canStopResting;
+			}
+			await writeAgent(slug, record, progress);
+		},
+		undefined,
+		signal,
+	);
 }
 
 async function writeAgent(

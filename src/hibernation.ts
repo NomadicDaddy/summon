@@ -26,20 +26,36 @@ export async function setHibernation(name: string, active: boolean): Promise<voi
 }
 
 // Also used only after the transport authenticates an actual human room event.
-async function applyHibernation(name: string, active: boolean, sentAt?: number): Promise<void> {
-	await updateAgentRecord(slugFor(name), (record) => {
-		if (sentAt !== undefined && sentAt <= (record.hibernation?.changedAt ?? 0)) return;
-		record.hibernation = {
-			active,
-			revision:
-				record.hibernation?.active === active ? record.hibernation.revision : randomUUID(),
-			changedAt: sentAt ?? Date.now(),
-		};
-	});
+async function applyHibernation(
+	name: string,
+	active: boolean,
+	sentAt?: number,
+	signal?: AbortSignal,
+): Promise<void> {
+	await updateAgentRecord(
+		slugFor(name),
+		(record) => {
+			if (sentAt !== undefined && sentAt <= (record.hibernation?.changedAt ?? 0)) return;
+			record.hibernation = {
+				active,
+				revision:
+					record.hibernation?.active === active
+						? record.hibernation.revision
+						: randomUUID(),
+				changedAt: sentAt ?? Date.now(),
+			};
+		},
+		undefined,
+		signal,
+	);
 }
 
 /** Exact, addressed controls only; quoted prose and peers are never commands. */
-export async function humanHibernationCommand(text: string, sentAt?: number): Promise<boolean> {
+export async function humanHibernationCommand(
+	text: string,
+	sentAt?: number,
+	signal?: AbortSignal,
+): Promise<boolean> {
 	const match =
 		/^(?:@([\w.-]+)\s+--(unhibernate|hibernate)|--(unhibernate|hibernate)\s+@?([\w.-]+))$/i.exec(
 			text.trim(),
@@ -61,7 +77,12 @@ export async function humanHibernationCommand(text: string, sentAt?: number): Pr
 			!(await loadAgent(slugFor(name))))
 	)
 		return false;
-	await applyHibernation(name, (match[2] ?? match[3])?.toLowerCase() === 'hibernate', sentAt);
+	await applyHibernation(
+		name,
+		(match[2] ?? match[3])?.toLowerCase() === 'hibernate',
+		sentAt,
+		signal,
+	);
 	return true;
 }
 

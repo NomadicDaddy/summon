@@ -87,7 +87,14 @@ export async function skipView(name: string, plan: SkipPlan, start = 0) {
 				'About 26,000 serialized UTF-8 bytes per kept page, per source; complete events.',
 			skipped: { room: plan.room, ...(telegram ? { telegram } : {}) },
 			...(completion?.telegramSkipped
-				? { telegramCoverage: { held: true, reason: 'source-changed' } }
+				? {
+						telegramCoverage: {
+							held: true,
+							reason: completion.telegramHistoryUnverified
+								? 'history-unverified'
+								: 'source-changed',
+						},
+					}
 				: plan.telegramHeld
 					? { telegramCoverage: { held: true, reason: plan.telegramHeld } }
 					: {}),

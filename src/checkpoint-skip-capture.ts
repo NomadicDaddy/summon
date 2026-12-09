@@ -6,7 +6,7 @@ import type { SkipPlan } from './checkpoint-skip-model.ts';
 import { checkpointConfig, telegramIdentity } from './checkpoint-package-capture.ts';
 import { checkpointHash, parseCheckpointState } from './checkpoint-package-model.ts';
 import { checkpointStatePath, loadCheckpointPackage } from './checkpoint-package-store.ts';
-import { skippedThrough } from './checkpoint-skip-model.ts';
+import { skippedThrough, telegramSkipHash } from './checkpoint-skip-model.ts';
 import { requireSettledCatchUp } from './checkpoint-skip-progress.ts';
 import { saveSkipPlan, skipView } from './checkpoint-skip-store.ts';
 import { currentRoomInputs, currentTelegramInputs } from './current-request-selection.ts';
@@ -101,7 +101,8 @@ export async function prepareCatchUp(name: string, keepPages: number) {
 						...(config.authority
 							? { telegramRevision: config.authority.revision }
 							: {}),
-						telegramHash: checkpointHash(
+						telegramHashMode: 'source-events' as const,
+						telegramHash: telegramSkipHash(
 							telegram.filter((event) => event.sequence <= remote.through),
 						),
 						...(held ? { telegramHeld: held } : {}),

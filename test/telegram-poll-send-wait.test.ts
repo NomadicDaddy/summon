@@ -8,9 +8,9 @@ import type { CommunicationSendTiming } from '../src/communication-gate.ts';
 import { communicationSend } from '../src/communication-gate.ts';
 import { communicationState, setCommunicationPause } from '../src/communication-state.ts';
 import { sendCliMessage } from '../src/local-room-access.ts';
-import { localRoomPath } from '../src/local-room.ts';
+import { localEvents, localRoomPath } from '../src/local-room.ts';
 import { locked } from '../src/mail-files.ts';
-import { telegramConfig } from '../src/telegram-api.ts';
+import { lockTelegramConfiguration, telegramConfig } from '../src/telegram-api.ts';
 import {
 	refreshTelegramForLocal,
 	type TelegramUnavailable,
@@ -184,6 +184,104 @@ test('a contended Room mirror stays pending without extending the local send dea
 	expect((await roomEvents(active))[0]?.mirrorPending).toBeUndefined();
 	expect(await fixture.read('room/events.json')).toContain('Mirror later');
 });
+
+test('a replayed pending reply waits for its parent even after the Room lock clears', async () => {
+	const parent = update(1, 'Pending parent');
+	const reply = update(2, 'Pending reply', { reply_to_message: { message_id: 1 } });
+	let batch = [parent, reply];
+	globalThis.fetch = Object.assign(
+		() => Promise.resolve(Response.json({ ok: true, result: batch })),
+		{ preconnect: originalFetch.preconnect },
+	);
+	const acquired = Promise.withResolvers<boolean>();
+	const release = Promise.withResolvers<boolean>();
+	const holding = locked(`${localRoomPath()}.lock`, async () => {
+		acquired.resolve(true);
+		await release.promise;
+	});
+	await acquired.promise;
+	const active = await telegramConfig();
+	try {
+		await syncTelegram(active);
+		expect((await roomEvents(active)).every((event) => event.mirrorPending)).toBe(true);
+	} finally {
+		release.resolve(true);
+		await holding;
+	}
+	batch = [reply];
+	await writeFile(join(fixture.records, 'integrations/telegram-state/123/offset'), '2');
+	await syncTelegram(active);
+	const events = await localEvents();
+	const first = events[0];
+	if (!first) throw new Error('Missing parent Room event.');
+	expect(events.map(({ text, replyTo }) => [text, replyTo])).toEqual([
+		['Pending parent', null],
+		['Pending reply', first.id],
+	]);
+});
+
+test('failure recording still shares the local deadline when the configuration lock is busy', async () => {
+	const requested = Promise.withResolvers<boolean>();
+	const response = Promise.withResolvers<Response>();
+	const acquired = Promise.withResolvers<boolean>();
+	const release = Promise.withResolvers<boolean>();
+	globalThis.fetch = Object.assign(
+		() => {
+			requested.resolve(true);
+			return response.promise;
+		},
+		{ preconnect: originalFetch.preconnect },
+	);
+	const timing: CommunicationSendTiming = {};
+	const sending = communicationSend('send the mail message', () => Promise.resolve(), timing);
+	await requested.promise;
+	const holding = lockTelegramConfiguration(fixture.records, async () => {
+		acquired.resolve(true);
+		await release.promise;
+	});
+	await acquired.promise;
+	try {
+		response.resolve(Response.json({ ok: false }, { status: 502 }));
+		await sending;
+		expect(timing.guardMs).toBeLessThan(2700);
+	} finally {
+		release.resolve(true);
+		await holding;
+	}
+}, 8000);
+
+test('a locked hibernation target consumes the same deadline without acknowledging its update', async () => {
+	globalThis.fetch = Object.assign(
+		() =>
+			Promise.resolve(Response.json({ ok: true, result: [update(1, '@alpha --hibernate')] })),
+		{ preconnect: originalFetch.preconnect },
+	);
+	const acquired = Promise.withResolvers<boolean>();
+	const release = Promise.withResolvers<boolean>();
+	const holding = locked(join(fixture.records, 'alpha.json.write-lock'), async () => {
+		acquired.resolve(true);
+		await release.promise;
+	});
+	await acquired.promise;
+	try {
+		const timing: CommunicationSendTiming = {};
+		const result = await communicationSend(
+			'send the mail message',
+			() => Promise.resolve(),
+			timing,
+		).catch((failure: unknown) => failure);
+		expect(String(result)).toContain('Telegram backlog is not drained');
+		expect(timing.guardMs).toBeLessThan(2700);
+		expect(
+			await Bun.file(
+				join(fixture.records, 'integrations/telegram-state/123/offset'),
+			).exists(),
+		).toBe(false);
+	} finally {
+		release.resolve(true);
+		await holding;
+	}
+}, 8000);
 
 test('lock wait and fetch share one deadline and a temporary deadline does not suppress recovery', async () => {
 	const first = Promise.withResolvers<Response>();
