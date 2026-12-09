@@ -87,20 +87,40 @@ async function probeWindowPaths(env: Record<string, string>): Promise<ResolvedPa
  * The wait is bounded, and a tree whose end cannot be confirmed is an error, so the run fails rather
  * than hanging or passing with a process still loose.
  */
+/**
+ * The text a failure is reported by. An AggregateError (a failed launch whose stop also failed)
+ * gives its own message, then each inner error's, so the launch's real cause is never dropped.
+ */
+export function failureMessage(error: unknown): string | null {
+	if (error === undefined) return null;
+	if (error instanceof AggregateError)
+		return [error.message, ...error.errors.map((inner: unknown) => failureMessage(inner))].join(
+			'; ',
+		);
+	if (error instanceof Error) return error.message;
+	return typeof error === 'string' ? error : 'A non-Error failure was thrown.';
+}
+
 export async function stopTree(child: Bun.Subprocess): Promise<void> {
 	let unconfirmed: string | null = null;
 	if (process.platform !== 'win32') child.kill();
 	else if (child.exitCode !== null)
 		unconfirmed = 'the window had already exited, so its child processes could not be found';
 	else {
+		// taskkill is bounded too, so the whole stop takes at most twice STOP_WAIT_MS.
 		const taskkill = Bun.spawnSync(['taskkill', '/pid', String(child.pid), '/T', '/F'], {
 			stdout: 'ignore',
 			stderr: 'ignore',
+			timeout: STOP_WAIT_MS,
 		});
-		if (taskkill.exitCode !== 0) {
+		if (taskkill.exitedDueToTimeout === true || taskkill.exitCode !== 0) {
 			// The main process at least must go, or the wait below always times out.
 			child.kill();
-			unconfirmed = `taskkill exited ${String(taskkill.exitCode)}, so the window's child processes may still be running`;
+			const outcome =
+				taskkill.exitedDueToTimeout === true
+					? `did not finish within ${String(STOP_WAIT_MS / 1000)} s`
+					: `exited ${String(taskkill.exitCode)}`;
+			unconfirmed = `taskkill ${outcome}, so the window's child processes may still be running`;
 		}
 	}
 	const exited = await Promise.race([

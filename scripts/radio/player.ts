@@ -15,7 +15,15 @@ import { baseNames, captureBases, setupStore, STORE_FOLDER } from './engine-setu
 import { parseScript } from './script.ts';
 import { checkRoster, runStep, type StepRecord } from './steps.ts';
 import { verifyStore } from './store-check.ts';
-import { electronPath, type Launched, launchWindow, mainPath, root, stopTree } from './window.ts';
+import {
+	electronPath,
+	failureMessage,
+	type Launched,
+	launchWindow,
+	mainPath,
+	root,
+	stopTree,
+} from './window.ts';
 
 const [scriptArg, outArg] = process.argv.slice(2);
 if (!scriptArg || !outArg)
@@ -37,12 +45,6 @@ async function buildInfo(): Promise<{ commit: string; dirty: boolean; build: unk
 			await readFile(join(root, 'dist', 'team', 'build.json'), 'utf8'),
 		) as unknown,
 	};
-}
-
-function message(error: unknown): string | null {
-	if (error === undefined) return null;
-	if (error instanceof Error) return error.message;
-	return typeof error === 'string' ? error : 'A non-Error failure was thrown.';
 }
 
 // Preflight: every missing tool or build stops here, before anything is created.
@@ -114,7 +116,7 @@ try {
 	if (window)
 		await stopTree(window.child).catch((error: unknown) => {
 			// An earlier failure stays the reported one; the stop failure is still shown.
-			if (failure) console.error(`Summon Radio: ${message(error)}`);
+			if (failure) console.error(`Summon Radio: ${failureMessage(error)}`);
 			failure ??= error;
 		});
 	await Promise.all(writes);
@@ -165,7 +167,7 @@ if (!failure) {
 		failure = error;
 	}
 }
-results.error = message(failure);
+results.error = failureMessage(failure);
 await writeFile(join(out, 'results.json'), `${JSON.stringify(results, null, '\t')}\n`);
 if (failure) {
 	console.error(`Summon Radio stopped: ${String(results.error)}`);
