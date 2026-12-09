@@ -51,7 +51,7 @@ Every run uses a new fabricated team, never a real one:
   so no such check outlives it; a stop that cannot be confirmed fails the run. Script text may not contain `@` or `--`, so it cannot mention or command a seat.
 - Before the window opens, a read-only child reads the store back through Summon's readers and the
   run stops on any difference. The window then runs with no `SUMMON_*` variable, off-screen, and
-  its title reads `summon · simulated` in every frame.
+  the roster header names the team `simulated`, which is the Simulated team mark in the frames.
 - Both of those processes run under a canary home inside the run's temp folder: `USERPROFILE`,
   `HOME`, `APPDATA` and `LOCALAPPDATA` point there, so `~/.summon` and every other home-relative
   default resolve to the temp copy, never to a real teams base. Each process's resolved home and
@@ -100,3 +100,14 @@ Screens are `teamRoom`, `board`, `diary`, `repos`, `schedules` and `maintenance`
 `composer`. Scripts name screens, seats and targets, never selectors or coordinates. An unknown
 action, screen, seat or target, a step out of time order, typing that would run into the next
 step, or an element that is not shown stops the run with the step named.
+
+Three screens need care in a video meant for others, and `demo-90s.json` leaves them out:
+
+- `maintenance` opens as a modal over the roster, which hides the `simulated` mark for as long as
+  it is open, so a frame of it breaks the rule that the mark shows in every frame.
+- `repos` lists the seats' working folder, `/projects/simulated-app`, which does not exist, so it
+  shows a "no such file or directory" error with a real drive letter.
+- `diary` is empty, because the store seeds no diary entries.
+
+Selecting a seat also narrows the Board to that seat's cards, so open the Board before any `select`
+to show the whole board.

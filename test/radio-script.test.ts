@@ -9,6 +9,10 @@ const demo = JSON.parse(
 	await readFile(join(import.meta.dir, '..', 'scripts', 'radio', 'demo-90s.json'), 'utf8'),
 ) as { duration: number; store: unknown; steps: Record<string, unknown>[] };
 
+// The demo's first select (at 15 s) and first type (at 18 s), which the cases below replace.
+const SELECT = 3;
+const TYPE = 4;
+
 function withStep(index: number, step: Record<string, unknown>): unknown {
 	const steps = demo.steps.map((entry, at) => (at === index ? step : entry));
 	return { ...demo, steps };
@@ -17,45 +21,46 @@ function withStep(index: number, step: Record<string, unknown>): unknown {
 test('the shipped 90-second demo is a valid script', () => {
 	const script = parseScript(demo);
 	expect(script.duration).toBe(90);
+	expect([demo.steps[SELECT]?.do, demo.steps[TYPE]?.do]).toEqual(['select', 'type']);
 	expect(script.store.seats.map((seat) => seat.name)).toEqual(['Iris', 'Otto', 'Wren', 'Juno']);
 });
 
 test('an unknown action, screen, target or seat stops with the step named', () => {
-	expect(() => parseScript(withStep(1, { at: 4, do: 'start', seat: 'Iris' }))).toThrow(
-		/^step 1 \(start\)/,
+	expect(() => parseScript(withStep(SELECT, { at: 15, do: 'start', seat: 'Iris' }))).toThrow(
+		/^step 3 \(start\)/,
 	);
 	expect(() => parseScript(withStep(0, { at: 0, do: 'open', screen: 'telegram' }))).toThrow(
 		/^step 0 \(open\): screen/,
 	);
 	expect(() =>
-		parseScript(withStep(2, { at: 7, do: 'type', target: 'title', text: 'Hi', cps: 10 })),
-	).toThrow(/^step 2 \(type\): target/);
-	expect(() => parseScript(withStep(1, { at: 4, do: 'select', seat: 'Nobody' }))).toThrow(
-		'step 1 (select): seat "Nobody" is not in store.seats.',
+		parseScript(withStep(TYPE, { at: 18, do: 'type', target: 'title', text: 'Hi', cps: 10 })),
+	).toThrow(/^step 4 \(type\): target/);
+	expect(() => parseScript(withStep(SELECT, { at: 15, do: 'select', seat: 'Nobody' }))).toThrow(
+		'step 3 (select): seat "Nobody" is not in store.seats.',
 	);
 });
 
 test('duration is required and must come after the last step', () => {
 	const missing = { store: demo.store, steps: demo.steps };
 	expect(() => parseScript(missing)).toThrow('positive "duration"');
-	expect(() => parseScript({ ...demo, duration: 88 })).toThrow('must be later than the last');
+	expect(() => parseScript({ ...demo, duration: 77 })).toThrow('must be later than the last');
 });
 
 test('steps must be in time order and typing must finish before the next step', () => {
 	expect(() => parseScript(withStep(1, { at: 0, do: 'wait' }))).toThrow(
 		'step 1 (wait): "at" must be later',
 	);
-	const long = { at: 7, do: 'type', target: 'composer', text: 'x'.repeat(200), cps: 16 };
-	expect(() => parseScript(withStep(2, long))).toThrow(
-		/^step 2 \(type\): typing ends at 19\.50 s/,
+	const long = { at: 18, do: 'type', target: 'composer', text: 'x'.repeat(200), cps: 16 };
+	expect(() => parseScript(withStep(TYPE, long))).toThrow(
+		/^step 4 \(type\): typing ends at 30\.50 s/,
 	);
 });
 
 test('no text can mention a seat or carry a hibernation command', () => {
-	const mention = { at: 7, do: 'type', target: 'composer', text: 'Hello @iris', cps: 16 };
-	expect(() => parseScript(withStep(2, mention))).toThrow('may not contain "@" or "--"');
-	const command = { at: 7, do: 'type', target: 'composer', text: '--hibernate iris', cps: 16 };
-	expect(() => parseScript(withStep(2, command))).toThrow('may not contain "@" or "--"');
+	const mention = { at: 18, do: 'type', target: 'composer', text: 'Hello @iris', cps: 16 };
+	expect(() => parseScript(withStep(TYPE, mention))).toThrow('may not contain "@" or "--"');
+	const command = { at: 18, do: 'type', target: 'composer', text: '--hibernate iris', cps: 16 };
+	expect(() => parseScript(withStep(TYPE, command))).toThrow('may not contain "@" or "--"');
 });
 
 test('the frame list holds the first frame from 0 and the last until the duration', () => {

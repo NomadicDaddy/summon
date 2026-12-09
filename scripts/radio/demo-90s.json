@@ -36,7 +36,7 @@
 			},
 			{
 				"from": "Juno",
-				"text": "The board is up to date. Three cards are ready for review.",
+				"text": "The board is up to date: one card in review, one in progress and one ready.",
 				"replyTo": 1,
 				"minutesAgo": 90
 			},
@@ -90,7 +90,7 @@
 			},
 			{
 				"from": "Juno",
-				"text": "Ready when you are. Everything is in the review lane.",
+				"text": "Ready when you are. The labels card is waiting on your review.",
 				"replyTo": 10,
 				"minutesAgo": 10
 			},
@@ -134,39 +134,41 @@
 		]
 	},
 	"steps": [
-		{ "at": 0, "do": "open", "screen": "teamRoom" },
-		{ "at": 4, "do": "select", "seat": "Iris" },
+		{ "at": 0, "do": "open", "screen": "board" },
+		{ "at": 10, "do": "close", "screen": "board" },
+		{ "at": 12, "do": "open", "screen": "teamRoom" },
+		{ "at": 15, "do": "select", "seat": "Iris" },
 		{
-			"at": 7,
+			"at": 18,
 			"do": "type",
 			"target": "composer",
 			"text": "Morning, team. The release review starts at ten.",
 			"cps": 16
 		},
-		{ "at": 12, "do": "send" },
-		{ "at": 17, "do": "close", "screen": "teamRoom" },
-		{ "at": 19, "do": "open", "screen": "board" },
-		{ "at": 28, "do": "close", "screen": "board" },
-		{ "at": 30, "do": "open", "screen": "schedules" },
-		{ "at": 37, "do": "close", "screen": "schedules" },
-		{ "at": 39, "do": "open", "screen": "diary" },
-		{ "at": 45, "do": "close", "screen": "diary" },
-		{ "at": 47, "do": "open", "screen": "repos" },
-		{ "at": 53, "do": "close", "screen": "repos" },
-		{ "at": 55, "do": "select", "seat": "Otto" },
-		{ "at": 58, "do": "open", "screen": "teamRoom" },
+		{ "at": 24, "do": "send" },
+		{ "at": 29, "do": "select", "seat": "Otto" },
 		{
-			"at": 61,
+			"at": 32,
 			"do": "type",
 			"target": "composer",
-			"text": "Board looks good. Two cards are in review and one is waiting on tests.",
+			"text": "Board looks good: one card in review, one in progress and one ready.",
 			"cps": 16
 		},
-		{ "at": 67, "do": "send" },
-		{ "at": 72, "do": "close", "screen": "teamRoom" },
-		{ "at": 75, "do": "open", "screen": "maintenance" },
-		{ "at": 82, "do": "close", "screen": "maintenance" },
-		{ "at": 85, "do": "select", "seat": "Juno" },
-		{ "at": 88, "do": "wait" }
+		{ "at": 39, "do": "send" },
+		{ "at": 44, "do": "close", "screen": "teamRoom" },
+		{ "at": 46, "do": "open", "screen": "schedules" },
+		{ "at": 54, "do": "close", "screen": "schedules" },
+		{ "at": 56, "do": "select", "seat": "Juno" },
+		{ "at": 59, "do": "open", "screen": "teamRoom" },
+		{
+			"at": 62,
+			"do": "type",
+			"target": "composer",
+			"text": "Juno, please move the release notes card to review once it has its read.",
+			"cps": 16
+		},
+		{ "at": 69, "do": "send" },
+		{ "at": 75, "do": "close", "screen": "teamRoom" },
+		{ "at": 77, "do": "wait" }
 	]
 }
