@@ -1,7 +1,7 @@
 import { BrowserWindow, clipboard } from 'electron';
 import { fileURLToPath } from 'node:url';
 
-import { storageRoot } from '../store.ts';
+import { teamLabel } from '../store.ts';
 import { isTextPaste } from './paste.ts';
 
 export function createTeamWindow(onError: (error: unknown) => void): BrowserWindow {
@@ -16,7 +16,7 @@ export function createTeamWindow(onError: (error: unknown) => void): BrowserWind
 		// scaling one image, and the 16 and 24px entries are drawn from icons/summon-small.svg, a
 		// wider bell, so it still reads as a bell at taskbar size.
 		icon: fileURLToPath(new URL('./icons/summon.ico', import.meta.url)),
-		title: `summon · ${storageRoot()}`,
+		title: teamLabel() || 'summon',
 		show: false,
 		webPreferences: {
 			preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)),

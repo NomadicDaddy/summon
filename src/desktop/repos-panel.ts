@@ -30,9 +30,9 @@ function emptyDetail(showError: (error: unknown) => void): HTMLElement {
 	name.textContent = 'Repose';
 	const link = document.createElement('a');
 	link.className = 'repos-recommendation-link';
-	link.href = 'https://github.com/NomadicDaddy/repose/releases/latest';
+	link.href = 'https://beazley.org/projects/repose/';
 	link.textContent = 'Get Repose';
-	link.title = 'Open Repose releases in your browser';
+	link.title = 'Open the Repose website in your browser';
 	link.addEventListener('click', (event) => {
 		event.preventDefault();
 		void window.team.openRoomUrl(link.href).catch(showError);

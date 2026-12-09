@@ -201,7 +201,7 @@ test('the empty detail links to Repose and yields to a selected repository', asy
 	expect(link?.tagName).toBe('a');
 	expect(card?.children[0]?.children[0]?.getAttribute('href')).toBe('#repose-mark');
 	link?.click();
-	expect(opened).toEqual(['https://github.com/NomadicDaddy/repose/releases/latest']);
+	expect(opened).toEqual(['https://beazley.org/projects/repose/']);
 	panel?.all('repo-row')[0]?.click();
 	expect(panel?.all('repos-recommendation')).toHaveLength(0);
 });
