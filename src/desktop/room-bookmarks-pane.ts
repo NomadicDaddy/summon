@@ -63,8 +63,57 @@ export function setupBookmarksPane(
 	};
 	const toggle = get('room-bookmarks-toggle') as HTMLButtonElement;
 	const pane = get('room-bookmarks');
+	const close = get('room-bookmarks-close');
+	const head = get('room-bookmarks-head');
 	const status = get('room-bookmarks-status');
 	const list = get('room-bookmarks-list');
+	const shortWindow = matchMedia('(max-height: 560px)');
+	const syncConversation = (): void => {
+		const covered = !pane.hidden && shortWindow.matches;
+		if (covered && messages.contains(document.activeElement))
+			close.focus({ preventScroll: true });
+		messages.inert = covered;
+	};
+	shortWindow.addEventListener('change', syncConversation);
+	const updateOverflow = (): void => {
+		pane.toggleAttribute(
+			'data-more-below',
+			pane.scrollHeight - pane.clientHeight - pane.scrollTop > 1,
+		);
+	};
+	pane.addEventListener('scroll', updateOverflow);
+	const layout = new ResizeObserver(() => {
+		pane.style.setProperty(
+			'--bookmark-head-height',
+			`${head.getBoundingClientRect().height}px`,
+		);
+		updateOverflow();
+	});
+	layout.observe(pane);
+	layout.observe(head);
+	layout.observe(list);
+	layout.observe(get('room-bookmark-auto'));
+	const visibleBounds = (): { top: number; bottom: number } => {
+		const viewport = pane.getBoundingClientRect();
+		const padding = getComputedStyle(pane);
+		return {
+			top: viewport.top + parseFloat(padding.scrollPaddingTop),
+			bottom: viewport.bottom - parseFloat(padding.scrollPaddingBottom),
+		};
+	};
+	pane.addEventListener('focusin', (event) => {
+		if (
+			!(event.target instanceof HTMLElement) ||
+			event.target === pane ||
+			head.contains(event.target)
+		)
+			return;
+		const { top, bottom } = visibleBounds();
+		const control = event.target.getBoundingClientRect();
+		if (control.top < top) pane.scrollTop += control.top - top;
+		else if (control.bottom > bottom) pane.scrollTop += control.bottom - bottom;
+		updateOverflow();
+	});
 	const found = new Map<number, Promise<Lookup>>();
 	const highlight = (item: HTMLElement): void => {
 		for (const old of messages.querySelectorAll(`.${TARGET}`)) old.classList.remove(TARGET);
@@ -96,6 +145,7 @@ export function setupBookmarksPane(
 				return;
 			}
 		}
+		if (!pane.hidden && shortWindow.matches) show(false, false);
 		setNote(id, `Going to message #${id}…`);
 		const settle = (error: Error | null): void => {
 			if (mine !== latest) return;
@@ -221,8 +271,7 @@ export function setupBookmarksPane(
 				remainingAction.focus({ preventScroll: true });
 				return;
 			}
-			const top = pane.getBoundingClientRect().top + pane.clientTop;
-			const bottom = top + pane.clientHeight;
+			const { top, bottom } = visibleBounds();
 			const isVisible = (button: HTMLButtonElement): boolean => {
 				const bounds = button.getBoundingClientRect();
 				return bounds.top >= top && bounds.bottom <= bottom;
@@ -238,11 +287,25 @@ export function setupBookmarksPane(
 			target.focus({ preventScroll: true });
 		});
 	};
-	const show = (open: boolean): void => {
+	function show(open: boolean, restoreFocus = true): void {
+		const following = messages.scrollHeight - messages.scrollTop - messages.clientHeight <= 2;
+		const top = messages.getBoundingClientRect().top;
+		const anchor = following
+			? undefined
+			: [...messages.querySelectorAll<HTMLElement>('article[data-room-id]')].find(
+					(post) => post.getBoundingClientRect().bottom > top,
+				);
+		const offset = anchor ? anchor.getBoundingClientRect().top - top : 0;
 		pane.hidden = !open;
 		toggle.setAttribute('aria-expanded', String(open));
+		syncConversation();
+		if (following) messages.scrollTop = messages.scrollHeight;
+		else if (anchor) {
+			messages.scrollTop +=
+				anchor.getBoundingClientRect().top - messages.getBoundingClientRect().top - offset;
+		}
 		if (!open) {
-			toggle.focus();
+			if (restoreFocus) toggle.focus({ preventScroll: true });
 			return;
 		}
 		found.clear();
@@ -251,10 +314,10 @@ export function setupBookmarksPane(
 		(pane.querySelector<HTMLInputElement>('#room-bookmark-auto input:enabled') ?? pane).focus({
 			preventScroll: true,
 		});
-	};
+	}
 	pane.tabIndex = -1;
 	toggle.addEventListener('click', () => show(pane.hidden !== false));
-	get('room-bookmarks-close').addEventListener('click', () => show(false));
+	close.addEventListener('click', () => show(false));
 	pane.addEventListener('keydown', (event) => {
 		if (event.key !== 'Escape') return;
 		event.stopPropagation();

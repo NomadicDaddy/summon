@@ -386,30 +386,34 @@
 				<button id="room-load-newer" type="button" hidden>Newer</button>
 				<button id="room-show-latest" type="button" hidden>Latest</button>
 			</div>
-			<section id="room-bookmarks" aria-labelledby="room-bookmarks-title" hidden>
-				<div class="room-bookmarks-head">
-					<h3 id="room-bookmarks-title">Bookmarks</h3>
-					<button id="room-bookmarks-close" type="button">Close bookmarks</button>
+			<div id="room-message-area">
+				<div id="room-bookmarks-frame">
+					<section id="room-bookmarks" aria-labelledby="room-bookmarks-title" hidden>
+						<div id="room-bookmarks-head" class="room-bookmarks-head">
+							<h3 id="room-bookmarks-title">Bookmarks</h3>
+							<button id="room-bookmarks-close" type="button">Close bookmarks</button>
+							<p id="room-bookmarks-status" role="status"></p>
+						</div>
+						<fieldset id="room-bookmark-auto">
+							<legend>Bookmark automatically</legend>
+							<label
+								><input id="room-bookmark-auto-mentions" type="checkbox" disabled />
+								Messages that mention me</label
+							>
+							<label
+								><input id="room-bookmark-auto-replies" type="checkbox" disabled />
+								Replies to my messages</label
+							>
+							<label
+								><input id="room-bookmark-auto-sent" type="checkbox" disabled />
+								Messages I send</label
+							>
+						</fieldset>
+						<ol id="room-bookmarks-list"></ol>
+					</section>
 				</div>
-				<fieldset id="room-bookmark-auto">
-					<legend>Bookmark automatically</legend>
-					<label
-						><input id="room-bookmark-auto-mentions" type="checkbox" disabled />
-						Messages that mention me</label
-					>
-					<label
-						><input id="room-bookmark-auto-replies" type="checkbox" disabled /> Replies
-						to my messages</label
-					>
-					<label
-						><input id="room-bookmark-auto-sent" type="checkbox" disabled /> Messages I
-						send</label
-					>
-				</fieldset>
-				<p id="room-bookmarks-status" role="status"></p>
-				<ol id="room-bookmarks-list"></ol>
-			</section>
-			<div id="room-messages" role="log" aria-label="Conversation"></div>
+				<div id="room-messages" role="log" aria-label="Conversation"></div>
+			</div>
 			<p id="room-error" role="alert" hidden></p>
 			<form id="room-form">
 				<div id="room-reply" hidden>

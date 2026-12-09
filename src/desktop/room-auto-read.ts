@@ -32,6 +32,7 @@ function attending(messages: HTMLElement): boolean {
 	return (
 		document.visibilityState === 'visible' &&
 		document.hasFocus() &&
+		!messages.inert &&
 		messages.getClientRects().length > 0
 	);
 }

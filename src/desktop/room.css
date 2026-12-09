@@ -72,6 +72,49 @@ body.room-open {
 	padding: 0 20px;
 	overflow-wrap: anywhere;
 }
+#room-bookmarks-frame:has(#room-bookmarks:not([hidden])) + #room-messages {
+	min-height: 112px;
+	padding-top: 8px;
+	scroll-padding-block: 8px;
+}
+#room-message-area {
+	display: contents;
+}
+@media (max-height: 560px) {
+	#room .room-header {
+		padding-block: 12px;
+	}
+	#room #room-state,
+	#room #room-place {
+		padding-bottom: 8px;
+	}
+	#room #room-form {
+		padding-block: 8px;
+	}
+	#room-message-area:has(#room-bookmarks:not([hidden])) {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
+	}
+	#room-bookmarks-frame:has(#room-bookmarks:not([hidden])) {
+		position: absolute;
+		inset: 0;
+		max-height: none;
+		z-index: 1;
+	}
+	#room-bookmarks:not([hidden]) {
+		flex: 1;
+	}
+	#room-bookmarks-frame:has(#room-bookmarks:not([hidden])) + #room-messages {
+		min-height: 0;
+		padding-top: 0;
+	}
+	#room-messages[inert] {
+		visibility: hidden;
+	}
+}
 .room-message {
 	padding: 16px 0;
 	border-top: 1px solid var(--line);

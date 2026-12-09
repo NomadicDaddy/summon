@@ -4,6 +4,15 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ## [Unreleased]
 
+## [1.2.39] - 2026-12-09
+
+### Fixed
+
+- Room Bookmarks keeps a complete conversation post visible in a taller window. In a short
+  window, the pane covers the conversation without shifting the Room, and a full bookmark
+  fits below its header. Closing returns focus to Bookmarks, and jumping to a post keeps
+  the read marker in place.
+
 ## [1.2.38] - 2026-12-08
 
 ### Fixed

@@ -42,6 +42,7 @@ export function saveRoomPlace(
 /** Ids of the messages wholly inside the message area, in display order. A partial message is
  * never evidence of having reached its end. */
 export function fullyVisibleMessages(messages: HTMLElement): number[] {
+	if (messages.inert) return [];
 	const viewport = messages.getBoundingClientRect();
 	const ids: number[] = [];
 	for (const item of messages.querySelectorAll<HTMLElement>(
