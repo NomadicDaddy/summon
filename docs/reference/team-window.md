@@ -262,7 +262,7 @@ An existing elevated window must be closed and reopened by you from a normal ter
 `summon --team testing` opens an independent team in `~/.summon/team-testing/`. Named teams start empty;
 add their teammates through Team Maintenance or their operator terminal. Each has its own roster,
 room, mail, board, settings, session locks, and Electron data. Nothing is copied from the default
-team, including Telegram configuration. The window title shows its storage path. Repeating the same
+team, including Telegram configuration. The window title reads `summon · <team>`. Repeating the same
 name reuses that team's window; different names can run side by side without closing the real team.
 The argument is a **team name**, not an agent selector; `--team all` now names a team called `all`.
 Names are case-insensitive, 1–64 letters, digits, underscores or hyphens, starting with a letter or
