@@ -111,7 +111,12 @@ try {
 	failure = error;
 } finally {
 	window?.cdp.close();
-	if (window) await stopTree(window.child);
+	if (window)
+		await stopTree(window.child).catch((error: unknown) => {
+			// An earlier failure stays the reported one; the stop failure is still shown.
+			if (failure) console.error(`Summon Radio: ${message(error)}`);
+			failure ??= error;
+		});
 	await Promise.all(writes);
 	// Read before the temp folder goes: anything under the canary's .summon would have hit a real base.
 	canary = await canaryReport(join(temp, 'home')).catch((error: unknown) => {

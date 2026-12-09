@@ -10,6 +10,7 @@ import { assertContained, canaryChildEnv, type ResolvedPaths } from './canary.ts
 import { Cdp, type Frame } from './cdp.ts';
 
 export const root = join(import.meta.dir, '..', '..');
+const STOP_WAIT_MS = 10_000;
 
 export interface Launched {
 	child: Bun.Subprocess;
@@ -83,18 +84,34 @@ async function probeWindowPaths(env: Record<string, string>): Promise<ResolvedPa
  * End the window and everything it started. On Windows, killing Electron's main process leaves its
  * children running: a provider `--version` check from Maintenance outlived it and wrote into the
  * canary after the temp folder was removed. So the whole tree goes, while its parent still links it.
+ * The wait is bounded, and a tree whose end cannot be confirmed is an error, so the run fails rather
+ * than hanging or passing with a process still loose.
  */
 export async function stopTree(child: Bun.Subprocess): Promise<void> {
-	const treeKilled =
-		process.platform === 'win32' &&
-		child.exitCode === null &&
-		Bun.spawnSync(['taskkill', '/pid', String(child.pid), '/T', '/F'], {
+	let unconfirmed: string | null = null;
+	if (process.platform !== 'win32') child.kill();
+	else if (child.exitCode !== null)
+		unconfirmed = 'the window had already exited, so its child processes could not be found';
+	else {
+		const taskkill = Bun.spawnSync(['taskkill', '/pid', String(child.pid), '/T', '/F'], {
 			stdout: 'ignore',
 			stderr: 'ignore',
-		}).exitCode === 0;
-	// If taskkill could not end it, the main process at least must go, or the wait never ends.
-	if (!treeKilled) child.kill();
-	await child.exited;
+		});
+		if (taskkill.exitCode !== 0) {
+			// The main process at least must go, or the wait below always times out.
+			child.kill();
+			unconfirmed = `taskkill exited ${String(taskkill.exitCode)}, so the window's child processes may still be running`;
+		}
+	}
+	const exited = await Promise.race([
+		child.exited.then(() => true),
+		Bun.sleep(STOP_WAIT_MS).then(() => false),
+	]);
+	if (!exited)
+		throw new Error(
+			`The window (pid ${String(child.pid)}) did not exit within ${String(STOP_WAIT_MS / 1000)} s of being stopped.`,
+		);
+	if (unconfirmed) throw new Error(`The window was stopped, but ${unconfirmed}.`);
 }
 
 export async function launchWindow(
@@ -143,7 +160,13 @@ export async function launchWindow(
 		const cdp = await Cdp.connect(page.webSocketDebuggerUrl, onFrame);
 		return { child, cdp, launcherSha256: launcher.sha256, resolved };
 	} catch (error: unknown) {
-		await stopTree(child);
+		// The launch failure is the cause to report; a failed stop is added to it, not put in its place.
+		await stopTree(child).catch((stopError: unknown) => {
+			throw new AggregateError(
+				[error, stopError],
+				'The launch failed and the window did not stop cleanly.',
+			);
+		});
 		throw error;
 	}
 }
