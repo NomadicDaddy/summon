@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { appendLocalEvent } from '../src/local-room.ts';
 import { NotificationNotSentError } from '../src/notification-delivery.ts';
 import { localCursorPath } from '../src/room-cursor.ts';
+import { telegramConfig } from '../src/telegram-api.ts';
 import { roomCursorPath } from '../src/telegram-live.ts';
 import { recordRoomEvent } from '../src/telegram-room.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
@@ -104,7 +105,11 @@ for (const transport of ['local', 'telegram'] as const) {
 				return Promise.resolve();
 			};
 			if (outcome === 'attempted') {
-				const suffix = transport === 'local' ? 'room' : 'telegram-123-456';
+				const telegram = transport === 'telegram' ? await telegramConfig() : undefined;
+				const suffix =
+					transport === 'local'
+						? 'room'
+						: `telegram-123-456${telegram?.authority ? `-${telegram.authority.revision}` : ''}`;
 				const path = join(
 					fixture.records,
 					'runtime/alpha',

@@ -6,6 +6,7 @@ import { communicationSend } from '../src/communication-gate.ts';
 import { communicationState } from '../src/communication-state.ts';
 import { isHibernated, setHibernation } from '../src/hibernation.ts';
 import { startMailWatcher } from '../src/mail-watcher.ts';
+import { telegramConfig } from '../src/telegram-api.ts';
 import { roomCursorPath, roomDeliveryStatus } from '../src/telegram-live.ts';
 import { recordRoomEvent } from '../src/telegram-room.ts';
 import { syncTelegram } from '../src/telegram-sync.ts';
@@ -214,6 +215,7 @@ test('only an actual successful refresh clears the receiver outage signal', asyn
 
 test('active receivers share polling, notify each teammate once, and require explicit read acknowledgement', async () => {
 	updates = [event(1, 'private test context')];
+	const currentConfig = await telegramConfig();
 	const alpha: string[] = [];
 	const beta: string[] = [];
 	await notifyRoom('alpha', 'launch-1', capture(alpha));
@@ -226,13 +228,15 @@ test('active receivers share polling, notify each teammate once, and require exp
 		'summon Telegram through 1 (read cursor); for you: seq 1 (summon --telegram read <seq-1>).',
 	);
 	expect(alpha[0]).not.toContain('private test context');
-	expect(await roomDeliveryStatus(config, 'alpha', 'launch-1')).toContain(
+	expect(await roomDeliveryStatus(currentConfig, 'alpha', 'launch-1')).toContain(
 		'reading is unconfirmed',
 	);
 	await notifyRoom('alpha', 'launch-1', capture(alpha));
 	expect(alpha).toHaveLength(1);
 	await writeFile(roomCursorPath(config, 'alpha'), '1');
-	expect(await roomDeliveryStatus(config, 'alpha', 'launch-1')).toContain('reading acknowledged');
+	expect(await roomDeliveryStatus(currentConfig, 'alpha', 'launch-1')).toContain(
+		'reading acknowledged',
+	);
 	await notifyRoom('alpha', 'new-launch', capture(alpha));
 	expect(alpha).toHaveLength(1);
 });
@@ -263,6 +267,7 @@ test('own posts do not wake their sender; addressed peer conversation does', asy
 
 test('uncertain delivery is not retried in a loop and durable history remains unread', async () => {
 	updates = [event(1, 'hello')];
+	const currentConfig = await telegramConfig();
 	let attempts = 0;
 	const send = (): Promise<void> => {
 		attempts++;
@@ -271,7 +276,7 @@ test('uncertain delivery is not retried in a loop and durable history remains un
 	await notifyRoom('alpha', 'launch-1', send);
 	await notifyRoom('alpha', 'launch-1', send);
 	expect(attempts).toBe(1);
-	expect(await roomDeliveryStatus(config, 'alpha', 'launch-1')).toContain('failed');
+	expect(await roomDeliveryStatus(currentConfig, 'alpha', 'launch-1')).toContain('failed');
 	expect(await Bun.file(roomCursorPath(config, 'alpha')).exists()).toBe(false);
 });
 

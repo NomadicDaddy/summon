@@ -167,7 +167,7 @@ test('stdio channel requires receipt, isolates ownership, delivers later mail, a
 			arguments: { action: 'ack', cursor: '1', room: 'local' },
 		});
 		expect(await fixture.read('runtime/beta/room.cursor')).toBe('1');
-		await mkdir(join(fixture.records, 'integrations'));
+		await mkdir(join(fixture.records, 'integrations'), { recursive: true });
 		await writeFile(
 			join(fixture.records, 'integrations/telegram.json'),
 			JSON.stringify({ botToken: '123:test', chatId: '456' }),

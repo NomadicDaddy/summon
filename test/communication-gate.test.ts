@@ -117,8 +117,9 @@ test('a hanging Telegram poll bounds local sends before using recorded state', a
 		expect(sent).toEqual([]);
 		expect(fetch).toHaveBeenCalledTimes(1);
 		expect(await writes).toEqual(['second', 'third']);
-		expect(Date.now() - started).toBeGreaterThan(6_000);
-		expect(warning.mock.calls.flat().join(' ')).toContain('beyond the bounded wait');
+		expect(Date.now() - started).toBeGreaterThanOrEqual(1_800);
+		expect(Date.now() - started).toBeLessThan(3_000);
+		expect(warning.mock.calls.flat().join(' ')).toContain('local send deadline');
 		expect(fetch).toHaveBeenCalledTimes(1);
 	} finally {
 		response.reject(Object.assign(new Error('fixture timeout'), { name: 'TimeoutError' }));
