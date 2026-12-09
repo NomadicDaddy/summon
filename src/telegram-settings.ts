@@ -9,6 +9,7 @@ import {
 	parseTelegramConfig,
 	telegramConfigPath,
 	telegramConfigRevision,
+	TelegramConfigurationChanged,
 	telegramRequest,
 	TelegramRequestError,
 } from './telegram-api.ts';
@@ -139,10 +140,11 @@ export async function checkAndSaveTelegram(input: unknown): Promise<TelegramSett
 		allowedUserIds: ids.length ? [...new Set(ids)] : [chatId],
 	};
 	const budget = AbortSignal.timeout(8000);
+	const authority = { root, previous };
 	let field: TelegramSettingsField = 'botToken';
 	let verified: z.infer<typeof verifiedSchema>;
 	try {
-		const bot = await telegramRequest(candidate, 'getMe', {}, budget);
+		const bot = await telegramRequest(candidate, 'getMe', {}, budget, authority);
 		if (
 			!bot ||
 			typeof bot !== 'object' ||
@@ -153,7 +155,13 @@ export async function checkAndSaveTelegram(input: unknown): Promise<TelegramSett
 		)
 			return { field, error: 'Telegram did not verify this bot.' };
 		field = 'chatId';
-		const chat = await telegramRequest(candidate, 'getChat', { chat_id: chatId }, budget);
+		const chat = await telegramRequest(
+			candidate,
+			'getChat',
+			{ chat_id: chatId },
+			budget,
+			authority,
+		);
 		if (
 			!chat ||
 			typeof chat !== 'object' ||
@@ -174,6 +182,11 @@ export async function checkAndSaveTelegram(input: unknown): Promise<TelegramSett
 			chat: safeLabel('title' in chat ? chat.title : undefined, botToken, chatId, 120),
 		};
 	} catch (cause: unknown) {
+		if (cause instanceof TelegramConfigurationChanged)
+			return {
+				field: 'form',
+				error: 'Telegram settings changed during the check. Check and save again.',
+			};
 		return {
 			field,
 			error:

@@ -10,12 +10,15 @@ import { communicationState, setCommunicationPause } from '../src/communication-
 import { sendCliMessage } from '../src/local-room-access.ts';
 import { localRoomPath } from '../src/local-room.ts';
 import { locked } from '../src/mail-files.ts';
+import { telegramConfig } from '../src/telegram-api.ts';
 import {
 	refreshTelegramForLocal,
 	type TelegramUnavailable,
 } from '../src/telegram-local-refresh.ts';
+import { roomEvents } from '../src/telegram-room.ts';
 import { syncTelegram } from '../src/telegram-sync.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
+import { update } from './fixtures/telegram-harness.ts';
 
 const config = { botToken: '123:test-token', chatId: '456', allowedUserIds: ['456'] };
 const originalFetch = globalThis.fetch;
@@ -150,6 +153,36 @@ test('a local Room publisher rechecks Halt after waiting on the Room lock', asyn
 	}
 	expect(String(await sending)).toContain('Halt:');
 	expect(await Bun.file(path).exists()).toBe(false);
+});
+
+test('a contended Room mirror stays pending without extending the local send deadline', async () => {
+	globalThis.fetch = Object.assign(
+		() => Promise.resolve(Response.json({ ok: true, result: [update(1, 'Mirror later')] })),
+		{ preconnect: originalFetch.preconnect },
+	);
+	const acquired = Promise.withResolvers<boolean>();
+	const release = Promise.withResolvers<boolean>();
+	const path = localRoomPath();
+	const holding = locked(`${path}.lock`, async () => {
+		acquired.resolve(true);
+		await release.promise;
+	});
+	await acquired.promise;
+	const active = await telegramConfig();
+	try {
+		const timing: CommunicationSendTiming = {};
+		await communicationSend('send the mail message', () => Promise.resolve(), timing);
+		expect(timing.guardMs).toBeLessThan(1800);
+		expect((await roomEvents(active))[0]?.mirrorPending).toBe(true);
+		expect(await Bun.file(path).exists()).toBe(false);
+		expect(await fixture.read('integrations/telegram-state/123/offset')).toBe('2');
+	} finally {
+		release.resolve(true);
+		await holding;
+	}
+	await syncTelegram(active);
+	expect((await roomEvents(active))[0]?.mirrorPending).toBeUndefined();
+	expect(await fixture.read('room/events.json')).toContain('Mirror later');
 });
 
 test('lock wait and fetch share one deadline and a temporary deadline does not suppress recovery', async () => {

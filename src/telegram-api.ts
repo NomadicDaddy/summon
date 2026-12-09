@@ -201,25 +201,34 @@ export async function telegramRequest(
 	method: 'sendMessage' | 'getUpdates' | 'getMe' | 'getChat',
 	body: Record<string, unknown>,
 	deadline?: AbortSignal,
+	draft?: { root: string; previous: string | undefined },
 ): Promise<unknown> {
 	const timeout = AbortSignal.timeout(15_000);
 	const signal = deadline ? AbortSignal.any([timeout, deadline]) : timeout;
-	const { request } = await withCurrentTelegram(
-		config,
-		async () => {
-			if (method === 'sendMessage') await assertCommunicationsOpen();
-			signal.throwIfAborted();
-			const request = fetch(`https://api.telegram.org/bot${config.botToken}/${method}`, {
-				method: 'POST',
-				redirect: 'error',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(body),
-				signal,
-			}).catch((error: unknown) => ({ failure: requestFailure(error) }));
-			return { request };
-		},
-		deadline,
-	);
+	const dispatch = async () => {
+		if (method === 'sendMessage') await assertCommunicationsOpen();
+		signal.throwIfAborted();
+		const request = fetch(`https://api.telegram.org/bot${config.botToken}/${method}`, {
+			method: 'POST',
+			redirect: 'error',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(body),
+			signal,
+		}).catch((error: unknown) => ({ failure: requestFailure(error) }));
+		return { request };
+	};
+	const { request } = draft
+		? await lockTelegramConfiguration(
+				draft.root,
+				async () => {
+					const raw = await readTelegramConfig(telegramConfigPath(draft.root), true);
+					if (storageRoot() !== draft.root || raw !== draft.previous)
+						throw new TelegramConfigurationChanged();
+					return dispatch();
+				},
+				deadline,
+			)
+		: await withCurrentTelegram(config, dispatch, deadline);
 	let response: Response;
 	let value: unknown;
 	let parsing = false;

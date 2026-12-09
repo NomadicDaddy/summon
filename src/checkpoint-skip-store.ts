@@ -71,7 +71,9 @@ export async function skipView(name: string, plan: SkipPlan, start = 0) {
 		bytes += size;
 	}
 	const end = start + entries.length;
-	const applied = (await appliedSkip(name, plan)) !== undefined;
+	const completion = await appliedSkip(name, plan);
+	const applied = completion !== undefined;
+	const telegram = completion?.telegramSkipped ? undefined : plan.telegram;
 	return {
 		catchUp: {
 			id: plan.id,
@@ -83,10 +85,12 @@ export async function skipView(name: string, plan: SkipPlan, start = 0) {
 			keepPages: plan.keepPages,
 			tailBudget:
 				'About 26,000 serialized UTF-8 bytes per kept page, per source; complete events.',
-			skipped: { room: plan.room, ...(plan.telegram ? { telegram: plan.telegram } : {}) },
-			...(plan.telegramHeld
-				? { telegramCoverage: { held: true, reason: plan.telegramHeld } }
-				: {}),
+			skipped: { room: plan.room, ...(telegram ? { telegram } : {}) },
+			...(completion?.telegramSkipped
+				? { telegramCoverage: { held: true, reason: 'source-changed' } }
+				: plan.telegramHeld
+					? { telegramCoverage: { held: true, reason: plan.telegramHeld } }
+					: {}),
 			addressedCount: addressed.length,
 			entries,
 			next: end < addressed.length ? String(end) : null,
@@ -96,9 +100,11 @@ export async function skipView(name: string, plan: SkipPlan, start = 0) {
 				(applied
 					? 'Applied: the recorded ranges were skipped, not read. '
 					: 'Preview/index only; review addressed references before applying. ') +
-				(plan.telegramHeld
-					? 'Telegram was not refreshed, so its cursor is held: nothing from Telegram is skipped and no remote coverage is claimed. Recorded Telegram events still arrive through normal checkpoint receipts. '
-					: '') +
+				(completion?.telegramSkipped
+					? 'Recovery advanced only the local cursor. Any Telegram cursor advancement from the original attempt remains in place. '
+					: plan.telegramHeld
+						? 'Telegram was not refreshed, so its cursor is held: nothing from Telegram is skipped and no remote coverage is claimed. Recorded Telegram events still arrive through normal checkpoint receipts. '
+						: '') +
 				'Full bodies and their reply context are retained in this own-session plan; show them on demand. Skipping never completes work or grants approval. Direct mail and holds are untouched. New arrivals and the recent tail still use normal checkpoint receipts.',
 		},
 	};

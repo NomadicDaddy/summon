@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { TelegramConfig, TelegramRequestError } from './telegram-api.ts';
 
 import { communicationState } from './communication-state.ts';
-import { appendLocalEvent } from './local-room.ts';
+import { tryAppendLocalEvent } from './local-room.ts';
 import { atomicWrite, optionalText } from './mail-files.ts';
 import { telegramRoot } from './telegram-room.ts';
 
@@ -59,7 +59,7 @@ export async function recordTelegramHealth(
 	const age = Date.now() - (await stat(path)).mtimeMs;
 	if (failure?.transient && Math.abs(age) < TRANSIENT_FAILURE_GRACE_MS) return;
 	if (reason || episode.announced) {
-		await appendLocalEvent({
+		const published = await tryAppendLocalEvent({
 			sender: { kind: 'cli', id: 'telegram-health' },
 			text: reason
 				? `Telegram refresh failed: ${reason} Remote halt/proceed messages may not reach Summon. Local work uses the recorded communication state; remote halt/proceed updates may be pending. Check Telegram access and configuration; this notice repeats only after a successful refresh and a new failure.`
@@ -67,6 +67,7 @@ export async function recordTelegramHealth(
 			replyTo: null,
 			source: `telegram-health:${episode.id}:${reason ? 'failed' : 'recovered'}`,
 		});
+		if (!published) return;
 	}
 	await atomicWrite(path, JSON.stringify(reason ? { ...episode, announced: true } : null));
 }

@@ -63,20 +63,23 @@ export async function applyCatchUp(name: string, id: string) {
 				throw new Error(
 					'Checkpoint changed after the preview. Nothing further was skipped; prepare a new plan.',
 				);
-			const config = await checkpointConfig(true);
-			if (
-				(config ? telegramIdentity(config) : undefined) !== plan.telegram?.key ||
-				(plan.telegramRevision !== undefined &&
-					config?.authority?.revision !== plan.telegramRevision)
-			)
+			const current = await checkpointConfig(true);
+			const matches =
+				(current ? telegramIdentity(current) : undefined) === plan.telegram?.key &&
+				(plan.telegramRevision === undefined ||
+					current?.authority?.revision === plan.telegramRevision);
+			if (!matches && !resuming)
 				throw new Error('Telegram source changed. No further cursor changes were made.');
+			const telegramSkipped = resuming && (progress.telegramSkipped || !matches);
+			const config = telegramSkipped ? undefined : current;
 			const history = await cachedLocalEvents();
 			const remoteHistory = config ? await roomEvents(config) : [];
 			const remoteThrough = plan.telegram?.through ?? 0;
 			if (
 				checkpointHash(history.filter((event) => event.id <= plan.room.through)) !==
 					plan.roomHash ||
-				(plan.telegram &&
+				(!telegramSkipped &&
+					plan.telegram &&
 					checkpointHash(
 						remoteHistory.filter((event) => event.sequence <= remoteThrough),
 					) !== plan.telegramHash)
@@ -84,7 +87,7 @@ export async function applyCatchUp(name: string, id: string) {
 				throw new Error(
 					'Historical source changed after the preview. No further cursor changes were made.',
 				);
-			if (plan.room.count + (plan.telegram?.count ?? 0) === 0)
+			if (!resuming && plan.room.count + (plan.telegram?.count ?? 0) === 0)
 				throw new Error('No history lies outside the recent tail. No catch-up is needed.');
 			const room = roomCursor((await optionalText(localCursorPath(name))) ?? '0');
 			const remote = config
@@ -92,12 +95,21 @@ export async function applyCatchUp(name: string, id: string) {
 				: undefined;
 			if (
 				(!resuming && (room !== plan.room.from || remote !== plan.telegram?.from)) ||
-				(resuming && (room < plan.room.from || (remote ?? 0) < (plan.telegram?.from ?? 0)))
+				(resuming &&
+					(room < plan.room.from ||
+						(!telegramSkipped && (remote ?? 0) < (plan.telegram?.from ?? 0))))
 			)
 				throw new Error(
 					'History cursor changed after the preview. Nothing further was skipped.',
 				);
-			const intent: SkipProgress = { version: 1, id, sha256: digest, phase: 'applying' };
+			const recovery = telegramSkipped ? { telegramSkipped: true as const } : {};
+			const intent: SkipProgress = {
+				version: 1,
+				id,
+				sha256: digest,
+				phase: 'applying',
+				...recovery,
+			};
 			// Never pass an unshown page receipt or call recordRead here. Direct mail/holds are untouched.
 			// A held Telegram range skips nothing, so its cursor is not touched.
 			const remoteRange = plan.telegram;
@@ -117,6 +129,7 @@ export async function applyCatchUp(name: string, id: string) {
 					sha256: digest,
 					appliedAt: new Date().toISOString(),
 					disposition: 'skipped',
+					...recovery,
 				}),
 			);
 			await atomicWrite(skipPath(name), JSON.stringify({ ...intent, phase: 'applied' }));

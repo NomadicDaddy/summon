@@ -133,15 +133,21 @@ export async function syncTelegram(
 										message.date,
 										message.text,
 										String(sender.id),
+										deadline,
 									);
-									await recordRoomEvent(config, {
-										messageId: Number(message.message_id),
-										sender: { kind: 'user', id: String(sender.id) },
-										text: message.text,
-										replyTo: Number.isSafeInteger(reply?.message_id)
-											? Number(reply?.message_id)
-											: null,
-									});
+									await recordRoomEvent(
+										config,
+										{
+											messageId: Number(message.message_id),
+											sender: { kind: 'user', id: String(sender.id) },
+											text: message.text,
+											replyTo: Number.isSafeInteger(reply?.message_id)
+												? Number(reply?.message_id)
+												: null,
+										},
+										undefined,
+										{ signal: deadline },
+									);
 									accepted++;
 								}
 								offset = Number(update.update_id) + 1;
@@ -157,7 +163,6 @@ export async function syncTelegram(
 							if (result.length < 100 && (await telegramBacklogKnown(config)))
 								await atomicWrite(backlogPath, 'clear');
 							if (!drain || result.length < 100) {
-								await repairRoomMirrors(config);
 								await recordTelegramHealth(config);
 								await recordTelegramPollStatus(config);
 								onPollSuccess?.();
@@ -170,7 +175,10 @@ export async function syncTelegram(
 						throw new Error(TELEGRAM_UNDRAINED, { cause: error });
 					throw error;
 				}
-				if (!drain || result.length < 100) return accepted;
+				if (!drain || result.length < 100) {
+					if (!deadline) await repairRoomMirrors(config);
+					return accepted;
+				}
 			}
 			throw new Error(TELEGRAM_UNDRAINED);
 		},

@@ -126,3 +126,25 @@ test('turning Telegram off supersedes an in-flight check and old poll after re-e
 	).toBe(false);
 	expect(await readTelegramSettings()).toMatchObject({ status: 'Degraded' });
 });
+
+test('an intervening settings change prevents a second request from the old draft', async () => {
+	await checkAndSaveTelegram(draft);
+	await setTelegramEnabled(true);
+	requests.length = 0;
+	const started = Promise.withResolvers<boolean>();
+	const delayed = Promise.withResolvers<Response>();
+	fakeTelegram((method) => {
+		if (method !== 'getMe') return success(method);
+		started.resolve(true);
+		return delayed.promise;
+	});
+	const checking = checkAndSaveTelegram(draft);
+	await started.promise;
+	try {
+		expect(await setTelegramEnabled(false)).toMatchObject({ view: { status: 'Off' } });
+	} finally {
+		delayed.resolve(success('getMe'));
+	}
+	expect(await checking).toMatchObject({ field: 'form' });
+	expect(requests).toEqual(['getMe']);
+});

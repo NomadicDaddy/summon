@@ -105,32 +105,38 @@ export async function applyTelegramSignal(
 	date: unknown,
 	text: string,
 	senderId: string,
+	signal?: AbortSignal,
 ): Promise<void> {
 	const phrase = text.trim().toLowerCase();
 	if (phrase !== 'halt' && phrase !== 'proceed') return;
 	if (!/^[1-9]\d*$/.test(senderId)) throw new Error('Invalid Telegram operator identity.');
-	await locked(`${statePath()}.lock`, async () => {
-		const state = await communicationState();
-		if (updateId <= (state.updates[botId] ?? -1)) return;
-		state.updates[botId] = updateId;
-		// An old queued proceed must not undo a more recent local pause. Fail closed within
-		// the same timestamp second; a fresh proceed sent afterward will resume normally.
-		const staleClear =
-			phrase === 'proceed' &&
-			state.paused &&
-			state.source !== `telegram:${botId}` &&
-			(!Number.isSafeInteger(date) || Number(date) * 1000 <= state.changedAt);
-		if (!staleClear) {
-			state.paused = phrase === 'halt';
-			state.changedAt = Date.now();
-			state.source = `telegram:${botId}`;
-			state.attribution = {
-				channel: 'telegram',
-				actor: { kind: 'telegram-user', id: senderId },
-			};
-		}
-		await atomicWrite(statePath(), JSON.stringify(state));
-	});
+	await locked(
+		`${statePath()}.lock`,
+		async () => {
+			const state = await communicationState();
+			if (updateId <= (state.updates[botId] ?? -1)) return;
+			state.updates[botId] = updateId;
+			// An old queued proceed must not undo a more recent local pause. Fail closed within
+			// the same timestamp second; a fresh proceed sent afterward will resume normally.
+			const staleClear =
+				phrase === 'proceed' &&
+				state.paused &&
+				state.source !== `telegram:${botId}` &&
+				(!Number.isSafeInteger(date) || Number(date) * 1000 <= state.changedAt);
+			if (!staleClear) {
+				state.paused = phrase === 'halt';
+				state.changedAt = Date.now();
+				state.source = `telegram:${botId}`;
+				state.attribution = {
+					channel: 'telegram',
+					actor: { kind: 'telegram-user', id: senderId },
+				};
+			}
+			await atomicWrite(statePath(), JSON.stringify(state));
+		},
+		undefined,
+		signal,
+	);
 }
 
 export async function communicationCommand(args: string[]): Promise<void> {

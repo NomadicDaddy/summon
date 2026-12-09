@@ -82,8 +82,9 @@ export class LockBusyError extends Error {
 }
 
 /** Windows can briefly deny opens, links or deletion while another handle is closing. */
-async function lockFileOperation<T>(operation: () => Promise<T>): Promise<T> {
+async function lockFileOperation<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
 	for (let attempt = 0; ; attempt++) {
+		signal?.throwIfAborted();
 		try {
 			return await operation();
 		} catch (error: unknown) {
@@ -93,7 +94,7 @@ async function lockFileOperation<T>(operation: () => Promise<T>): Promise<T> {
 				!['EPERM', 'EBUSY', 'EACCES'].includes(errorCode(error) ?? '')
 			)
 				throw error;
-			await delay(Math.min(10 * 2 ** attempt, 100));
+			await delay(Math.min(10 * 2 ** attempt, 100), undefined, { signal });
 		}
 	}
 }
@@ -114,7 +115,7 @@ export async function locked<T>(
 		for (let attempt = 0; attempt < attempts; attempt += 1) {
 			signal?.throwIfAborted();
 			try {
-				await lockFileOperation(() => link(candidate, path));
+				await lockFileOperation(() => link(candidate, path), signal);
 			} catch (error: unknown) {
 				if (errorCode(error) !== 'EEXIST') throw error;
 				await recoverLock(path);

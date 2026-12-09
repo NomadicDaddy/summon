@@ -1,8 +1,6 @@
 import { join } from 'node:path';
 
-import type { TelegramConfig } from './telegram-api.ts';
-
-import { appendLocalEvent, localEvents } from './local-room.ts';
+import { appendLocalEvent, localEvents, tryAppendLocalEvent } from './local-room.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import {
 	type PresenceResolver,
@@ -11,6 +9,7 @@ import {
 	validRoomGroups,
 } from './room-groups.ts';
 import { storageRoot } from './store.ts';
+import { type TelegramConfig, withCurrentTelegram } from './telegram-api.ts';
 
 export interface RoomEvent {
 	sequence: number;
@@ -82,56 +81,79 @@ export async function recordRoomEvent(
 	config: TelegramConfig,
 	input: Pick<RoomEvent, 'messageId' | 'sender' | 'text' | 'replyTo' | 'localReplyTo'>,
 	resolvePresence?: PresenceResolver,
+	deferMirror?: { signal?: AbortSignal | undefined },
 ): Promise<RoomEvent> {
 	// Resolved once, outside the lock; the local mirror reuses these groups rather than reading
 	// presence again, so both rooms address the same members.
 	const groups = await resolveRoomGroups(input.text, input.sender, resolvePresence);
-	return locked(join(roomRoot(config), 'write.lock'), async () => {
-		const history = await state(config);
-		const existing = history.events.find((event) => event.messageId === input.messageId);
-		if (existing) {
-			await mirror(existing, config);
-			if (existing.mirrorPending) {
-				delete existing.mirrorPending;
+	return locked(
+		join(roomRoot(config), 'write.lock'),
+		async () => {
+			const history = await state(config);
+			const existing = history.events.find((event) => event.messageId === input.messageId);
+			if (existing) {
+				const mirrored = await mirror(existing, config, deferMirror !== undefined);
+				if (mirrored && existing.mirrorPending) {
+					delete existing.mirrorPending;
+					await atomicWrite(
+						join(roomRoot(config), 'events.json'),
+						JSON.stringify(history),
+					);
+				}
+				return existing;
+			}
+			const event: RoomEvent = {
+				...input,
+				...(groups ? { groups } : {}),
+				sequence: history.events.length + 1,
+				mirrorPending: true,
+			};
+			history.events.push(event);
+			await atomicWrite(join(roomRoot(config), 'events.json'), JSON.stringify(history));
+			// Leave newer poll events pending behind an older mirror so reply parents arrive first.
+			const pendingBefore =
+				deferMirror && history.events.some((item) => item !== event && item.mirrorPending);
+			if (!pendingBefore && (await mirror(event, config, deferMirror !== undefined))) {
+				delete event.mirrorPending;
 				await atomicWrite(join(roomRoot(config), 'events.json'), JSON.stringify(history));
 			}
-			return existing;
-		}
-		const event: RoomEvent = {
-			...input,
-			...(groups ? { groups } : {}),
-			sequence: history.events.length + 1,
-			mirrorPending: true,
-		};
-		history.events.push(event);
-		await atomicWrite(join(roomRoot(config), 'events.json'), JSON.stringify(history));
-		await mirror(event, config);
-		delete event.mirrorPending;
-		await atomicWrite(join(roomRoot(config), 'events.json'), JSON.stringify(history));
-		return event;
-	});
+			return event;
+		},
+		deferMirror ? 1 : undefined,
+		deferMirror?.signal,
+	);
 }
 
-async function mirror(event: RoomEvent, config: TelegramConfig): Promise<void> {
+async function mirror(
+	event: RoomEvent,
+	config: TelegramConfig,
+	deferBusy: boolean,
+): Promise<boolean> {
 	const prefix = `telegram:${config.botToken.split(':')[0]}:${config.chatId}:`;
 	const reply =
 		event.replyTo === null
 			? undefined
 			: (await localEvents()).find((item) => item.source === `${prefix}${event.replyTo}`);
-	await appendLocalEvent({
+	const input = {
 		sender: event.sender,
 		text: event.text,
 		replyTo: event.localReplyTo ?? reply?.id ?? null,
 		source: `${prefix}${event.messageId}`,
 		...(event.groups ? { groups: event.groups } : {}),
-	});
+	};
+	if (deferBusy) return tryAppendLocalEvent(input);
+	await appendLocalEvent(input);
+	return true;
 }
 
-/** Outbound bot messages never return through getUpdates, so repair their local mirrors. */
+/** Resume pending mirrors in source order as soon as the Room lock is free. */
 export async function repairRoomMirrors(config: TelegramConfig): Promise<void> {
 	for (const event of await roomEvents(config)) {
-		if (event.sender.kind === 'agent' && event.mirrorPending) {
-			await recordRoomEvent(config, event);
+		if (event.mirrorPending) {
+			const recorded = await withCurrentTelegram(config, () =>
+				recordRoomEvent(config, event, undefined, {}),
+			);
+			if (recorded.mirrorPending) return;
 		}
 	}
 }

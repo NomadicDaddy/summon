@@ -52,6 +52,7 @@ export const skipAppliedSchema = z
 		sha256: hash,
 		appliedAt: z.string(),
 		disposition: z.literal('skipped'),
+		telegramSkipped: z.literal(true).optional(),
 	})
 	.strict();
 

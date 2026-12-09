@@ -113,13 +113,18 @@ async function send(
 		throw new Error('Telegram returned an unexpected receipt. Check the chat before retrying.');
 	try {
 		await withCurrentTelegram(config, () =>
-			recordRoomEvent(config, {
-				messageId: Number(result.message_id),
-				sender: { kind: 'agent', id: slug },
-				text: toUser ? `📣 FOR YOU\n\n${text.trim()}` : text.trim(),
-				replyTo,
-				...(localReplyTo === undefined ? {} : { localReplyTo }),
-			}),
+			recordRoomEvent(
+				config,
+				{
+					messageId: Number(result.message_id),
+					sender: { kind: 'agent', id: slug },
+					text: toUser ? `📣 FOR YOU\n\n${text.trim()}` : text.trim(),
+					replyTo,
+					...(localReplyTo === undefined ? {} : { localReplyTo }),
+				},
+				undefined,
+				{},
+			),
 		);
 	} catch {
 		const recorded = await roomEvents(config)

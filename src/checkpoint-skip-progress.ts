@@ -12,6 +12,7 @@ const schema = z
 		id: z.uuid(),
 		sha256: z.string().regex(/^[a-f0-9]{64}$/),
 		phase: z.enum(['applying', 'applied']),
+		telegramSkipped: z.literal(true).optional(),
 	})
 	.strict();
 export type SkipProgress = z.infer<typeof schema>;

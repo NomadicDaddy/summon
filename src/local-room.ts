@@ -5,7 +5,7 @@ import { assertCommunicationsOpen } from './communication-state.ts';
 import { openLocalHistory } from './local-room-segments.ts';
 import { historyReader } from './local-room-snapshot.ts';
 import { readLocalHistory, rotateCommittedEvents } from './local-room-storage.ts';
-import { atomicWrite, locked } from './mail-files.ts';
+import { atomicWrite, LockBusyError, locked } from './mail-files.ts';
 import {
 	assertGroupsMatchText,
 	type PresenceResolver,
@@ -112,6 +112,7 @@ export async function appendLocalEvent(
 	input: Omit<LocalEvent, 'id' | 'at'>,
 	resolvePresence?: PresenceResolver,
 	beforePublication?: () => Promise<void>,
+	lockAttempts?: number,
 ): Promise<LocalEvent> {
 	if ((!input.text.trim() && !input.image) || input.text.length > ROOM_TEXT_LIMIT)
 		throw new Error('Room messages require 1–4096 characters.');
@@ -123,52 +124,72 @@ export async function appendLocalEvent(
 	// starts a process snapshot). A mirror passes the groups its source already resolved.
 	const groups =
 		input.groups ?? (await resolveRoomGroups(input.text, input.sender, resolvePresence));
-	return locked(`${localRoomPath()}.lock`, async () => {
-		const snapshot = await openLocalHistory(localRoomPath(), true);
-		const events: LocalEvent[] = [];
-		let question: LocalEvent | undefined;
-		let answered: LocalEvent | undefined;
-		let existing: LocalEvent | undefined;
-		let hasReply = input.replyTo === null;
-		const { through } = await scanSnapshot(snapshot, (event) => {
-			if (event.id >= snapshot.liveStart) events.push(event);
-			if (event.id === input.answer?.questionId) question = event;
-			if (!answered && input.answer && event.answer?.questionId === input.answer.questionId)
-				answered = event;
-			if (!existing && input.source !== 'local' && event.source === input.source)
-				existing = event;
-			if (event.id === input.replyTo) hasReply = true;
-		});
-		if (!validQuestionEvent(input, question ? [question] : []))
-			throw new Error('Invalid room question or answer.');
-		if (input.answer) {
-			if (answered) {
+	return locked(
+		`${localRoomPath()}.lock`,
+		async () => {
+			const snapshot = await openLocalHistory(localRoomPath(), true);
+			const events: LocalEvent[] = [];
+			let question: LocalEvent | undefined;
+			let answered: LocalEvent | undefined;
+			let existing: LocalEvent | undefined;
+			let hasReply = input.replyTo === null;
+			const { through } = await scanSnapshot(snapshot, (event) => {
+				if (event.id >= snapshot.liveStart) events.push(event);
+				if (event.id === input.answer?.questionId) question = event;
 				if (
-					answered.text === input.text.trim() &&
-					answered.answer?.choice === input.answer.choice
+					!answered &&
+					input.answer &&
+					event.answer?.questionId === input.answer.questionId
 				)
-					return answered;
-				throw new Error('This question has already been answered.');
+					answered = event;
+				if (!existing && input.source !== 'local' && event.source === input.source)
+					existing = event;
+				if (event.id === input.replyTo) hasReply = true;
+			});
+			if (!validQuestionEvent(input, question ? [question] : []))
+				throw new Error('Invalid room question or answer.');
+			if (input.answer) {
+				if (answered) {
+					if (
+						answered.text === input.text.trim() &&
+						answered.answer?.choice === input.answer.choice
+					)
+						return answered;
+					throw new Error('This question has already been answered.');
+				}
 			}
-		}
-		if (existing) return existing;
-		if (!hasReply) throw new Error('Reply target is not in the local room.');
-		const event: LocalEvent = {
-			...input,
-			...(groups ? { groups } : {}),
-			text: input.text.trim(),
-			id: through + 1,
-			at: new Date().toISOString(),
-		};
-		const live = await rotateCommittedEvents(events, snapshot.liveStart);
-		live.push(event);
-		const write = async (): Promise<void> => {
-			await beforePublication?.();
-			await atomicWrite(localRoomPath(), JSON.stringify(live));
-		};
-		await (input.sender.kind === 'agent' ? withActiveSeatWrite(write) : write());
-		return event;
-	});
+			if (existing) return existing;
+			if (!hasReply) throw new Error('Reply target is not in the local room.');
+			const event: LocalEvent = {
+				...input,
+				...(groups ? { groups } : {}),
+				text: input.text.trim(),
+				id: through + 1,
+				at: new Date().toISOString(),
+			};
+			const live = await rotateCommittedEvents(events, snapshot.liveStart);
+			live.push(event);
+			const write = async (): Promise<void> => {
+				await beforePublication?.();
+				await atomicWrite(localRoomPath(), JSON.stringify(live));
+			};
+			await (input.sender.kind === 'agent' ? withActiveSeatWrite(write) : write());
+			return event;
+		},
+		lockAttempts,
+	);
+}
+
+/** Keep a caller's durable source pending while the local Room publisher owns its lock. */
+export async function tryAppendLocalEvent(input: Omit<LocalEvent, 'id' | 'at'>): Promise<boolean> {
+	try {
+		await appendLocalEvent(input, undefined, undefined, 1);
+		return true;
+	} catch (error: unknown) {
+		if (error instanceof LockBusyError && error.path === `${localRoomPath()}.lock`)
+			return false;
+		throw error;
+	}
 }
 
 export function appendLocalCommunication(

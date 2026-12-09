@@ -169,6 +169,31 @@ test('changed Telegram identity refuses a preview without moving either cursor',
 	expect(await skipProgress('alpha')).toBeUndefined();
 });
 
+test('an interrupted catch-up resumes locally after Telegram is turned off and on', async () => {
+	const root = await telegram();
+	const { catchUp } = await prepareCatchUp('alpha', 1);
+	const plan = await loadSkipPlan('alpha', catchUp.id);
+	const lock = join(fixture.records, 'runtime/alpha/room.cursor.lock');
+	await writeFile(lock, JSON.stringify({ pid: process.pid, nonce: randomUUID() }));
+	expect(await failure(() => applyCatchUp('alpha', plan.id))).toContain(
+		'Mailbox operation is locked',
+	);
+	const position = await fixture.read('runtime/alpha/telegram-123--456.cursor');
+	const path = join(root, 'telegram.json');
+	const original = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+	await writeFile(path, JSON.stringify({ ...original, enabled: false, generation: 'off' }));
+	await writeFile(path, JSON.stringify({ ...original, enabled: true, generation: 'on' }));
+	await unlink(lock);
+	for (let attempt = 0; attempt < 2; attempt++) {
+		const { catchUp: recovered } = await applyCatchUp('alpha', plan.id);
+		expect(recovered.telegramCoverage).toEqual({ held: true, reason: 'source-changed' });
+		expect(recovered.skipped.telegram).toBeUndefined();
+		expect(await fixture.read('runtime/alpha/room.cursor')).toBe(String(plan.room.through));
+		expect(await fixture.read('runtime/alpha/telegram-123--456.cursor')).toBe(position);
+	}
+	expect((await skipProgress('alpha'))?.phase).toBe('applied');
+}, 15_000);
+
 test('a changed retained source and malformed own plan refuse before creating recovery intent', async () => {
 	const root = await telegram();
 	const { catchUp } = await prepareCatchUp('alpha', 1);
