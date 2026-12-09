@@ -4,7 +4,7 @@
 // there instead of to a real base. Anything found under the canary's .summon afterwards is exactly
 // what would have been written to a real team.
 import { mkdir, readdir } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 
 import { sameStoragePath } from '../../src/storage-root.ts';
 
@@ -23,13 +23,33 @@ export async function makeCanaryHome(temp: string): Promise<string> {
 }
 
 /** The variables that point a child's home and application data into the canary home. */
-export function canaryEnv(home: string): Record<string, string> {
+function canaryEnv(home: string): Record<string, string> {
 	return {
 		USERPROFILE: home,
 		HOME: home,
 		APPDATA: join(home, 'Roaming'),
 		LOCALAPPDATA: join(home, 'Local'),
 	};
+}
+
+/**
+ * A child's environment: a copy of this process's, with every SUMMON_* variable and any inherited
+ * spelling of the canary's variables removed, then the canary's set. Names compare without case,
+ * because Windows variable names are case-insensitive. The source is only read.
+ */
+export function canaryChildEnv(
+	home: string,
+	source: Readonly<Record<string, string | undefined>> = process.env,
+): Record<string, string> {
+	const canary = canaryEnv(home);
+	const replaced = new Set(Object.keys(canary));
+	const env: Record<string, string> = {};
+	for (const [key, value] of Object.entries(source)) {
+		const name = key.toUpperCase();
+		if (value !== undefined && !name.startsWith('SUMMON_') && !replaced.has(name))
+			env[key] = value;
+	}
+	return { ...env, ...canary };
 }
 
 /** Stop unless a child resolved its home to the canary and its teams base to the canary's .summon. */
@@ -75,8 +95,12 @@ async function listTree(root: string): Promise<string[]> {
 export async function canaryReport(
 	home: string,
 ): Promise<{ summonWrites: string[]; otherEntries: number }> {
-	const summonWrites = await listTree(join(home, '.summon'));
+	// Relative to the canary home, so `.summon/` itself is listed whenever it exists, even empty.
 	const all = await listTree(home);
-	const otherEntries = all.filter((path) => !path.startsWith('.summon')).length;
-	return { summonWrites, otherEntries };
+	const isSummon = (path: string): boolean =>
+		path === '.summon/' || path.startsWith(`.summon${sep}`);
+	return {
+		summonWrites: all.filter(isSummon),
+		otherEntries: all.filter((path) => !isSummon(path)).length,
+	};
 }

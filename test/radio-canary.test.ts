@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import {
 	assertContained,
-	canaryEnv,
+	canaryChildEnv,
 	canaryReport,
 	makeCanaryHome,
 } from '../scripts/radio/canary.ts';
@@ -50,10 +50,37 @@ test("the children's environment points home and application data into the canar
 	const before = JSON.stringify(process.env);
 	const env = storeEnv(join(temp, 'team-simulated'), home);
 	expect(JSON.stringify(process.env)).toBe(before);
-	expect(env).toMatchObject(canaryEnv(home));
-	expect(env.APPDATA).toBe(join(home, 'Roaming'));
-	expect(env.LOCALAPPDATA).toBe(join(home, 'Local'));
+	expect(env).toMatchObject({
+		USERPROFILE: home,
+		HOME: home,
+		APPDATA: join(home, 'Roaming'),
+		LOCALAPPDATA: join(home, 'Local'),
+	});
 	expect(Object.keys(env).filter((key) => key.startsWith('SUMMON_'))).toEqual(['SUMMON_HOME']);
+});
+
+test('inherited variables are stripped without regard to case', () => {
+	const home = join(tmpdir(), 'x', 'home');
+	// A plain object keeps each spelling apart; Bun's own process.env would fold them together.
+	const inherited = {
+		Summon_Home: 'x',
+		summon_agent: 'roger',
+		UserProfile: 'real',
+		AppData: 'real',
+		PATH: 'kept',
+	};
+	const env = canaryChildEnv(home, inherited);
+	const keys = Object.keys(env).map((key) => key.toUpperCase());
+	expect(keys.filter((key) => key.startsWith('SUMMON_'))).toEqual([]);
+	for (const name of ['USERPROFILE', 'HOME', 'APPDATA', 'LOCALAPPDATA'])
+		expect(keys.filter((key) => key === name)).toEqual([name]);
+	expect(env).toEqual({
+		PATH: 'kept',
+		USERPROFILE: home,
+		HOME: home,
+		APPDATA: join(home, 'Roaming'),
+		LOCALAPPDATA: join(home, 'Local'),
+	});
 });
 
 test('a child must resolve its home and teams base to the canary', () => {
@@ -68,10 +95,23 @@ test('a child must resolve its home and teams base to the canary', () => {
 test('the canary report lists every path under .summon and counts the rest', async () => {
 	const home = await makeCanaryHome(await folder());
 	expect(await canaryReport(home)).toEqual({ summonWrites: [], otherEntries: 2 });
-	await mkdir(join(home, '.summon', 'team-x'), { recursive: true });
+	await writeFile(join(home, '.summonx'), 'not the teams base');
+	expect(await canaryReport(home)).toEqual({ summonWrites: [], otherEntries: 3 });
+	// An empty .summon still means something created the teams base, so it is reported.
+	await mkdir(join(home, '.summon'));
+	expect((await canaryReport(home)).summonWrites).toEqual(['.summon/']);
+	await mkdir(join(home, '.summon', 'team-x'));
 	await writeFile(join(home, '.summon', 'team-x', 'agent.json'), '{}');
 	expect((await canaryReport(home)).summonWrites).toEqual([
-		'team-x/',
-		join('team-x', 'agent.json'),
+		'.summon/',
+		`${join('.summon', 'team-x')}/`,
+		join('.summon', 'team-x', 'agent.json'),
 	]);
+});
+
+test('an absent canary home reports nothing', async () => {
+	expect(await canaryReport(join(await folder(), 'never-made'))).toEqual({
+		summonWrites: [],
+		otherEntries: 0,
+	});
 });

@@ -6,9 +6,8 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { assertContained, canaryEnv, type ResolvedPaths } from './canary.ts';
+import { assertContained, canaryChildEnv, type ResolvedPaths } from './canary.ts';
 import { Cdp, type Frame } from './cdp.ts';
-import { withoutSummon } from './store-check.ts';
 
 export const root = join(import.meta.dir, '..', '..');
 
@@ -87,7 +86,7 @@ export async function launchWindow(
 	logs: string,
 	onFrame: (frame: Frame) => void,
 ): Promise<Launched> {
-	const env = { ...withoutSummon(), ...canaryEnv(home) };
+	const env = canaryChildEnv(home);
 	const resolved = await probeWindowPaths(env);
 	assertContained('The window', resolved, home);
 	const launcher = await bundleLauncher(temp);

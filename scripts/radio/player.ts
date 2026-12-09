@@ -65,6 +65,7 @@ let failure: unknown;
 const steps: StepRecord[] = [];
 let verifyResolved: ResolvedPaths | undefined;
 let canary: Awaited<ReturnType<typeof canaryReport>> | undefined;
+let leftoverTemp: string | undefined;
 
 function onFrame(frame: Frame): void {
 	if (!recordingStart) return;
@@ -118,7 +119,12 @@ try {
 		failure ??= error;
 		return undefined;
 	});
-	await rm(temp, { recursive: true, force: true });
+	// A file still held open (EBUSY on Windows) must not lose the result: record it and go on.
+	await rm(temp, { recursive: true, force: true }).catch((error: unknown) => {
+		leftoverTemp = temp;
+		const reason = `Could not remove the run's temp folder ${temp}; remove it by hand.`;
+		failure ??= new Error(reason, { cause: error });
+	});
 }
 if (canary?.summonWrites.length)
 	failure ??= new Error(
@@ -135,6 +141,7 @@ const results: Record<string, unknown> = {
 	deliveredFps: frames.length / script.duration,
 	launcherSha256: window?.launcherSha256,
 	isolation: { verifyStore: verifyResolved, window: window?.resolved, canary },
+	leftoverTemp,
 	build: await buildInfo(),
 };
 if (!failure) {
@@ -158,6 +165,7 @@ results.error = message(failure);
 await writeFile(join(out, 'results.json'), `${JSON.stringify(results, null, '\t')}\n`);
 if (failure) {
 	console.error(`Summon Radio stopped: ${String(results.error)}`);
+	if (leftoverTemp) console.error(`Remove the leftover temp folder by hand: ${leftoverTemp}`);
 	process.exit(1);
 }
 console.log(`Summon Radio wrote ${join(out, 'radio.mp4')} (${String(frames.length)} frames).`);

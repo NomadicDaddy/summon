@@ -5,7 +5,7 @@ import { join, relative } from 'node:path';
 
 import type { StoreFiles } from './fixtures.ts';
 
-import { assertContained, canaryEnv, type ResolvedPaths } from './canary.ts';
+import { assertContained, canaryChildEnv, type ResolvedPaths } from './canary.ts';
 
 const verifier = join(import.meta.dir, 'verify-store.ts');
 
@@ -28,20 +28,12 @@ async function treeSnapshot(root: string): Promise<string> {
 	return lines.sort().join('\n');
 }
 
-/** A copy of this process's environment without any SUMMON_* variable; this one is unchanged. */
-export function withoutSummon(): Record<string, string> {
-	const env: Record<string, string> = {};
-	for (const [key, value] of Object.entries(process.env))
-		if (value !== undefined && !key.startsWith('SUMMON_')) env[key] = value;
-	return env;
-}
-
 /**
  * The verify-store child's environment: the canary home, and no SUMMON_* variable except
  * SUMMON_HOME for the store.
  */
 export function storeEnv(store: string, home: string): Record<string, string> {
-	return { ...withoutSummon(), ...canaryEnv(home), SUMMON_HOME: store };
+	return { ...canaryChildEnv(home), SUMMON_HOME: store };
 }
 
 interface ReaderView {
