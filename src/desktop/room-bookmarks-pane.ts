@@ -145,8 +145,10 @@ export function setupBookmarksPane(
 				return;
 			}
 		}
-		if (!pane.hidden && shortWindow.matches) show(false, false);
 		setNote(id, `Going to message #${id}…`);
+		const beforeFocus = (): void => {
+			if (mine === latest && !pane.hidden && shortWindow.matches) show(false, false);
+		};
 		const settle = (error: Error | null): void => {
 			if (mine !== latest) return;
 			const target = document.getElementById(`room-message-${id}`);
@@ -155,13 +157,23 @@ export function setupBookmarksPane(
 					id,
 					`Could not go to message #${id}: ${error?.message ?? 'it was not drawn.'}`,
 				);
+				if (document.activeElement === document.body && !toggle.closest('[hidden]')) {
+					const action = pane.hidden
+						? toggle
+						: (list.querySelector<HTMLButtonElement>(
+								`li[data-room-id="${id}"] button`,
+							) ?? close);
+					action.focus({ preventScroll: true });
+				}
 				return;
 			}
 			setNote(id, '');
 			highlight(target);
 		};
 		messages.dispatchEvent(
-			new CustomEvent('room-place-jump', { detail: { id, onScreen: true, settle } }),
+			new CustomEvent('room-place-jump', {
+				detail: { id, onScreen: true, beforeFocus, settle },
+			}),
 		);
 	};
 	const entry = (bookmark: RoomBookmark): HTMLLIElement => {

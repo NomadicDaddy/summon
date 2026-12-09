@@ -4,11 +4,13 @@ import { readableError } from './ipc-error.ts';
 
 /**
  * A jump to one Room message. `onScreen` shows a message already drawn where it is instead of
- * loading its history page; `settle` hears null once it is drawn and focused, or the error.
+ * loading its history page. `beforeFocus` reveals the target if another pane covers it.
+ * `settle` hears null once the target is drawn and focused, or the error.
  */
 export interface JumpRequest {
 	id: number;
 	onScreen?: boolean;
+	beforeFocus?: () => void;
 	settle?: (error: Error | null) => void;
 }
 
@@ -34,6 +36,7 @@ function jumpRequest(detail: unknown): JumpRequest | null {
 	return {
 		id,
 		...(value?.onScreen === true ? { onScreen: true } : {}),
+		...(typeof value?.beforeFocus === 'function' ? { beforeFocus: value.beforeFocus } : {}),
 		...(settle ? { settle } : {}),
 	};
 }
@@ -85,15 +88,16 @@ export function setupRoomHistory(
 		queued = next;
 		runQueued();
 	};
-	const show = (target: HTMLElement): void => {
+	const show = (target: HTMLElement, beforeFocus?: () => void): void => {
+		beforeFocus?.();
 		target.scrollIntoView({ block: 'center' });
 		target.tabIndex = -1;
 		target.focus({ preventScroll: true });
 	};
-	const jump = ({ id, onScreen, settle }: JumpRequest): void => {
+	const jump = ({ id, onScreen, beforeFocus, settle }: JumpRequest): void => {
 		const drawn = document.getElementById(`room-message-${id}`);
 		if (onScreen && drawn && messages.contains(drawn)) {
-			show(drawn);
+			show(drawn, beforeFocus);
 			settle?.(null);
 			return;
 		}
@@ -113,7 +117,9 @@ export function setupRoomHistory(
 				moreNewer = last < head();
 				redraw();
 				const target = document.getElementById(`room-message-${id}`);
-				if (target) show(target);
+				if (!target || !messages.contains(target))
+					throw new Error(`Message #${id} was not drawn.`);
+				show(target, beforeFocus);
 				settle?.(null);
 			})
 			.catch((cause: unknown) => {

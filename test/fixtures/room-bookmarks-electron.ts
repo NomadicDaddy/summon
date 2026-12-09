@@ -271,6 +271,56 @@ void app.whenReady().then(async () => {
 		const after = (await saved()).map((entry) => entry.id).sort((a, b) => a - b);
 		if (JSON.stringify(after) !== JSON.stringify([5, 19, 20, 300, 301, 420]))
 			throw new Error(`Removing kept the wrong bookmarks: ${JSON.stringify(after)}`);
+		await step('short-window queued jump and failure');
+		const devtools = window.webContents.debugger;
+		devtools.attach('1.3');
+		await devtools.sendCommand('Emulation.setDeviceMetricsOverride', {
+			width: 760,
+			height: 480,
+			deviceScaleFactor: 1,
+			mobile: false,
+		});
+		await until('innerHeight === 480 && document.getElementById("room-messages").inert');
+		await run('window.readDelay = 1800; window.beforeDelay = 150');
+		await until('window.readInFlight === true');
+		await keepsPlace('Short queued Jump after reopening', async () => {
+			await press(20);
+			await until(
+				'document.querySelector(\'#room-bookmarks-list li[data-room-id="20"] .room-bookmark-note\')?.textContent.includes("Going to")',
+			);
+			await run(`(() => {
+				const pane = document.getElementById('room-bookmarks');
+				const toggle = document.getElementById('room-bookmarks-toggle');
+				if (!pane.hidden) toggle.click();
+				toggle.click();
+				if (!document.getElementById('room-messages').inert)
+					throw new Error('The reopened pane did not cover the conversation.');
+			})()`);
+			await until(
+				`(${landed(20)}) && document.getElementById('room-bookmarks').hidden && !document.getElementById('room-messages').inert`,
+			);
+		});
+		await run('window.readDelay = 0');
+		await click('#room-bookmarks-toggle');
+		await until(
+			'document.querySelector(\'#room-bookmarks-list li[data-room-id="301"] p\')?.textContent.startsWith("Fixture") && !document.getElementById("room-message-301")',
+		);
+		await keepsPlace('Short Jump history failure', async () => {
+			await run(`(() => {
+				const jump = document.querySelector('#room-bookmarks-list li[data-room-id="301"] button');
+				window.beforeFailure = { cursor: 302, remaining: 2 };
+				jump.focus();
+				jump.click();
+				jump.blur();
+			})()`);
+			await until(`(() => {
+				const entry = document.querySelector('#room-bookmarks-list li[data-room-id="301"]');
+				return document.getElementById('room-messages').inert &&
+					document.activeElement === entry.querySelector('button') &&
+					entry.querySelector('.room-bookmark-note').textContent.includes('Fixture history unavailable');
+			})()`);
+		});
+		devtools.detach();
 		await writeFile(join(root, 'result.json'), JSON.stringify({ listed, views, jumps, after }));
 	} catch (cause: unknown) {
 		await writeFile(join(root, 'error.txt'), String(cause));

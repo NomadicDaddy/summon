@@ -59,9 +59,17 @@ const bridge = {
 	// With `beforeDelay` set, each history page answers that late, so a jump can wait on an Older
 	// load still in flight (Roger #65194).
 	roomBefore: async (before: number) => {
-		const control = window as unknown as { beforeDelay?: number };
+		const control = window as unknown as {
+			beforeDelay?: number;
+			beforeFailure?: { cursor: number; remaining: number };
+		};
 		if (control.beforeDelay)
 			await new Promise((resolve) => setTimeout(resolve, control.beforeDelay));
+		const failure = control.beforeFailure;
+		if (failure?.cursor === before && --failure.remaining === 0) {
+			delete control.beforeFailure;
+			throw new Error('Fixture history unavailable.');
+		}
 		const prior = events.filter((event) => event.id < before);
 		const page = prior.slice(-20);
 		return {
