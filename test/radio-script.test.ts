@@ -1,0 +1,112 @@
+import { expect, test } from 'bun:test';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { concatList, type Probe, probeProblems } from '../scripts/radio/encode.ts';
+import { parseScript } from '../scripts/radio/script.ts';
+
+const demo = JSON.parse(
+	await readFile(join(import.meta.dir, '..', 'scripts', 'radio', 'demo-90s.json'), 'utf8'),
+) as { duration: number; store: unknown; steps: Record<string, unknown>[] };
+
+function withStep(index: number, step: Record<string, unknown>): unknown {
+	const steps = demo.steps.map((entry, at) => (at === index ? step : entry));
+	return { ...demo, steps };
+}
+
+test('the shipped 90-second demo is a valid script', () => {
+	const script = parseScript(demo);
+	expect(script.duration).toBe(90);
+	expect(script.store.seats.map((seat) => seat.name)).toEqual(['Iris', 'Otto', 'Wren', 'Juno']);
+});
+
+test('an unknown action, screen, target or seat stops with the step named', () => {
+	expect(() => parseScript(withStep(1, { at: 4, do: 'start', seat: 'Iris' }))).toThrow(
+		/^step 1 \(start\)/,
+	);
+	expect(() => parseScript(withStep(0, { at: 0, do: 'open', screen: 'telegram' }))).toThrow(
+		/^step 0 \(open\): screen/,
+	);
+	expect(() =>
+		parseScript(withStep(2, { at: 7, do: 'type', target: 'title', text: 'Hi', cps: 10 })),
+	).toThrow(/^step 2 \(type\): target/);
+	expect(() => parseScript(withStep(1, { at: 4, do: 'select', seat: 'Nobody' }))).toThrow(
+		'step 1 (select): seat "Nobody" is not in store.seats.',
+	);
+});
+
+test('duration is required and must come after the last step', () => {
+	const missing = { store: demo.store, steps: demo.steps };
+	expect(() => parseScript(missing)).toThrow('positive "duration"');
+	expect(() => parseScript({ ...demo, duration: 88 })).toThrow('must be later than the last');
+});
+
+test('steps must be in time order and typing must finish before the next step', () => {
+	expect(() => parseScript(withStep(1, { at: 0, do: 'wait' }))).toThrow(
+		'step 1 (wait): "at" must be later',
+	);
+	const long = { at: 7, do: 'type', target: 'composer', text: 'x'.repeat(200), cps: 16 };
+	expect(() => parseScript(withStep(2, long))).toThrow(
+		/^step 2 \(type\): typing ends at 19\.50 s/,
+	);
+});
+
+test('no text can mention a seat or carry a hibernation command', () => {
+	const mention = { at: 7, do: 'type', target: 'composer', text: 'Hello @iris', cps: 16 };
+	expect(() => parseScript(withStep(2, mention))).toThrow('may not contain "@" or "--"');
+	const command = { at: 7, do: 'type', target: 'composer', text: '--hibernate iris', cps: 16 };
+	expect(() => parseScript(withStep(2, command))).toThrow('may not contain "@" or "--"');
+});
+
+test('the frame list holds the first frame from 0 and the last until the duration', () => {
+	const list = concatList(
+		[
+			{ file: 'a.jpg', at: 0.4 },
+			{ file: 'b.jpg', at: 2.5 },
+			{ file: 'c.jpg', at: 7 },
+			{ file: 'late.jpg', at: 10.2 },
+		],
+		10,
+	);
+	expect(list).toBe(
+		[
+			'ffconcat version 1.0',
+			"file 'a.jpg'",
+			'duration 2.500000',
+			"file 'b.jpg'",
+			'duration 4.500000',
+			"file 'c.jpg'",
+			'duration 3.000000',
+			"file 'c.jpg'",
+			'',
+		].join('\n'),
+	);
+	const total = [...list.matchAll(/duration ([\d.]+)/g)].reduce(
+		(sum, match) => sum + Number(match[1]),
+		0,
+	);
+	expect(total).toBeCloseTo(10, 6);
+	expect(() => concatList([], 10)).toThrow('No frames');
+});
+
+test('the probe bar checks size, rate, duration and frame count from the file', () => {
+	const good: Probe = {
+		width: 1920,
+		height: 1080,
+		rFrameRate: '24/1',
+		frames: 2160,
+		duration: 90,
+	};
+	expect(probeProblems(good, 90)).toEqual([]);
+	expect(
+		probeProblems(
+			{ ...good, height: 1050, frames: 2100, duration: 87.5, rFrameRate: '30/1' },
+			90,
+		),
+	).toEqual([
+		'size 1920x1050, not 1920x1080',
+		'frame rate 30/1, not 24/1',
+		'duration 87.5 s, not 90 s ±1/24',
+		'2100 frames, not 2160 ±1',
+	]);
+});

@@ -1,0 +1,91 @@
+# Summon Radio engine
+
+Summon Radio turns a short JSON script into a video of the real Team Window. The player drives a
+built Team Window through its own renderer, records what the renderer paints, and writes a
+1920x1080, 24 frames a second mp4. When Summon changes, run the same script again to get an
+up-to-date video, with no hand recording. It is a development tool that runs from a checkout and
+is not part of the installed package.
+
+## Prerequisites
+
+- A checkout with a frozen install: `bun install --frozen-lockfile`.
+- A Team Window build: `bun run build:team`.
+- `ffmpeg` and `ffprobe` on `PATH`. They are a local prerequisite, installed from
+  <https://ffmpeg.org/download.html>, and are never bundled.
+
+The player checks all three before it creates anything.
+
+## Running the player
+
+```sh
+bun run radio:play scripts/radio/demo-90s.json <new output folder>
+```
+
+The output folder must not exist yet. It receives:
+
+- `radio.mp4`, the video;
+- `frames/` and `frames.ffconcat`, the painted frames and how long each is held;
+- `results.json`: every step with its time, selector and click point, the frame count, the
+  ffprobe size, frame rate, frame count and duration, the Summon commit, dirty state and
+  `dist/team/build.json`, and the SHA-256 of the launcher that ran;
+- `ffprobe.json`, `ffmpeg.log` and the window's logs.
+
+A run fails, exits 1 and says why in `results.json` when any step fails, or when the file itself is
+not 1920x1080 at 24/1 with a duration within one frame of the script's.
+
+## The fabricated-store rule
+
+Every run uses a new fabricated team, never a real one:
+
+- The store is a new folder named `team-simulated` inside the OS temp folder, outside the
+  configured teams base (`SUMMON_TEAMS_HOME`, or `~/.summon`) and the default one. It is removed
+  after the run.
+- The store is written as fixture files that Summon's own validators accept. No registration,
+  schedule, board or room write command runs, and the player's environment is never changed.
+- A seat name registered in any real team is refused. Posts come only from the script's fictional
+  seats or the operator.
+- Every fictional seat is hibernated, so no session or provider process can start, whatever the
+  window does. Script text may not contain `@` or `--`, so it cannot mention or command a seat.
+- Before the window opens, a read-only child reads the store back through Summon's readers and the
+  run stops on any difference. The window then runs with no `SUMMON_*` variable, off-screen, and
+  its title reads `summon · simulated` in every frame.
+
+## Script format
+
+```json
+{
+	"duration": 90,
+	"store": { "seats": [], "room": [], "board": [], "schedules": [] },
+	"steps": [{ "at": 0, "do": "open", "screen": "teamRoom" }]
+}
+```
+
+`duration` is the video's length in seconds and must be later than the last step. The last frame is
+held until then.
+
+`store` describes the fabricated team:
+
+- `seats`: one to eight, each with a `name`, a `provider` (`claude`, `codex`, `grok` or `kilo`),
+  an `expertise` and an optional `domain`.
+- `room`: posts, oldest first, each with `from` (a seat's name or `operator`), `text`, `replyTo`
+  (an earlier post's number, or `null`) and `minutesAgo`.
+- `board`: cards, each with a `title`, `project`, `owner` (a seat), `state` (`backlog`, `ready`,
+  `doing`, `blocked`, `review` or `done`) and `description`.
+- `schedules`: each with an `owner`, `title`, `everyMinutes` and `prompt`. They are stored
+  disabled.
+
+`steps` run in order, each at `at` seconds into the video:
+
+| Action   | Fields                  | What happens                                       |
+| -------- | ----------------------- | -------------------------------------------------- |
+| `open`   | `screen`                | Opens a screen and waits until it shows.           |
+| `close`  | `screen`                | Closes it and waits until it is gone.              |
+| `select` | `seat`                  | Selects a roster seat. It never starts a session.  |
+| `type`   | `target`, `text`, `cps` | Clicks the target, then types at `cps` per second. |
+| `send`   |                         | Clicks Send. The post goes to the fabricated room. |
+| `wait`   |                         | Nothing; holds the screen.                         |
+
+Screens are `teamRoom`, `board`, `diary`, `repos`, `schedules` and `maintenance`. The one target is
+`composer`. Scripts name screens, seats and targets, never selectors or coordinates. An unknown
+action, screen, seat or target, a step out of time order, typing that would run into the next
+step, or an element that is not shown stops the run with the step named.

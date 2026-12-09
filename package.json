@@ -43,6 +43,7 @@
 		"build:installer": "bun scripts/build-installer.ts",
 		"check:installer": "bun scripts/check-installer.ts",
 		"build:team": "bun scripts/build-team.ts",
+		"radio:play": "bun scripts/radio/player.ts",
 		"check:release-version": "bun scripts/check-release-version.ts",
 		"seal:team": "bun scripts/prepare-team-seal.ts",
 		"prepack": "bun run build:team && bun run check:licenses",

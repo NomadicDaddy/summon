@@ -36,6 +36,7 @@ authority; a role, status or read receipt does not grant permission.
 ## Contributors and releases
 
 Read [development and source-version checks](reference/development.md), the
+[Summon Radio video engine](reference/summon-radio-engine.md), the
 [public changelog](CHANGELOG.md), [support](../SUPPORT.md),
 [security policy](../SECURITY.md) and [third-party notices](../THIRD-PARTY-NOTICES.md).
 Source tests, built output, native provider behavior and clean-host installer acceptance are

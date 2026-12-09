@@ -1,7 +1,7 @@
 // Runs in the Team Window's Electron main process ahead of the unchanged build (Summon Radio plan
 // r4, constraint 6; Phillip #91519). It only sets fixed Chromium switches, hands the built
 // main.mjs its own five arguments, and places each new window off-screen before it is shown. It
-// takes no input to evaluate and opens no inspector. player.ts bundles it into the run's
+// takes no input to evaluate and opens no inspector. window.ts bundles it into the run's
 // temporary folder, because Electron loads JavaScript, not TypeScript.
 import { app } from 'electron';
 import { pathToFileURL } from 'node:url';
@@ -12,8 +12,17 @@ app.commandLine.appendSwitch('remote-debugging-port', '0');
 app.commandLine.appendSwitch('remote-debugging-address', '127.0.0.1');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+// Scale 1 and content bounds make the page exactly 1920x1080 CSS px (Phillip #91564).
+app.commandLine.appendSwitch('force-device-scale-factor', '1');
 
-app.on('browser-window-created', (_event, window) => window.setBounds(offscreen));
+// Placed off-screen at creation. The Team Window removes its menu bar right after creating the
+// window (src/desktop/window.ts), which would add the bar's height to the page; removing it here
+// first, to the same end state, keeps the content exactly 1920x1080. Bounds set again once the
+// window is shown come out wrong off-screen, so they are set only here.
+app.on('browser-window-created', (_event, window) => {
+	window.setMenu(null);
+	window.setContentBounds(offscreen);
+});
 
 // Electron's argv is [electron, this launcher, dist/team/main.mjs, ...main.mjs's five arguments].
 const [entry] = process.argv.splice(2, 1);
