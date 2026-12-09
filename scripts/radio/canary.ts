@@ -4,7 +4,7 @@
 // there instead of to a real base. Anything found under the canary's .summon afterwards is exactly
 // what would have been written to a real team.
 import { mkdir, readdir } from 'node:fs/promises';
-import { join, relative, sep } from 'node:path';
+import { join, relative } from 'node:path';
 
 import { sameStoragePath } from '../../src/storage-root.ts';
 
@@ -95,10 +95,15 @@ async function listTree(root: string): Promise<string[]> {
 export async function canaryReport(
 	home: string,
 ): Promise<{ summonWrites: string[]; otherEntries: number }> {
-	// Relative to the canary home, so `.summon/` itself is listed whenever it exists, even empty.
+	// Relative to the canary home, so the .summon entry itself is listed whenever it exists: empty,
+	// a file or a link included. Its top segment is compared as the platform compares paths, so
+	// `.SUMMON` counts on Windows.
 	const all = await listTree(home);
-	const isSummon = (path: string): boolean =>
-		path === '.summon/' || path.startsWith(`.summon${sep}`);
+	const teamsBase = join(home, '.summon');
+	function isSummon(path: string): boolean {
+		const top = path.split(/[\\/]/)[0] ?? '';
+		return sameStoragePath(join(home, top), teamsBase);
+	}
 	return {
 		summonWrites: all.filter(isSummon),
 		otherEntries: all.filter((path) => !isSummon(path)).length,

@@ -109,6 +109,20 @@ test('the canary report lists every path under .summon and counts the rest', asy
 	]);
 });
 
+test('a .summon file, and on Windows a .SUMMON folder, are reported too', async () => {
+	const asFile = await makeCanaryHome(await folder());
+	await writeFile(join(asFile, '.summon'), 'x');
+	expect((await canaryReport(asFile)).summonWrites).toEqual(['.summon']);
+	if (process.platform === 'win32') {
+		const upper = await makeCanaryHome(await folder());
+		await mkdir(join(upper, '.SUMMON', 'team-x'), { recursive: true });
+		expect((await canaryReport(upper)).summonWrites).toEqual([
+			'.SUMMON/',
+			`${join('.SUMMON', 'team-x')}/`,
+		]);
+	}
+});
+
 test('an absent canary home reports nothing', async () => {
 	expect(await canaryReport(join(await folder(), 'never-made'))).toEqual({
 		summonWrites: [],
