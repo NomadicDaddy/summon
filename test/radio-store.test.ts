@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import type { StoreSpec } from '../scripts/radio/script.ts';
 
+import { makeCanaryHome } from '../scripts/radio/canary.ts';
 import {
 	assertFabricatedStore,
 	registeredNames,
@@ -114,7 +115,8 @@ test('seeding under a seat identity leaves the environment unchanged and calls n
 		const built = await setupStore(spec, store, [await customBase('river')]);
 		expect(JSON.stringify(process.env)).toBe(before);
 		expect(built.seats).toEqual(['iris', 'juno', 'otto', 'wren']);
-		expect(Object.keys(storeEnv(store)).filter((key) => key.startsWith('SUMMON_'))).toEqual([
+		const env = storeEnv(store, join(store, '..', 'home'));
+		expect(Object.keys(env).filter((key) => key.startsWith('SUMMON_'))).toEqual([
 			'SUMMON_HOME',
 		]);
 	} finally {
@@ -146,7 +148,11 @@ test('verify-store passes the seeded store and stops on a bad one', async () => 
 	const parent = await folder('summon-radio-run-');
 	const store = join(parent, 'team-simulated');
 	const built = await setupStore(spec, store, [await customBase('river')]);
-	await verifyStore(store, built);
+	const home = await makeCanaryHome(parent);
+	expect(await verifyStore(store, built, home)).toEqual({
+		home,
+		teamsBase: join(home, '.summon'),
+	});
 
 	const events = join(store, 'room', 'events.json');
 	const good = await readFile(events, 'utf8');
@@ -160,18 +166,20 @@ test('verify-store passes the seeded store and stops on a bad one', async () => 
 	];
 	for (const value of broken) {
 		await writeFile(events, JSON.stringify(value));
-		expect(await rejection(verifyStore(store, built))).toContain('verify-store failed');
+		expect(await rejection(verifyStore(store, built, home))).toContain('verify-store failed');
 	}
 	await writeFile(events, good);
-	await verifyStore(store, built);
+	await verifyStore(store, built, home);
 
 	const otto = join(store, 'otto.json');
 	const record = await readFile(otto, 'utf8');
 	await rm(otto);
-	expect(await rejection(verifyStore(store, built))).toContain(
+	expect(await rejection(verifyStore(store, built, home))).toContain(
 		'Seats read back as iris, juno, wren',
 	);
 	await writeFile(otto, record);
 	await writeFile(join(store, 'extra.json'), record);
-	expect(await rejection(verifyStore(store, built))).toContain('Seats read back as extra, iris');
+	expect(await rejection(verifyStore(store, built, home))).toContain(
+		'Seats read back as extra, iris',
+	);
 });

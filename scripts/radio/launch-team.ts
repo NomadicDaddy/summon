@@ -1,6 +1,7 @@
 // Runs in the Team Window's Electron main process ahead of the unchanged build (Summon Radio plan
 // r4, constraint 6; Phillip #91519). It only sets fixed Chromium switches, hands the built
-// main.mjs its own five arguments, and places each new window off-screen before it is shown. It
+// main.mjs its own five arguments, and removes each new window's menu bar and places it off-screen
+// before it is shown (setMenu: Phillip #91675). It
 // takes no input to evaluate and opens no inspector. window.ts bundles it into the run's
 // temporary folder, because Electron loads JavaScript, not TypeScript.
 import { app } from 'electron';

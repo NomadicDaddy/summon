@@ -49,6 +49,14 @@ Every run uses a new fabricated team, never a real one:
 - Before the window opens, a read-only child reads the store back through Summon's readers and the
   run stops on any difference. The window then runs with no `SUMMON_*` variable, off-screen, and
   its title reads `summon · simulated` in every frame.
+- Both of those processes run under a canary home inside the run's temp folder: `USERPROFILE`,
+  `HOME`, `APPDATA` and `LOCALAPPDATA` point there, so `~/.summon` and every other home-relative
+  default resolve to the temp copy, never to a real teams base. Each process's resolved home and
+  teams base are checked and recorded under `isolation` in `results.json`. Anything written under
+  the canary's `.summon` fails the run, with every path listed.
+- Real team folders are only listed, never opened, and a listing error other than an absent base
+  stops the run before anything is written. Their team folder and record file names must be the
+  same after the run.
 
 ## Script format
 

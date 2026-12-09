@@ -5,6 +5,8 @@ import { join, relative } from 'node:path';
 
 import type { StoreFiles } from './fixtures.ts';
 
+import { assertContained, canaryEnv, type ResolvedPaths } from './canary.ts';
+
 const verifier = join(import.meta.dir, 'verify-store.ts');
 
 /** Paths, sizes and modification times under a folder, one line each, sorted. */
@@ -34,21 +36,32 @@ export function withoutSummon(): Record<string, string> {
 	return env;
 }
 
-/** The verify-store child's environment: no SUMMON_* variable except SUMMON_HOME for the store. */
-export function storeEnv(store: string): Record<string, string> {
-	return { ...withoutSummon(), SUMMON_HOME: store };
+/**
+ * The verify-store child's environment: the canary home, and no SUMMON_* variable except
+ * SUMMON_HOME for the store.
+ */
+export function storeEnv(store: string, home: string): Record<string, string> {
+	return { ...withoutSummon(), ...canaryEnv(home), SUMMON_HOME: store };
 }
 
 interface ReaderView {
 	events: StoreFiles['events'];
 	seats: string[];
+	resolved: ResolvedPaths;
 }
 
-/** Read the store back through Summon's readers in a child; throw on any difference. */
-export async function verifyStore(store: string, built: StoreFiles): Promise<void> {
+/**
+ * Read the store back through Summon's readers in a child under the canary home; throw on any
+ * difference. Returns the home and teams base the child resolved.
+ */
+export async function verifyStore(
+	store: string,
+	built: StoreFiles,
+	home: string,
+): Promise<ResolvedPaths> {
 	const before = await treeSnapshot(store);
 	const child = Bun.spawn([process.execPath, verifier], {
-		env: storeEnv(store),
+		env: storeEnv(store, home),
 		stdout: 'pipe',
 		stderr: 'pipe',
 	});
@@ -64,10 +77,12 @@ export async function verifyStore(store: string, built: StoreFiles): Promise<voi
 	if ((await treeSnapshot(store)) !== before)
 		throw new Error('verify-store changed the fabricated store.');
 	const seen = JSON.parse(stdout) as ReaderView;
+	assertContained('verify-store', seen.resolved, home);
 	if (JSON.stringify(seen.seats) !== JSON.stringify(built.seats))
 		throw new Error(
 			`Seats read back as ${seen.seats.join(', ')}, not ${built.seats.join(', ')}.`,
 		);
 	if (JSON.stringify(seen.events) !== JSON.stringify(built.events))
 		throw new Error('The room history read back differs from the fixture.');
+	return seen.resolved;
 }

@@ -1,10 +1,12 @@
 // Launches the built Team Window through the fixed launcher against a fabricated store and
 // connects to its page (plan r9 section 4, r4 constraint 6). The window's environment carries no
-// SUMMON_* variable, exactly as in the spike; the store is named by main.mjs's own arguments.
+// SUMMON_* variable, exactly as in the spike, and its home is the run's canary (plan r10); the
+// store is named by main.mjs's own arguments.
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { assertContained, canaryEnv, type ResolvedPaths } from './canary.ts';
 import { Cdp, type Frame } from './cdp.ts';
 import { withoutSummon } from './store-check.ts';
 
@@ -14,6 +16,7 @@ export interface Launched {
 	child: Bun.Subprocess;
 	cdp: Cdp;
 	launcherSha256: string;
+	resolved: ResolvedPaths;
 }
 
 export async function waitFor<T>(
@@ -56,12 +59,37 @@ async function bundleLauncher(temp: string): Promise<{ path: string; sha256: str
 	return { path, sha256: createHash('sha256').update(text).digest('hex') };
 }
 
+// Run by the same Electron binary in Node mode, with the window's exact environment. It repeats
+// teamsBaseRoot() (src/storage-root.ts:9), which the window falls back to in standalone mode.
+const PROBE = [
+	"const os = require('node:os'); const path = require('node:path');",
+	'const home = os.homedir();',
+	"const teamsBase = path.resolve(process.env.SUMMON_TEAMS_HOME || path.join(home, '.summon'));",
+	'console.log(JSON.stringify({ home, teamsBase }));',
+].join(' ');
+
+/** Where the window's Electron, under `env`, resolves its home and teams base. */
+async function probeWindowPaths(env: Record<string, string>): Promise<ResolvedPaths> {
+	const child = Bun.spawn([await electronPath(), '-e', PROBE], {
+		env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
+		stdout: 'pipe',
+		stderr: 'pipe',
+	});
+	const [code, stdout] = await Promise.all([child.exited, new Response(child.stdout).text()]);
+	if (code !== 0) throw new Error(`The window path probe failed (exit ${String(code)}).`);
+	return JSON.parse(stdout) as ResolvedPaths;
+}
+
 export async function launchWindow(
 	temp: string,
 	store: string,
+	home: string,
 	logs: string,
 	onFrame: (frame: Frame) => void,
 ): Promise<Launched> {
+	const env = { ...withoutSummon(), ...canaryEnv(home) };
+	const resolved = await probeWindowPaths(env);
+	assertContained('The window', resolved, home);
 	const launcher = await bundleLauncher(temp);
 	const receipt = join(temp, 'receipt.json');
 	const child = Bun.spawn({
@@ -75,7 +103,7 @@ export async function launchWindow(
 			'--standalone-store',
 			receipt,
 		],
-		env: withoutSummon(),
+		env,
 		stdout: Bun.file(join(logs, 'electron.log')),
 		stderr: Bun.file(join(logs, 'electron-stderr.log')),
 	});
@@ -96,7 +124,7 @@ export async function launchWindow(
 		const page = list.find((target) => target.type === 'page');
 		if (!page) throw new Error('The Team Window has no page target.');
 		const cdp = await Cdp.connect(page.webSocketDebuggerUrl, onFrame);
-		return { child, cdp, launcherSha256: launcher.sha256 };
+		return { child, cdp, launcherSha256: launcher.sha256, resolved };
 	} catch (error: unknown) {
 		child.kill();
 		await child.exited;

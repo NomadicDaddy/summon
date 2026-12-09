@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path';
 
 import type { Frame } from './cdp.ts';
 
+import { canaryReport, makeCanaryHome, type ResolvedPaths } from './canary.ts';
 import { concatList, encode, preflightTools, probeProblems, type TimedFrame } from './encode.ts';
 import { baseNames, captureBases, setupStore, STORE_FOLDER } from './engine-setup.ts';
 import { parseScript } from './script.ts';
@@ -62,6 +63,8 @@ let recordingStart = 0;
 let window: Launched | undefined;
 let failure: unknown;
 const steps: StepRecord[] = [];
+let verifyResolved: ResolvedPaths | undefined;
+let canary: Awaited<ReturnType<typeof canaryReport>> | undefined;
 
 function onFrame(frame: Frame): void {
 	if (!recordingStart) return;
@@ -72,8 +75,9 @@ function onFrame(frame: Frame): void {
 
 try {
 	const built = await setupStore(script.store, store, bases);
-	await verifyStore(store, built);
-	window = await launchWindow(temp, store, out, onFrame);
+	const home = await makeCanaryHome(temp);
+	verifyResolved = await verifyStore(store, built, home);
+	window = await launchWindow(temp, store, home, out, onFrame);
 	const { cdp } = window;
 	const metrics = (await cdp.send('Page.getLayoutMetrics')) as {
 		cssVisualViewport: { clientWidth: number; clientHeight: number };
@@ -109,8 +113,17 @@ try {
 	window?.child.kill();
 	await window?.child.exited;
 	await Promise.all(writes);
+	// Read before the temp folder goes: anything under the canary's .summon would have hit a real base.
+	canary = await canaryReport(join(temp, 'home')).catch((error: unknown) => {
+		failure ??= error;
+		return undefined;
+	});
 	await rm(temp, { recursive: true, force: true });
 }
+if (canary?.summonWrites.length)
+	failure ??= new Error(
+		`A child wrote under the canary .summon: ${canary.summonWrites.join(', ')}.`,
+	);
 if ((await baseNames(bases)) !== before)
 	failure ??= new Error('A registered team folder changed during the run.');
 
@@ -121,6 +134,7 @@ const results: Record<string, unknown> = {
 	frames: frames.length,
 	deliveredFps: frames.length / script.duration,
 	launcherSha256: window?.launcherSha256,
+	isolation: { verifyStore: verifyResolved, window: window?.resolved, canary },
 	build: await buildInfo(),
 };
 if (!failure) {

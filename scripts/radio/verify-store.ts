@@ -2,7 +2,10 @@
 // runs this as a child whose environment has no SUMMON_* variable except SUMMON_HOME, which names
 // the temp store. localEvents() validates the whole room history and throws on any bad event;
 // listAgentSlugs() and loadAgent() check each seat record. It prints what it read and writes nothing.
+import { homedir } from 'node:os';
+
 import { localEvents } from '../../src/local-room.ts';
+import { teamsBaseRoot } from '../../src/storage-root.ts';
 import { listAgentSlugs, loadAgent } from '../../src/store.ts';
 
 const home = process.env.SUMMON_HOME;
@@ -20,4 +23,6 @@ for (const slug of seats) {
 	if (!record) throw new Error(`Seat ${slug} has no readable record.`);
 	if (record.hibernation?.active !== true) throw new Error(`Seat ${slug} is not hibernated.`);
 }
-console.log(JSON.stringify({ events, seats }));
+// Evidence for the canary (plan r10): where this process's home and teams base resolved.
+const resolved = { home: homedir(), teamsBase: teamsBaseRoot() };
+console.log(JSON.stringify({ events, seats, resolved }));

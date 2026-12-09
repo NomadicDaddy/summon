@@ -30,14 +30,26 @@ function inside(parent: string, child: string): boolean {
 	return path === '' || (!path.startsWith('..') && !isAbsolute(path));
 }
 
-async function entries(path: string): Promise<{ name: string; directory: boolean }[]> {
+/**
+ * List a folder, failing closed (plan r10 section 1): only an absent base reads as empty. Any
+ * other error, and any error on a team folder, stops the run with the path and its code.
+ */
+async function entries(
+	path: string,
+	kind: 'base' | 'team',
+): Promise<{ name: string; directory: boolean }[]> {
 	try {
 		return (await readdir(path, { withFileTypes: true })).map((entry) => ({
 			name: entry.name,
 			directory: entry.isDirectory(),
 		}));
-	} catch {
-		return [];
+	} catch (error: unknown) {
+		const code = error instanceof Error && 'code' in error ? String(error.code) : 'unknown';
+		if (kind === 'base' && code === 'ENOENT') return [];
+		throw new Error(
+			`Cannot list the ${kind} folder ${path} (${code}); stopping before any write.`,
+			{ cause: error },
+		);
 	}
 }
 
@@ -55,9 +67,9 @@ function recordSlug(file: string): string | undefined {
 export async function registeredNames(bases: readonly string[]): Promise<Set<string>> {
 	const names = new Set<string>();
 	for (const base of bases)
-		for (const team of await entries(base)) {
+		for (const team of await entries(base, 'base')) {
 			if (!team.directory) continue;
-			for (const file of await entries(join(base, team.name))) {
+			for (const file of await entries(join(base, team.name), 'team')) {
 				const slug = file.directory ? undefined : recordSlug(file.name);
 				if (slug) names.add(slug);
 			}
@@ -73,10 +85,10 @@ export async function registeredNames(bases: readonly string[]): Promise<Set<str
 export async function baseNames(bases: readonly string[]): Promise<string> {
 	const lines: string[] = [];
 	for (const base of bases)
-		for (const team of await entries(base)) {
+		for (const team of await entries(base, 'base')) {
 			lines.push(join(base, team.name));
 			if (!team.directory) continue;
-			for (const file of await entries(join(base, team.name)))
+			for (const file of await entries(join(base, team.name), 'team'))
 				if (recordSlug(file.name)) lines.push(join(base, team.name, file.name));
 		}
 	return lines.sort().join('\n');
@@ -95,7 +107,7 @@ export async function assertFabricatedStore(
 	for (const base of bases) {
 		if (inside(base, path) || inside(path, base))
 			throw new Error(`The fabricated store may not be inside or contain ${base}.`);
-		for (const team of await entries(base))
+		for (const team of await entries(base, 'base'))
 			if (team.directory && sameStoragePath(join(base, team.name), path))
 				throw new Error('The fabricated store resolves to a registered team folder.');
 	}
