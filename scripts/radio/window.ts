@@ -85,12 +85,15 @@ async function probeWindowPaths(env: Record<string, string>): Promise<ResolvedPa
  * canary after the temp folder was removed. So the whole tree goes, while its parent still links it.
  */
 export async function stopTree(child: Bun.Subprocess): Promise<void> {
-	if (process.platform === 'win32' && child.exitCode === null)
+	const treeKilled =
+		process.platform === 'win32' &&
+		child.exitCode === null &&
 		Bun.spawnSync(['taskkill', '/pid', String(child.pid), '/T', '/F'], {
 			stdout: 'ignore',
 			stderr: 'ignore',
-		});
-	else child.kill();
+		}).exitCode === 0;
+	// If taskkill could not end it, the main process at least must go, or the wait never ends.
+	if (!treeKilled) child.kill();
 	await child.exited;
 }
 
