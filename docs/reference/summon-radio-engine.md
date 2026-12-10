@@ -129,7 +129,11 @@ status line, through a real session the window starts, and no provider runs. Eve
   way; any other `aria-label` holding a path fails. A failure names the form by its position and
   the element that holds it, never the path.
 - The player reaches the window only through its DevTools allowlist. The one read it adds is
-  `DOM.getOuterHTML`, which returns markup and runs nothing.
+  `DOM.getOuterHTML`, which returns markup and runs nothing. Live seats re-render the window
+  between DevTools round trips, so a read whose node is gone (Chromium's -32000 "Could not find
+  node with given id") starts again from a fresh document, up to three times, and then stops the
+  take naming the selector. Only Chromium's no-box answer, or an empty box, reads as not shown.
+  Every other error stops the take and names its method, and input is never retried.
 - Once the window's tree has stopped, any process still running from an exe under the run root
   fails the run with its pid, and the run root is left in place. A run root left behind, for that
   or because it couldn't be removed, is named as `%TEMP%\summon-radio-…`, never by its full path.
