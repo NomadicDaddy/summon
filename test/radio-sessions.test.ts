@@ -136,6 +136,9 @@ test('a stand-in script names claude and codex seats, each with a status line', 
 	expect(() =>
 		parseScript(withSeats((seat, index) => index === 2 && delete seat.status)),
 	).toThrow('Seat "Lio" needs a "status" in a stand-in script.');
+	expect(() =>
+		parseScript(withSeats((seat, index) => index === 0 && (seat.status = '-h'))),
+	).toThrow('A status may not start with "-".');
 });
 
 test('a seat write may change only its own runtime folder, for a seat in the roster', () => {

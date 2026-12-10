@@ -20,8 +20,11 @@ const seat = z
 		provider: z.enum(providers),
 		expertise: safeText(500),
 		domain: safeText(500).optional(),
-		// The line a stand-in session reports through Summon's own --status (stand-in plan r4).
-		status: safeText(120).optional(),
+		// The line a stand-in session reports through Summon's own --status (stand-in plan r4). A
+		// leading dash would reach the CLI as a flag (Morticia #92319).
+		status: safeText(120)
+			.refine((text) => !text.startsWith('-'), 'A status may not start with "-".')
+			.optional(),
 	})
 	.strict();
 const post = z
