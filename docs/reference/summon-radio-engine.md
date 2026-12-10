@@ -131,7 +131,7 @@ status line, through a real session the window starts, and no provider runs. Eve
 - The player reaches the window only through its DevTools allowlist. The one read it adds is
   `DOM.getOuterHTML`, which returns markup and runs nothing. Live seats re-render the window
   between DevTools round trips, so a read whose node is gone (Chromium's -32000 "Could not find
-  node with given id") starts again from a fresh document, up to three times, and then stops the
+  node with given id") starts again from a fresh document, for three attempts in all, and then stops the
   take naming the selector. Only Chromium's no-box answer, or an empty box, reads as not shown.
   Every other error stops the take and names its method, and input is never retried.
 - Once the window's tree has stopped, any process still running from an exe under the run root
