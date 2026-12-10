@@ -6,21 +6,21 @@
 			{
 				"name": "Mara",
 				"provider": "claude",
-				"expertise": "Project manager for the simulated team: hands out work and asks release questions.",
-				"domain": "The simulated board",
+				"expertise": "Project manager: hands out work and asks release questions.",
+				"domain": "The team board",
 				"status": "Coordinating today's board"
 			},
 			{
 				"name": "Dex",
 				"provider": "codex",
-				"expertise": "Builder for the simulated task app.",
-				"domain": "The simulated task app",
+				"expertise": "Builder for the task app.",
+				"domain": "The task app",
 				"status": "Working on the task app"
 			},
 			{
 				"name": "Lio",
 				"provider": "claude",
-				"expertise": "Reviewer for the simulated team.",
+				"expertise": "Reviewer for the team.",
 				"domain": "Reviews",
 				"status": "Reviewing the team's changes"
 			}
@@ -42,14 +42,14 @@
 		"board": [
 			{
 				"title": "Say \"No tasks match.\" on an empty search",
-				"project": "Simulated task app",
+				"project": "Task app",
 				"owner": "Dex",
 				"state": "ready",
 				"description": "An empty search shows a blank list. It should say \"No tasks match.\""
 			},
 			{
 				"title": "Sort tasks by due date",
-				"project": "Simulated task app",
+				"project": "Task app",
 				"owner": "Dex",
 				"state": "backlog",
 				"description": "Let the list sort by due date as well as by name."

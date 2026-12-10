@@ -16,14 +16,14 @@ import { inside, STORE_FOLDER } from './store-guard.ts';
 export { STORE_FOLDER };
 // Shown in the seat header and Maintenance, so it is fictional: the real temp path carries the
 // local user name. A hibernated seat never starts, so the folder is never used.
-const SEAT_FOLDER = '/projects/simulated-app';
+const SEAT_FOLDER = '/projects/task-app';
 /**
  * A stand-in seat really starts, and its PTY, its session host and the provider's -C all use the
  * seat folder, so it must exist: a new folder inside the run root (stand-in plan r4, 3d). Its path
  * carries the local user name, so the player fails a run whose window text shows the run root.
  */
 export function standInSeatFolder(store: string): string {
-	return join(dirname(resolve(store)), 'projects', 'simulated-app');
+	return join(dirname(resolve(store)), 'projects', 'task-app');
 }
 
 /** The configured teams base (SUMMON_TEAMS_HOME or ~/.summon) and the default, once each. */
@@ -98,7 +98,7 @@ export async function baseNames(bases: readonly string[]): Promise<string> {
 	return lines.sort().join('\n');
 }
 
-/** Refuse anything but a new folder named team-simulated in the OS temp folder, outside every base. */
+/** Refuse anything but a new folder named team-product in the OS temp folder, outside every base. */
 export async function assertFabricatedStore(
 	store: string,
 	bases: readonly string[],

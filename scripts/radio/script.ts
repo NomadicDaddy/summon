@@ -8,8 +8,8 @@ import { providers } from '../../src/store.ts';
 import { planLive } from './live-plan.ts';
 import { cardTitle, postText, safeText, seatName } from './safe-text.ts';
 
-// Maintenance is left out on purpose: it opens as a modal over the roster and hides the Simulated
-// team mark, which spec 3 requires in every frame of every run.
+// Maintenance is left out on purpose: it opens as a modal over the roster and hides the team's
+// name and seats, which every frame of a Radio video shows.
 export const screens = ['teamRoom', 'board', 'diary', 'repos', 'schedules'] as const;
 export type Screen = (typeof screens)[number];
 const targets = ['composer'] as const;
@@ -164,7 +164,7 @@ export function parseScript(raw: unknown): Script {
 			value.screen === 'maintenance'
 		)
 			throw new Error(
-				`${describe(index, value)}: Maintenance is not a Radio screen; its modal hides the Simulated team mark.`,
+				`${describe(index, value)}: Maintenance is not a Radio screen; its modal hides the roster.`,
 			);
 		const result = stepSchema.safeParse(value);
 		if (!result.success)

@@ -32,7 +32,7 @@ test('an unknown action, screen, target or seat stops with the step named', () =
 	expect(() => parseScript(withStep(0, { at: 0, do: 'open', screen: 'telegram' }))).toThrow(
 		/^step 0 \(open\): screen/,
 	);
-	// Maintenance's modal hides the Simulated team mark (spec 3), so it is refused by name.
+	// Maintenance's modal hides the roster, so it is refused by name.
 	for (const action of ['open', 'close'])
 		expect(() =>
 			parseScript(withStep(0, { at: 0, do: action, screen: 'maintenance' })),
@@ -119,4 +119,22 @@ test('the probe bar checks size, rate, duration and frame count from the file', 
 		'duration 87.5 s, not 90 s ±1/24',
 		'2100 frames, not 2160 ±1',
 	]);
+});
+
+test('no shipped script, team or seat folder, or engine doc speaks of simulation', async () => {
+	// Phillip #92838: the team, the app and everything a video can show are named plainly.
+	const files = [
+		['scripts', 'radio', 'demo-90s.json'],
+		['scripts', 'radio', 'ryan-2min.json'],
+		['scripts', 'radio', 'engine-setup.ts'],
+		['scripts', 'radio', 'store-guard.ts'],
+		['docs', 'reference', 'summon-radio-engine.md'],
+	];
+	for (const parts of files) {
+		const text = await readFile(join(import.meta.dir, '..', ...parts), 'utf8');
+		expect({ file: parts.join('/'), found: /simulat/i.exec(text)?.[0] ?? null }).toEqual({
+			file: parts.join('/'),
+			found: null,
+		});
+	}
 });

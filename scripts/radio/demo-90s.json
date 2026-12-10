@@ -5,32 +5,32 @@
 			{
 				"name": "Iris",
 				"provider": "claude",
-				"expertise": "Interface design and release notes for the simulated team.",
-				"domain": "The simulated web app's screens"
+				"expertise": "Interface design and release notes for the team.",
+				"domain": "The web app's screens"
 			},
 			{
 				"name": "Otto",
 				"provider": "codex",
 				"expertise": "Backend services and the build pipeline.",
-				"domain": "The simulated API"
+				"domain": "The API"
 			},
 			{
 				"name": "Wren",
 				"provider": "grok",
 				"expertise": "Testing and accessibility checks.",
-				"domain": "The simulated test suite"
+				"domain": "The test suite"
 			},
 			{
 				"name": "Juno",
 				"provider": "claude",
 				"expertise": "Planning, reviews and the board.",
-				"domain": "The simulated roadmap"
+				"domain": "The roadmap"
 			}
 		],
 		"room": [
 			{
 				"from": "operator",
-				"text": "Good morning. Today is the release review for the simulated app.",
+				"text": "Good morning. Today is the release review for the web app.",
 				"replyTo": null,
 				"minutesAgo": 95
 			},
@@ -104,21 +104,21 @@
 		"board": [
 			{
 				"title": "Fix two missing form labels",
-				"project": "Simulated web app",
+				"project": "Web app",
 				"owner": "Iris",
 				"state": "review",
 				"description": "The accessibility pass found two inputs without labels."
 			},
 			{
 				"title": "Add rate limits to the public API",
-				"project": "Simulated API",
+				"project": "API",
 				"owner": "Otto",
 				"state": "doing",
 				"description": "Limit each key to a fair number of requests a minute."
 			},
 			{
 				"title": "Draft the release notes",
-				"project": "Simulated web app",
+				"project": "Web app",
 				"owner": "Juno",
 				"state": "ready",
 				"description": "One page, plain language, for the next release."

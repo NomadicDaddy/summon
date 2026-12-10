@@ -1,5 +1,5 @@
 // The write child for Summon Radio's live steps (live-steps plan r3, section 3). Usage:
-//   bun scripts/radio/store-write.ts --run-root <temp> --store <temp>/team-simulated <action json>
+//   bun scripts/radio/store-write.ts --run-root <temp> --store <temp>/team-product <action json>
 // The action is one of { do: 'post', from, text, replyTo }, { do: 'move', card, state } or
 // { do: 'read' }. It proves where it is (store-guard.ts) before it imports any Summon writer, writes
 // through Summon's own locked Room and Board writers only, walks the store again afterwards, and

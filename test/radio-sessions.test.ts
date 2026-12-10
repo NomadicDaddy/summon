@@ -77,7 +77,7 @@ test('only the provider pill may copy its title into aria-label (plan r5.3)', as
 	const root = await mkdtemp(join(tmpdir(), 'summon-radio-pill-'));
 	made.push(root);
 	const forms = pathForms([root]);
-	const facts = `claude\nSonnet\n${root}\\projects\\simulated-app`;
+	const facts = `claude\nSonnet\n${root}\\projects\\task-app`;
 	const pill = (tag: string, cls: string, title: string | null, label: string | null) =>
 		`<${tag} class="${cls}"${title === null ? '' : ` title="${title}"`}${
 			label === null ? '' : ` aria-label="${label}"`

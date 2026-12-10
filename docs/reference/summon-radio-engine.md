@@ -38,7 +38,7 @@ not 1920x1080 at 24/1 with a duration within one frame of the script's.
 
 Every run uses a new fabricated team, never a real one:
 
-- The store is a new folder named `team-simulated` inside the OS temp folder, outside the
+- The store is a new folder named `team-product` inside the OS temp folder, outside the
   configured teams base (`SUMMON_TEAMS_HOME`, or `~/.summon`) and the default one. It is removed
   after the run.
 - The store is written as fixture files that Summon's own validators accept. No registration or
@@ -47,7 +47,7 @@ Every run uses a new fabricated team, never a real one:
   during the take. They go through Summon's own locked Room and Board writers, in a child
   (`store-write.ts`) that first proves it is in this run's fixture store under this run's canary
   home. It refuses, with nothing written, unless:
-    - the store is exactly `<run root>/team-simulated`, and the run root is a direct child of the OS
+    - the store is exactly `<run root>/team-product`, and the run root is a direct child of the OS
       temp folder named `summon-radio-*` (both compared by real path);
     - there's no link or junction anywhere in the store, and the Room, Board and integrations folders
       resolve inside it;
@@ -75,7 +75,7 @@ Every run uses a new fabricated team, never a real one:
   or empty. The seats' mail watchers create it empty, so its own folder entry isn't content, but
   anything inside it, or a file named `integrations`, fails the run.
   A move to `done` adds the operator's approval line to that card's history, as approving on the
-  real Board does. It belongs to the simulated team, and a video must not present it as a real
+  real Board does. It belongs to the run's own throwaway team, and a video must not present it as a real
   approval.
 - A seat name registered in any real team is refused. Posts come only from the script's fictional
   seats or the operator.
@@ -87,7 +87,7 @@ Every run uses a new fabricated team, never a real one:
   so no such check outlives it; a stop that cannot be confirmed fails the run. Script text may not contain `@` or `--`, so it cannot mention or command a seat.
 - Before the window opens, a read-only child reads the store back through Summon's readers and the
   run stops on any difference. The window then runs with no `SUMMON_*` variable, off-screen, and
-  the roster header names the team `simulated`, which is the Simulated team mark in the frames.
+  the roster header names the team `product`.
 - Both of those processes run under a canary home inside the run's temp folder: `USERPROFILE`,
   `HOME`, `APPDATA` and `LOCALAPPDATA` point there, so `~/.summon` and every other home-relative
   default resolve to the temp copy, never to a real teams base. Each process's resolved home and
@@ -114,7 +114,7 @@ status line, through a real session the window starts, and no provider runs. Eve
   Grok and Kilo variables are dropped. Before the window opens and before each seat starts,
   `claude` and `codex` must resolve to exactly this run's unchanged stand-ins, and `grok` and `kilo`
   to nothing. With `bin` removed, none of the four may resolve.
-- Seats are not hibernated. Their folder is `<run root>/projects/simulated-app`, and a Claude
+- Seats are not hibernated. Their folder is `<run root>/projects/task-app`, and a Claude
   configuration folder, if any, must be inside the run root. verify-store checks both.
 - Before recording, the player unticks the three sidebar Display options in Maintenance. It starts
   each seat from its row's right-click menu, which runs Summon without selecting the seat. A
@@ -200,12 +200,12 @@ player then waits up to 3 seconds for that message or card to show. A write and 
 finish before the next step's time. `ryan-2min.json` uses both steps to show one card handed out,
 built, reviewed and released.
 
-Maintenance is refused by name. It opens as a modal over the roster and hides the `simulated` mark
-for as long as it is open, and the mark has to show in every frame.
+Maintenance is refused by name. It opens as a modal over the roster and hides the team's name and
+seats for as long as it is open.
 
 Two screens need care in a video meant for others, and `demo-90s.json` leaves them out:
 
-- `repos` lists the seats' working folder, `/projects/simulated-app`, which does not exist, so it
+- `repos` lists the seats' working folder, `/projects/task-app`, which does not exist, so it
   shows a "no such file or directory" error with a real drive letter.
 - `diary` is empty, because the store seeds no diary entries.
 

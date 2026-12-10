@@ -8,7 +8,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 
 import { sameStoragePath, storageRoot, teamsBaseRoot } from '../../src/storage-root.ts';
 
-export const STORE_FOLDER = 'team-simulated';
+export const STORE_FOLDER = 'team-product';
 const RUN_PREFIX = 'summon-radio-';
 /** The folders Summon's Room and Board writers and the communication gate use under the store. */
 const WRITER_FOLDERS = [
@@ -215,7 +215,7 @@ export async function guardStore(options: GuardOptions): Promise<string> {
 		refuse('the store is missing, or a link or junction.');
 	const realStore = await realpath(store);
 	if (!sameStoragePath(realStore, join(realRoot, STORE_FOLDER)))
-		refuse('the store does not resolve to <run-root>/team-simulated.');
+		refuse('the store does not resolve to <run-root>/team-product.');
 	const keys = summonKeys(env);
 	const problem = keysProblem(keys, seat);
 	if (problem) refuse(problem);
