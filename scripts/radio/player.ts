@@ -4,7 +4,7 @@
 // Every run uses a new fabricated team in the OS temp folder, removed afterwards. This process's
 // environment is never changed. Any failure stops the run with the step named.
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import type { Frame } from './cdp.ts';
@@ -21,7 +21,9 @@ import {
 import { type StoreFiles } from './fixtures.ts';
 import { planLive } from './live-plan.ts';
 import { checkFinal, fixtureOf, type LiveRun, readBack, type ReadBack } from './live-steps.ts';
+import { redactStrings } from './path-where.ts';
 import { parseScript } from './script.ts';
+import { pathForms } from './sessions.ts';
 import {
 	checkStep,
 	prepareTake,
@@ -74,6 +76,8 @@ await mkdir(join(out, 'frames'), { recursive: true });
 const bases = captureBases();
 const before = await baseNames(bases);
 const temp = await mkdtemp(join(tmpdir(), 'summon-radio-'));
+// Read now, while the run root exists for its 8.3 form; results.json holds none of them (r5.3).
+const privateForms = pathForms([temp, homedir()]);
 const store = join(temp, STORE_FOLDER);
 const frames: TimedFrame[] = [];
 const writes: Promise<number>[] = [];
@@ -239,9 +243,11 @@ if (!failure) {
 	}
 }
 results.error = failureMessage(failure);
-await writeFile(join(out, 'results.json'), `${JSON.stringify(results, null, '\t')}\n`);
+const written = redactStrings(results, privateForms) as Record<string, unknown>;
+await writeFile(join(out, 'results.json'), `${JSON.stringify(written, null, '\t')}\n`);
 if (failure) {
-	console.error(`Summon Radio stopped: ${String(results.error)}`);
+	console.error(`Summon Radio stopped: ${String(written.error)}`);
+	// The one place the run root is printed whole: the person needs it to remove the folder.
 	if (leftoverTemp) console.error(`Remove the leftover temp folder by hand: ${leftoverTemp}`);
 	process.exit(1);
 }

@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { ALLOWED, Cdp } from '../scripts/radio/cdp.ts';
+import { checkNoPath, leaks } from '../scripts/radio/path-check.ts';
 import { parseScript } from '../scripts/radio/script.ts';
-import { checkNoPath, leaks, pathForms, rowState } from '../scripts/radio/sessions.ts';
+import { pathForms, rowState } from '../scripts/radio/sessions.ts';
 import { unexpectedChanges } from '../scripts/radio/store-guard.ts';
 
 const made: string[] = [];
@@ -72,6 +73,32 @@ test('the path check fails on text, hidden elements and attributes, and counts o
 	expect(leaks(`<P TITLE="${root}">x</P>`, forms)).toEqual({ shown: [], titles: 1 });
 });
 
+test('only the provider pill may copy its title into aria-label (plan r5.3)', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'summon-radio-pill-'));
+	made.push(root);
+	const forms = pathForms([root]);
+	const facts = `claude\nSonnet\n${root}\\projects\\simulated-app`;
+	const pill = (tag: string, cls: string, title: string | null, label: string | null) =>
+		`<${tag} class="${cls}"${title === null ? '' : ` title="${title}"`}${
+			label === null ? '' : ` aria-label="${label}"`
+		}>claude</${tag}>`;
+	// member-heading.ts's pill, as Chrome serializes it: title, then the same text as aria-label.
+	expect(leaks(pill('small', 'member-provider', facts, facts), forms)).toEqual({
+		shown: [],
+		titles: 2,
+	});
+	expect(leaks(pill('SMALL', 'x member-provider', facts, facts), forms).shown).toHaveLength(0);
+	// Anything else still fails: no title, a different value, another element (Roger #92414),
+	// or text shaped like the attribute.
+	expect(leaks(pill('small', 'member-provider', null, facts), forms).shown).toHaveLength(1);
+	expect(leaks(pill('small', 'member-provider', 'claude', facts), forms).shown).toHaveLength(1);
+	expect(leaks(pill('small', 'member-account', facts, facts), forms).shown).toHaveLength(1);
+	expect(leaks(pill('span', 'member-provider', facts, facts), forms).shown).toHaveLength(1);
+	expect(
+		leaks(`<small class="member-provider">aria-label="${facts}"</small>`, forms).shown,
+	).toHaveLength(1);
+});
+
 /** A DevTools page stand-in on a local socket, answering each call with `reply(method)`. */
 async function fakePage(
 	reply: (method: string) => unknown,
@@ -122,13 +149,16 @@ test('the path check failure names the form and the element, never a private val
 		'c:\\users\\someone',
 	];
 	const markup = `<html><body><p id="detail" class="a b">Mara · ${forms[0] ?? ''}\\x</p></body></html>`;
-	const page = await fakePage((method) =>
-		method === 'DOM.getDocument'
-			? { root: { nodeId: 1 } }
-			: method === 'DOM.querySelector'
-				? { nodeId: 2 }
-				: { outerHTML: markup },
-	);
+	const page = await fakePage((method) => {
+		switch (method) {
+			case 'DOM.getDocument':
+				return { root: { nodeId: 1 } };
+			case 'DOM.querySelector':
+				return { nodeId: 2 };
+			default:
+				return { outerHTML: markup };
+		}
+	});
 	try {
 		const failure = await checkNoPath(page.cdp, forms, 'before recording').then(
 			() => '',

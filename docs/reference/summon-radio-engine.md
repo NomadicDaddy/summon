@@ -27,7 +27,8 @@ The output folder must not exist yet. It receives:
 - `frames/` and `frames.ffconcat`, the painted frames and how long each is held;
 - `results.json`: every step with its time, selector and click point, the frame count, the
   ffprobe size, frame rate, frame count and duration, the Summon commit, dirty state and
-  `dist/team/build.json`, and the SHA-256 of the launcher that ran;
+  `dist/team/build.json`, and the SHA-256 of the launcher that ran. Every form of the run root
+  and the user's home in it, in any case, is written as `<private form N>`;
 - `ffprobe.json`, `ffmpeg.log` and the window's logs.
 
 A run fails, exits 1 and says why in `results.json` when any step fails, or when the file itself is
@@ -114,8 +115,11 @@ status line, through a real session the window starts, and no provider runs. Eve
   `standIn.pointer`. It also reads the whole document's
   markup, hidden elements included, and fails on any form of the run root or the user's home in
   text or in any attribute but `title`. A `title` is a native tooltip the screencast can't capture.
-  The roster names each Claude seat's configuration folder in one, so those are counted in
-  `results.json` instead.
+  The roster names each seat's folders in one, so those are counted in `results.json` instead. The
+  roster's provider pill (`small.member-provider`) also copies its tooltip into `aria-label` for
+  screen readers. On that element only, an `aria-label` equal to its `title` is counted the same
+  way; any other `aria-label` holding a path fails. A failure names the form by its position and
+  the element that holds it, never the path.
 - The player reaches the window only through its DevTools allowlist. The one read it adds is
   `DOM.getOuterHTML`, which returns markup and runs nothing.
 - Once the window's tree has stopped, any process still running from an exe under the run root

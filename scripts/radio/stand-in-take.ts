@@ -7,9 +7,9 @@ import { homedir } from 'node:os';
 import type { Cdp } from './cdp.ts';
 
 import { slugFor } from '../../src/store.ts';
+import { checkNoPath } from './path-check.ts';
 import { type Script, seatStatuses } from './script.ts';
 import {
-	checkNoPath,
 	checkReady,
 	hidePreferences,
 	pathForms,

@@ -4,7 +4,6 @@
 import type { Cdp, Point } from './cdp.ts';
 
 import { resolveExecutable } from '../../src/executable.ts';
-import { formLabel, whereShown } from './path-where.ts';
 import { waitFor } from './window.ts';
 
 const PREFERENCES = ['#maint-show-coverage', '#maint-show-progress', '#maint-show-delivery'];
@@ -76,7 +75,7 @@ const ENTITIES: Record<string, string> = {
 	'&nbsp;': ' ',
 };
 
-function decodeEntities(markup: string): string {
+export function decodeEntities(markup: string): string {
 	return markup.replace(/&(?:amp|lt|gt|quot|#39|nbsp);/g, (entity) => ENTITIES[entity] ?? entity);
 }
 
@@ -96,7 +95,7 @@ export interface RowState {
 // Serialized attribute values never hold a raw quote, so `name="…"` pairs are read whole and a
 // '>' inside a tooltip cannot end a tag early.
 const ATTRIBUTE = String.raw`\s[^\s=>/]+(?:="[^"]*")?`;
-const ATTRIBUTES = `(?:${ATTRIBUTE})*`;
+export const ATTRIBUTES = `(?:${ATTRIBUTE})*`;
 
 /** A roster row's state, read from its markup (member-identity.ts). */
 export function rowState(markup: string): RowState {
@@ -201,75 +200,6 @@ export function pathForms(paths: readonly string[]): string[] {
 		}
 	}
 	return [...forms];
-}
-
-// Comments and script or style bodies are raw text, matched first so a tag-shaped string inside
-// them is never read as a tag and stays fully checked. Every other start tag is read attribute by
-// attribute, so only a real attribute is ever taken out of it.
-const RAW_TEXT = String.raw`<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?</\1\s*>`;
-const START_TAG = String.raw`<[A-Za-z][^\s/>]*${ATTRIBUTES}\s*/?>`;
-const RAW_OR_TAG = new RegExp(`${RAW_TEXT}|${START_TAG}`, 'gi');
-const ONE_ATTRIBUTE = /\s([^\s=>/]+)(?:="([^"]*)")?/g;
-
-/** The markup with every start tag's `title` attributes removed, and those attributes' values. */
-function withoutTitles(markup: string): { rest: string; titles: string[] } {
-	const titles: string[] = [];
-	const rest = markup.replace(RAW_OR_TAG, (tag: string, raw?: string) =>
-		raw !== undefined || tag.startsWith('<!--')
-			? tag
-			: tag.replace(ONE_ATTRIBUTE, (attribute: string, name: string, value?: string) => {
-					if (name.toLowerCase() !== 'title') return attribute;
-					titles.push(value ?? '');
-					return '';
-				}),
-	);
-	return { rest, titles };
-}
-
-function decoded(markup: string): string {
-	return decodeEntities(markup).toLowerCase();
-}
-
-export interface Leaks {
-	/** Forms found in text or any attribute but `title`, hidden elements included: a failure. */
-	shown: string[];
-	/** How many `title` attributes hold a form: native tooltips the screencast cannot capture. */
-	titles: number;
-}
-
-/**
- * Where the forms appear in a document's markup. `title` is the one exception (stand-in plan r5.1):
- * Summon's roster row names each Claude seat's config folder in a tooltip, which is a native window
- * Page.startScreencast never composites, and no recorded step hovers the roster. Those are counted.
- */
-export function leaks(markup: string, forms: readonly string[]): Leaks {
-	const { rest, titles } = withoutTitles(markup);
-	const shownText = decoded(rest);
-	return {
-		shown: forms.filter((form) => shownText.includes(form)),
-		titles: titles.filter((value) => forms.some((form) => decoded(value).includes(form)))
-			.length,
-	};
-}
-
-/** Throw if the document shows any form of a private path; return the tooltip count. */
-export async function checkNoPath(
-	cdp: Cdp,
-	forms: readonly string[],
-	label: string,
-): Promise<number> {
-	const markup = await cdp.markup('html');
-	if (!markup)
-		throw new Error(`${label}: the window's markup could not be read for the path check.`);
-	const found = leaks(markup, forms);
-	const [first] = found.shown;
-	if (first !== undefined) {
-		const where = whereShown(decoded(withoutTitles(markup).rest), forms);
-		throw new Error(
-			`${label}: the window shows a private path (${formLabel(forms, first)}) in ${where}.`,
-		);
-	}
-	return found.titles;
 }
 
 /** Processes still running from an exe under the run root, by pid (Morticia #92241 finding 2). */

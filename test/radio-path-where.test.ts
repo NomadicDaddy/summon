@@ -1,7 +1,7 @@
 // Where the path check found a private path, said without its value (Roger #92396, Morticia #92398).
 import { expect, test } from 'bun:test';
 
-import { formLabel, whereShown } from '../scripts/radio/path-where.ts';
+import { formLabel, redactStrings, whereShown } from '../scripts/radio/path-where.ts';
 
 const home = 'c:\\users\\someone';
 const root = `${home}\\appdata\\local\\temp\\summon-radio-ab`;
@@ -52,4 +52,29 @@ test('it redacts across the whole text before reading, so a form far in is never
 
 test('the form is named by its position, never its value', () => {
 	expect(formLabel(forms, root)).toBe('form 2 of 2');
+});
+
+test('results are redacted ignoring case, and nothing of the user name survives', () => {
+	// Stored paths keep their case, while the forms are lowercase (Morticia #92415).
+	const Home = 'c:\\USERS\\SomeOne';
+	const Root = `${Home}\\AppData\\Local\\Temp\\summon-radio-AB`;
+	const lower = [Root.toLowerCase(), Home.toLowerCase()];
+	const allForms = [...lower, ...lower.map((form) => form.replaceAll('\\', '/'))];
+	const results = {
+		error: `before recording: x (${Root}).`,
+		isolation: {
+			verifyStore: { home: `${Root}\\home`, teamsBase: `${Root}\\home\\.summon` },
+			window: { home: `${Root.replaceAll('\\', '/')}/home`, teamsBase: null },
+		},
+		steps: [{ note: `${Home}\\Desktop` }, 3, true],
+		leftoverTemp: Root,
+	};
+	const text = JSON.stringify(redactStrings(results, allForms));
+	// The after-check: every form ignoring case, plus the bare user-name segment either way.
+	for (const form of allForms) expect(text.toLowerCase()).not.toContain(form);
+	expect(text).not.toMatch(/[\\/]users[\\/]+someone/i);
+	expect(text).not.toMatch(/someone/i);
+	expect(text).toContain('<private form 1>\\\\home\\\\.summon');
+	expect(text).toContain('"teamsBase":null');
+	expect(text).toContain('[{"note":"<private form 2>\\\\Desktop"},3,true]');
 });

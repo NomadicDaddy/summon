@@ -38,6 +38,36 @@ export function whereShown(text: string, forms: readonly string[]): string {
 	return `text after ${describeTag(tag.slice(0, tag.indexOf('>') + 1))}`;
 }
 
+const SPECIAL = /[.*+?^${}()|[\]\\]/g;
+
+/**
+ * Every form in `text` replaced by `<private form N>`, longest first and ignoring case: the forms
+ * are lowercased for the markup check, while stored paths keep their case (Morticia #92415).
+ */
+function redactForms(text: string, forms: readonly string[]): string {
+	const ordered = forms
+		.map((form, index) => ({ form, index }))
+		.filter(({ form }) => form !== '')
+		.sort((a, b) => b.form.length - a.form.length);
+	let out = text;
+	for (const { form, index } of ordered)
+		out = out.replace(
+			new RegExp(form.replace(SPECIAL, String.raw`\$&`), 'gi'),
+			`<private form ${String(index + 1)}>`,
+		);
+	return out;
+}
+
+/** A JSON value with every string in it passed through redactForms (results.json, plan r5.3). */
+export function redactStrings(value: unknown, forms: readonly string[]): unknown {
+	if (typeof value === 'string') return redactForms(value, forms);
+	if (Array.isArray(value)) return value.map((item: unknown) => redactStrings(item, forms));
+	if (value === null || typeof value !== 'object') return value;
+	return Object.fromEntries(
+		Object.entries(value).map(([key, item]) => [key, redactStrings(item, forms)]),
+	);
+}
+
 /** Which of pathForms' forms matched, by position, since its value must not be printed. */
 export function formLabel(forms: readonly string[], form: string): string {
 	return `form ${String(forms.indexOf(form) + 1)} of ${String(forms.length)}`;
