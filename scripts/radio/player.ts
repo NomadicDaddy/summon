@@ -5,7 +5,7 @@
 // environment is never changed. Any failure stops the run with the step named.
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 
 import type { Frame } from './cdp.ts';
 
@@ -23,7 +23,7 @@ import { planLive } from './live-plan.ts';
 import { checkFinal, fixtureOf, type LiveRun, readBack, type ReadBack } from './live-steps.ts';
 import { redactStrings } from './path-where.ts';
 import { parseScript } from './script.ts';
-import { pathForms } from './sessions.ts';
+import { longForms, pathForms } from './sessions.ts';
 import {
 	checkStep,
 	prepareTake,
@@ -76,8 +76,12 @@ await mkdir(join(out, 'frames'), { recursive: true });
 const bases = captureBases();
 const before = await baseNames(bases);
 const temp = await mkdtemp(join(tmpdir(), 'summon-radio-'));
-// Read now, while the run root exists for its 8.3 form; results.json holds none of them (r5.3).
-const privateForms = pathForms([temp, homedir()]);
+// results.json holds no form of the run root or home (r5.3). The long forms need nothing to run;
+// the 8.3 forms are added first thing inside the try, so a pwsh failure still removes the run
+// root (Roger #92423).
+let privateForms = longForms([temp, homedir()]);
+// How the run root is named in output: exact for recovery, without the user's name.
+const tempLabel = join('%TEMP%', basename(temp));
 const store = join(temp, STORE_FOLDER);
 const frames: TimedFrame[] = [];
 const writes: Promise<number>[] = [];
@@ -102,6 +106,7 @@ function onFrame(frame: Frame): void {
 }
 
 try {
+	privateForms = pathForms([temp, homedir()]);
 	built = await setupStore(script.store, store, bases, script.sessions);
 	const home = await makeCanaryHome(temp);
 	const standIn =
@@ -167,7 +172,7 @@ try {
 	const survivors = take ? survivorsError(temp) : undefined;
 	if (survivors) {
 		failure ??= survivors;
-		leftoverTemp = temp;
+		leftoverTemp = tempLabel;
 	}
 	// The final readback (live-steps plan r3 section 4), after the window has stopped and before
 	// the canary report and removal; it runs after a failed step too, so the result shows the store.
@@ -191,8 +196,8 @@ try {
 	// A file still held open (EBUSY on Windows) must not lose the result: record it and go on.
 	if (!survivors)
 		await rm(temp, { recursive: true, force: true }).catch((error: unknown) => {
-			leftoverTemp = temp;
-			const reason = `Could not remove the run's temp folder ${temp}; remove it by hand.`;
+			leftoverTemp = tempLabel;
+			const reason = `Could not remove the run's temp folder ${tempLabel}; remove it by hand.`;
 			failure ??= new Error(reason, { cause: error });
 		});
 }
@@ -247,7 +252,7 @@ const written = redactStrings(results, privateForms) as Record<string, unknown>;
 await writeFile(join(out, 'results.json'), `${JSON.stringify(written, null, '\t')}\n`);
 if (failure) {
 	console.error(`Summon Radio stopped: ${String(written.error)}`);
-	// The one place the run root is printed whole: the person needs it to remove the folder.
+	// %TEMP%\summon-radio-…: exact enough to find and remove, without the user's name.
 	if (leftoverTemp) console.error(`Remove the leftover temp folder by hand: ${leftoverTemp}`);
 	process.exit(1);
 }

@@ -186,20 +186,25 @@ function pwsh(command: string, values: Record<string, string>): string {
 	return result.stdout.toString();
 }
 
+/** Each path's long form with either separator, lower-cased. Runs nothing, so it cannot fail. */
+export function longForms(paths: readonly string[]): string[] {
+	return [
+		...new Set(
+			paths.flatMap((path) => [path.toLowerCase(), path.replaceAll('\\', '/').toLowerCase()]),
+		),
+	];
+}
+
 /** Each path in long and 8.3 form, with either separator, lower-cased, for the markup check. */
 export function pathForms(paths: readonly string[]): string[] {
-	const forms = new Set<string>();
-	for (const path of paths) {
+	const withShorts = paths.flatMap((path) => {
 		const short = pwsh(
 			'(New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:RADIO_PATH).ShortPath',
 			{ RADIO_PATH: path },
 		).trim();
-		for (const form of [path, short].filter(Boolean)) {
-			forms.add(form.toLowerCase());
-			forms.add(form.replaceAll('\\', '/').toLowerCase());
-		}
-	}
-	return [...forms];
+		return short ? [path, short] : [path];
+	});
+	return longForms(withShorts);
 }
 
 /** Processes still running from an exe under the run root, by pid (Morticia #92241 finding 2). */

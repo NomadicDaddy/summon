@@ -123,7 +123,8 @@ status line, through a real session the window starts, and no provider runs. Eve
 - The player reaches the window only through its DevTools allowlist. The one read it adds is
   `DOM.getOuterHTML`, which returns markup and runs nothing.
 - Once the window's tree has stopped, any process still running from an exe under the run root
-  fails the run with its pid, and the run root is left in place.
+  fails the run with its pid, and the run root is left in place. A run root left behind, for that
+  or because it couldn't be removed, is named as `%TEMP%\summon-radio-…`, never by its full path.
 
 ## Script format
 

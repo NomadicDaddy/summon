@@ -1,7 +1,10 @@
 // Where the path check found a private path, said without its value (Roger #92396, Morticia #92398).
 import { expect, test } from 'bun:test';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { formLabel, redactStrings, whereShown } from '../scripts/radio/path-where.ts';
+import { longForms } from '../scripts/radio/sessions.ts';
 
 const home = 'c:\\users\\someone';
 const root = `${home}\\appdata\\local\\temp\\summon-radio-ab`;
@@ -77,4 +80,35 @@ test('results are redacted ignoring case, and nothing of the user name survives'
 	expect(text).toContain('<private form 1>\\\\home\\\\.summon');
 	expect(text).toContain('"teamsBase":null');
 	expect(text).toContain('[{"note":"<private form 2>\\\\Desktop"},3,true]');
+});
+
+test('the long forms need nothing run, and cover both separators in lower case', () => {
+	expect(longForms(['c:\\USERS\\SomeOne\\Temp\\X', 'c:\\USERS\\SomeOne'])).toEqual([
+		'c:\\users\\someone\\temp\\x',
+		'c:/users/someone/temp/x',
+		'c:\\users\\someone',
+		'c:/users/someone',
+	]);
+	expect(longForms(['a', 'A'])).toEqual(['a']);
+});
+
+test('the player finds 8.3 forms inside its cleanup, and never prints the raw run root', async () => {
+	// Roger #92423. The player is a script with no harness, so its order is read from source: a
+	// pwsh failure in pathForms must land in the try whose finally removes the run root.
+	const source = await readFile(
+		join(import.meta.dir, '..', 'scripts', 'radio', 'player.ts'),
+		'utf8',
+	);
+	const tryAt = source.indexOf('\ntry {');
+	const finallyAt = source.indexOf('\n} finally {', tryAt);
+	const discovery = source.indexOf('pathForms(');
+	expect(source.indexOf('await mkdtemp(')).toBeLessThan(tryAt);
+	expect(source.lastIndexOf('pathForms(')).toBe(discovery);
+	expect(discovery).toBeGreaterThan(tryAt);
+	expect(discovery).toBeLessThan(finallyAt);
+	expect(source.slice(0, tryAt)).toContain('longForms([temp, homedir()])');
+	// Output names the run root only by its %TEMP% label.
+	expect(source).not.toMatch(/\$\{temp\}/);
+	expect(source).not.toMatch(/leftoverTemp = temp\b/);
+	expect(source).toContain("join('%TEMP%', basename(temp))");
 });
