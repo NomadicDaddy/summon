@@ -87,16 +87,18 @@ export interface RowState {
 	line: string;
 }
 
+// Serialized attribute values never hold a raw quote, so `name="…"` pairs are read whole and a
+// '>' inside a tooltip cannot end a tag early.
+const ATTRIBUTE = String.raw`\s[^\s=>/]+(?:="[^"]*")?`;
+const ATTRIBUTES = `(?:${ATTRIBUTE})*`;
+
 /** A roster row's state, read from its markup (member-identity.ts). */
 export function rowState(markup: string): RowState {
-	// Serialized attribute values never hold a raw quote, so `name="…"` pairs are read whole and a
-	// '>' inside a tooltip cannot end a tag early.
-	const attributes = String.raw`(?:\s[^\s=>]+(?:="[^"]*")?)*`;
-	const button = new RegExp(String.raw`^<button(${attributes})\s*>`).exec(markup)?.[1] ?? '';
+	const button = new RegExp(String.raw`^<button(${ATTRIBUTES})\s*>`).exec(markup)?.[1] ?? '';
 	const classes = /\sclass="([^"]*)"/.exec(button)?.[1]?.split(/\s+/) ?? [];
 	const part = (name: string): string =>
 		text(
-			new RegExp(String.raw`<small class="${name}"${attributes}\s*>([\s\S]*?)</small>`).exec(
+			new RegExp(String.raw`<small class="${name}"${ATTRIBUTES}\s*>([\s\S]*?)</small>`).exec(
 				markup,
 			)?.[1] ?? '',
 		);
@@ -190,7 +192,28 @@ export function pathForms(paths: readonly string[]): string[] {
 	return [...forms];
 }
 
-const TITLE = /\stitle="([^"]*)"/g;
+// Comments and script or style bodies are raw text, matched first so a tag-shaped string inside
+// them is never read as a tag and stays fully checked. Every other start tag is read attribute by
+// attribute, so only a real attribute is ever taken out of it.
+const RAW_TEXT = String.raw`<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?</\1\s*>`;
+const START_TAG = String.raw`<[A-Za-z][^\s/>]*${ATTRIBUTES}\s*/?>`;
+const RAW_OR_TAG = new RegExp(`${RAW_TEXT}|${START_TAG}`, 'gi');
+const ONE_ATTRIBUTE = /\s([^\s=>/]+)(?:="([^"]*)")?/g;
+
+/** The markup with every start tag's `title` attributes removed, and those attributes' values. */
+function withoutTitles(markup: string): { rest: string; titles: string[] } {
+	const titles: string[] = [];
+	const rest = markup.replace(RAW_OR_TAG, (tag: string, raw?: string) =>
+		raw !== undefined || tag.startsWith('<!--')
+			? tag
+			: tag.replace(ONE_ATTRIBUTE, (attribute: string, name: string, value?: string) => {
+					if (name.toLowerCase() !== 'title') return attribute;
+					titles.push(value ?? '');
+					return '';
+				}),
+	);
+	return { rest, titles };
+}
 
 function decoded(markup: string): string {
 	return decodeEntities(markup).toLowerCase();
@@ -209,11 +232,13 @@ export interface Leaks {
  * Page.startScreencast never composites, and no recorded step hovers the roster. Those are counted.
  */
 export function leaks(markup: string, forms: readonly string[]): Leaks {
-	const titles = [...markup.matchAll(TITLE)].filter(([, value = '']) =>
-		forms.some((form) => decoded(value).includes(form)),
-	).length;
-	const rest = decoded(markup.replace(TITLE, ''));
-	return { shown: forms.filter((form) => rest.includes(form)), titles };
+	const { rest, titles } = withoutTitles(markup);
+	const shownText = decoded(rest);
+	return {
+		shown: forms.filter((form) => shownText.includes(form)),
+		titles: titles.filter((value) => forms.some((form) => decoded(value).includes(form)))
+			.length,
+	};
 }
 
 /** Throw if the document shows any form of a private path; return the tooltip count. */
@@ -222,7 +247,10 @@ export async function checkNoPath(
 	forms: readonly string[],
 	label: string,
 ): Promise<number> {
-	const found = leaks((await cdp.markup('html')) ?? '', forms);
+	const markup = await cdp.markup('html');
+	if (!markup)
+		throw new Error(`${label}: the window's markup could not be read for the path check.`);
+	const found = leaks(markup, forms);
 	if (found.shown.length)
 		throw new Error(`${label}: the window shows a private path (${found.shown[0] ?? ''}).`);
 	return found.titles;

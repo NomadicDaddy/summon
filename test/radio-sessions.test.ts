@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 import { ALLOWED, Cdp } from '../scripts/radio/cdp.ts';
 import { parseScript } from '../scripts/radio/script.ts';
-import { leaks, pathForms, rowState } from '../scripts/radio/sessions.ts';
+import { checkNoPath, leaks, pathForms, rowState } from '../scripts/radio/sessions.ts';
 import { unexpectedChanges } from '../scripts/radio/store-guard.ts';
 
 const made: string[] = [];
@@ -60,6 +60,60 @@ test('the path check fails on text, hidden elements and attributes, and counts o
 		titles: 1,
 	});
 	expect(leaks('<p>nothing private</p>', forms)).toEqual({ shown: [], titles: 0 });
+	// Only a real attribute of a start tag is exempt (Roger #92330): text shaped like one, or a
+	// title-like string inside another attribute's escaped value, still fails.
+	expect(leaks(`<p> title="${root}"</p>`, forms)).toEqual({
+		shown: [root.toLowerCase()],
+		titles: 0,
+	});
+	expect(leaks(`<p data-note="a title=&quot;${root}&quot;"></p>`, forms).shown).toHaveLength(1);
+	expect(leaks(`<!-- <b title="${root}"> -->`, forms).shown).toHaveLength(1);
+	expect(leaks(`<script>x = '<b title="${root}">';</script>`, forms).shown).toHaveLength(1);
+	expect(leaks(`<P TITLE="${root}">x</P>`, forms)).toEqual({ shown: [], titles: 1 });
+});
+
+/** A DevTools page stand-in on a local socket, answering each call with `reply(method)`. */
+async function fakePage(
+	reply: (method: string) => unknown,
+): Promise<{ cdp: Cdp; received: string[]; stop: () => Promise<void> }> {
+	const received: string[] = [];
+	const server = Bun.serve({
+		port: 0,
+		fetch: (request, bun) =>
+			bun.upgrade(request) ? undefined : new Response('', { status: 400 }),
+		websocket: {
+			message(socket, data) {
+				const { id, method } = JSON.parse(String(data)) as { id: number; method: string };
+				received.push(method);
+				socket.send(JSON.stringify({ id, result: reply(method) }));
+			},
+		},
+	});
+	const cdp = await Cdp.connect(`ws://127.0.0.1:${String(server.port)}`, () => undefined);
+	return {
+		cdp,
+		received,
+		stop: async () => {
+			cdp.close();
+			await server.stop(true);
+		},
+	};
+}
+
+test('the path check fails when the document markup cannot be read', async () => {
+	const page = await fakePage((method) =>
+		method === 'DOM.getDocument' ? { root: { nodeId: 1 } } : { nodeId: 0 },
+	);
+	try {
+		const failure = await checkNoPath(page.cdp, ['c:\\private'], 'step 3').then(
+			() => '',
+			(error: unknown) => (error instanceof Error ? error.message : String(error)),
+		);
+		expect(failure).toBe("step 3: the window's markup could not be read for the path check.");
+		expect(page.received).toEqual(['DOM.getDocument', 'DOM.querySelector']);
+	} finally {
+		await page.stop();
+	}
 });
 
 test('the allowlist adds only getOuterHTML and still refuses every way to run code', async () => {
@@ -75,20 +129,8 @@ test('the allowlist adds only getOuterHTML and still refuses every way to run co
 		'Page.startScreencast',
 		'Page.stopScreencast',
 	]);
-	const received: string[] = [];
-	const server = Bun.serve({
-		port: 0,
-		fetch: (request, bun) =>
-			bun.upgrade(request) ? undefined : new Response('', { status: 400 }),
-		websocket: {
-			message(socket, data) {
-				const { id, method } = JSON.parse(String(data)) as { id: number; method: string };
-				received.push(method);
-				socket.send(JSON.stringify({ id, result: { outerHTML: '<html></html>' } }));
-			},
-		},
-	});
-	const cdp = await Cdp.connect(`ws://127.0.0.1:${String(server.port)}`, () => undefined);
+	const page = await fakePage(() => ({ outerHTML: '<html></html>' }));
+	const { cdp, received } = page;
 	try {
 		for (const method of [
 			'Runtime.evaluate',
@@ -103,8 +145,7 @@ test('the allowlist adds only getOuterHTML and still refuses every way to run co
 		});
 		expect(received).toEqual(['DOM.getOuterHTML']);
 	} finally {
-		cdp.close();
-		await server.stop(true);
+		await page.stop();
 	}
 });
 
