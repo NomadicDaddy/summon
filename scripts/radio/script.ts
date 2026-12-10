@@ -190,7 +190,9 @@ export function parseScript(raw: unknown): Script {
 		);
 	for (const [index, step] of parsed.entries()) {
 		if (step.do !== 'type') continue;
-		const finish = step.at + step.text.length / step.cps;
+		// The characters Input.insertText receives, one each; the window keeps a final interval
+		// after the last one starts, so the next step never lands on it (Roger #92873).
+		const finish = step.at + Array.from(step.text).length / step.cps;
 		const next = parsed[index + 1]?.at ?? duration;
 		if (finish > next)
 			throw new Error(

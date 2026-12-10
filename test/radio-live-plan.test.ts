@@ -35,11 +35,11 @@ test('the Ryan script is valid and numbers the Room after its fixture posts', ()
 		kind: 'event',
 		id: fixtures + 1,
 		sender: { kind: 'user', id: 'operator' },
-		text: 'Small one: when a search finds nothing, the task app should say "No tasks match."',
+		text: 'Small one for today: when a search finds nothing, the task app just shows a blank list. Can it say "No tasks match." instead?',
 		replyTo: null,
 	});
 	expect(plan.events[1]?.sender).toEqual({ kind: 'agent', id: 'mara' });
-	expect(plan.events.at(-1)?.text).toBe('Yes. Ship it.');
+	expect(plan.events.at(-1)?.text).toBe('Yes, ship it. Thanks, all.');
 	expect(plan.finalStates[CARD]).toBe('done');
 	expect(plan.finalStates['Sort tasks by due date']).toBe('backlog');
 	expect(plan.steps.filter((step) => step?.kind === 'move')).toHaveLength(3);

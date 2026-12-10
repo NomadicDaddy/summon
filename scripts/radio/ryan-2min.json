@@ -60,25 +60,25 @@
 	"steps": [
 		{ "at": 0, "do": "open", "screen": "teamRoom" },
 		{
-			"at": 3,
+			"at": 2,
 			"do": "type",
 			"target": "composer",
-			"text": "Small one: when a search finds nothing, the task app should say \"No tasks match.\"",
-			"cps": 16
+			"text": "Small one for today: when a search finds nothing, the task app just shows a blank list. Can it say \"No tasks match.\" instead?",
+			"cps": 18
 		},
 		{ "at": 10, "do": "send" },
 		{
-			"at": 15,
+			"at": 17,
 			"do": "post",
 			"from": "Mara",
-			"text": "Dex, this one is yours: the empty search message. Lio reviews it.",
+			"text": "Good catch, that blank list looks broken. Dex, can you take it? It's already on the board. Lio, you're on review when it's ready.",
 			"replyTo": 3
 		},
 		{
-			"at": 23,
+			"at": 25,
 			"do": "post",
 			"from": "Dex",
-			"text": "Claimed. The card is on the board under my name.",
+			"text": "On it, I've claimed the card. Should be quick: the list already knows when it's empty, it just doesn't say so.",
 			"replyTo": 4
 		},
 		{ "at": 30, "do": "open", "screen": "board" },
@@ -92,14 +92,14 @@
 			"at": 44,
 			"do": "post",
 			"from": "Dex",
-			"text": "START: I'll change the search list's empty state and add a test for it.",
+			"text": "START: changing the search list's empty state to show \"No tasks match.\", plus a test that searches for something that isn't there.",
 			"replyTo": null
 		},
 		{
 			"at": 55,
 			"do": "post",
 			"from": "Dex",
-			"text": "Committed. Tests pass: 48 of 48. Ready for review.",
+			"text": "Committed. The new test passes, and so does the rest of the suite, 48 of 48. Lio, it's ready for you.",
 			"replyTo": 6
 		},
 		{
@@ -112,7 +112,7 @@
 			"at": 67,
 			"do": "post",
 			"from": "Lio",
-			"text": "Reviewed. The message reads well and the new test covers it. Pass.",
+			"text": "Reviewed. The message reads well, it matches how the other empty states are worded, and the test covers the case that was broken. Pass from me.",
 			"replyTo": 7
 		},
 		{
@@ -125,10 +125,16 @@
 			"at": 91,
 			"do": "post",
 			"from": "Mara",
-			"text": "The card is in Done. Release question: ship the empty search fix?",
+			"text": "That's in Done. It's a small change with a passing review, so it's safe to go out. Ship the empty search fix?",
 			"replyTo": 8
 		},
-		{ "at": 97, "do": "type", "target": "composer", "text": "Yes. Ship it.", "cps": 8 },
+		{
+			"at": 97,
+			"do": "type",
+			"target": "composer",
+			"text": "Yes, ship it. Thanks, all.",
+			"cps": 10
+		},
 		{ "at": 101, "do": "send" },
 		{ "at": 114, "do": "wait" }
 	]

@@ -177,7 +177,7 @@ held until then.
 | `open`   | `screen`                  | Opens a screen and waits until it shows.                        |
 | `close`  | `screen`                  | Closes it and waits until it is gone.                           |
 | `select` | `seat`                    | Selects a roster seat. It never starts a session.               |
-| `type`   | `target`, `text`, `cps`   | Clicks the target, then types at `cps` per second.              |
+| `type`   | `target`, `text`, `cps`   | Clicks the target, then types at about `cps` per second.        |
 | `send`   |                           | Clicks Send. The post goes to the fabricated room.              |
 | `wait`   |                           | Nothing; holds the screen.                                      |
 | `post`   | `from`, `text`, `replyTo` | A fictional seat's message appears in the Room during the take. |
@@ -187,6 +187,13 @@ Screens are `teamRoom`, `board`, `diary`, `repos` and `schedules`. The one targe
 Scripts name screens, seats, targets and card titles, never selectors or coordinates. An unknown
 action, screen, seat or target, a step out of time order, typing that would run into the next step,
 or an element that is not shown stops the run with the step named.
+
+Typing keeps a person's rhythm rather than a fixed beat (scripts/radio/typing.ts). Letters inside a
+word come quickly and unevenly, a word starts after a short pause, and a comma, colon or sentence
+end takes longer. The rhythm is drawn from the text itself, so every take of a script types the same
+way. The last character still lands at the plain rate's time, and a step's window is its character
+count divided by `cps`, counting each character `Input.insertText` receives: an emoji is one, and a
+combining accent is one of its own.
 
 The Room is numbered before the run: the `store.room` posts are 1 to n, then each `send` and each
 `post` takes the next number in step order. A `post` comes from a declared seat, never `operator`

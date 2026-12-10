@@ -61,6 +61,21 @@ test('steps must be in time order and typing must finish before the next step', 
 	);
 });
 
+// The window counts what Input.insertText receives: one code point per insert, so an emoji is one
+// character and a combining accent is its own (Roger #92873). The demo's next step is at 24 s, six
+// seconds after this one: 60 characters at 10 a second fit exactly, and one more does not.
+test('typing is timed by the characters sent, an emoji or a combining mark included', () => {
+	const typed = (text: string) => ({ at: 18, do: 'type', target: 'composer', text, cps: 10 });
+	for (const unit of ['\u{1F600}', 'é']) {
+		const inside = unit.repeat(60 / Array.from(unit).length);
+		expect(Array.from(inside)).toHaveLength(60);
+		expect(() => parseScript(withStep(TYPE, typed(inside)))).not.toThrow();
+		expect(() => parseScript(withStep(TYPE, typed(`${inside}x`)))).toThrow(
+			/^step 4 \(type\): typing ends at 24\.10 s, after the next step at 24 s\./,
+		);
+	}
+});
+
 test('no text can mention a seat or carry a hibernation command', () => {
 	const mention = { at: 18, do: 'type', target: 'composer', text: 'Hello @iris', cps: 16 };
 	expect(() => parseScript(withStep(TYPE, mention))).toThrow('may not contain "@" or "--"');

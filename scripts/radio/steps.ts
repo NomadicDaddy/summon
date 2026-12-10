@@ -6,6 +6,7 @@ import type { EventExpectation, LiveExpectation } from './live-plan.ts';
 import type { Screen, Sessions, Step } from './script.ts';
 
 import { confirmSend, liveMove, livePost, type LiveRun } from './live-steps.ts';
+import { typingSchedule } from './typing.ts';
 import { waitFor } from './window.ts';
 
 const SCREENS: Record<Screen, { open: string; close: string; shown: string }> = {
@@ -95,8 +96,9 @@ export async function runStep(
 		case 'type': {
 			const selector = TARGETS[step.target];
 			const point = await clickOn(cdp, selector, label);
-			for (const [offset, character] of Array.from(step.text).entries()) {
-				const due = step.at + offset / step.cps;
+			const schedule = typingSchedule(step.text, step.cps);
+			for (const [index, character] of Array.from(step.text).entries()) {
+				const due = step.at + (schedule[index] ?? 0);
 				const wait = due - clock();
 				if (wait > 0) await Bun.sleep(wait * 1000);
 				await cdp.send('Input.insertText', { text: character });
