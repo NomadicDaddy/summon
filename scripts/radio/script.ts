@@ -175,6 +175,12 @@ export function parseScript(raw: unknown): Script {
 			throw new Error(`${describe(index, step)}: "at" must be later than the step before.`);
 		if (step.do === 'select' && !seats.has(step.seat.toLowerCase()))
 			throw new Error(`${describe(index, step)}: seat "${step.seat}" is not in store.seats.`);
+		// A selected seat's session header shows its folder, which a stand-in take keeps in the
+		// run root (stand-in plan r5.2).
+		if (step.do === 'select' && mode === 'stand-in')
+			throw new Error(
+				`${describe(index, step)}: a stand-in script may not select a seat; its header would show the run's folder.`,
+			);
 		parsed.push(step);
 	}
 	const last = parsed.at(-1);

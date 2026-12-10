@@ -180,6 +180,13 @@ test('a stand-in script names claude and codex seats, each with a status line', 
 	expect(() =>
 		parseScript(withSeats((seat, index) => index === 0 && (seat.status = '-h'))),
 	).toThrow('A status may not start with "-".');
+	const steps = (ryan as unknown as { steps: Record<string, unknown>[] }).steps;
+	const select = { at: 1, do: 'select', seat: 'Mara' };
+	const selecting = { ...ryan, steps: [steps[0], select, ...steps.slice(1)] };
+	expect(() => parseScript(selecting)).toThrow(
+		'a stand-in script may not select a seat; its header would show the run',
+	);
+	expect(() => parseScript({ ...selecting, sessions: undefined })).not.toThrow();
 });
 
 test('a seat write may change only its own runtime folder, for a seat in the roster', () => {

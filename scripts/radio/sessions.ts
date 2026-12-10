@@ -8,9 +8,14 @@ import { waitFor } from './window.ts';
 
 const PREFERENCES = ['#maint-show-coverage', '#maint-show-progress', '#maint-show-delivery'];
 
-async function clickShown(cdp: Cdp, selector: string, label: string): Promise<void> {
+async function clickShown(
+	cdp: Cdp,
+	selector: string,
+	label: string,
+	button: 'left' | 'right' = 'left',
+): Promise<void> {
 	const point = await waitFor(`${label}: ${selector}`, 5_000, () => cdp.centre(selector));
-	await cdp.click(point);
+	await cdp.click(point, button);
 }
 
 /** True when a point lies inside the window's 1920x1080 page. */
@@ -132,23 +137,28 @@ export async function checkReady(
 	return rows;
 }
 
+const SELECTED_ROW = '#roster button.member[aria-current="true"]';
+
 /**
- * Start each seat the way a person does: run the launch check, click its row, then the window's own
- * Summon button (renderer.ts, #start). Then wait for every row to read Ready. Before recording.
+ * Start each seat the way a person does without selecting it (stand-in plan r5.2): run the launch
+ * check, right-click its row, then the menu's own Summon item (teammate-menu.ts, which starts with
+ * `select` false). A selected seat's session header shows its folder, which in a stand-in take is
+ * inside the run root, so no seat may be selected. Then wait for every row to read Ready.
  */
 export async function startSeats(
 	cdp: Cdp,
 	statuses: Readonly<Record<string, string>>,
 	launchCheck: () => Promise<void>,
 ): Promise<Record<string, RowState>> {
+	if (await cdp.matches(SELECTED_ROW))
+		throw new Error('A seat is selected before the start; its header would show its folder.');
 	for (const slug of Object.keys(statuses)) {
 		await launchCheck();
 		const label = `starting ${slug}`;
-		await clickShown(cdp, rowSelector(slug), label);
-		await waitFor(`${label}: selection`, 5_000, () =>
-			cdp.centre(`${rowSelector(slug)}[aria-current="true"]`),
-		);
-		await clickShown(cdp, '#start', label);
+		await clickShown(cdp, rowSelector(slug), label, 'right');
+		await clickShown(cdp, '#teammate-menu button[data-action="start"]', label);
+		if (await cdp.matches(SELECTED_ROW))
+			throw new Error(`${label}: starting from the row menu selected a seat.`);
 	}
 	// The wait's own timeout names the wait; the last check's refusal says which rows were wrong.
 	let lastRefusal = '';
