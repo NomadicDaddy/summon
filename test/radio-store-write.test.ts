@@ -38,7 +38,7 @@ async function runRoot(parent?: string) {
 	const root = parent ? join(parent, 'summon-radio-nested') : await temp('summon-radio-');
 	if (parent) await mkdir(root);
 	const base = await temp('summon-radio-base-');
-	const store = join(root, 'team-product');
+	const store = join(root, 'team-task-mackerel');
 	await setupStore(spec, store, [base]);
 	const home = await makeCanaryHome(root);
 	return { root, store, home, env: storeEnv(store, home) };
@@ -120,7 +120,7 @@ test(
 		const nested = await runRoot(await temp('other-'));
 		await refused(nested, POST, 'not directly inside the OS temp folder', [nested.store]);
 		const unprefixed = await temp('radio-');
-		const store = join(unprefixed, 'team-product');
+		const store = join(unprefixed, 'team-task-mackerel');
 		await setupStore(spec, store, [await temp('summon-radio-base-')]);
 		const home = await makeCanaryHome(unprefixed);
 		await refused(
@@ -138,9 +138,9 @@ test(
 	async () => {
 		const real = await runRoot();
 		const linked = await temp('summon-radio-');
-		await symlink(real.store, join(linked, 'team-product'), 'junction');
+		await symlink(real.store, join(linked, 'team-task-mackerel'), 'junction');
 		const home = await makeCanaryHome(linked);
-		const store = join(linked, 'team-product');
+		const store = join(linked, 'team-task-mackerel');
 		await refused(
 			{ root: linked, store, env: storeEnv(store, home) },
 			POST,
@@ -153,8 +153,8 @@ test(
 		await refused(
 			{
 				root: alias,
-				store: join(alias, 'team-product'),
-				env: storeEnv(join(alias, 'team-product'), join(alias, 'home')),
+				store: join(alias, 'team-task-mackerel'),
+				env: storeEnv(join(alias, 'team-task-mackerel'), join(alias, 'home')),
 			},
 			POST,
 			'the run root is missing, or a link',
@@ -196,7 +196,7 @@ test(
 			'SUMMON_HOME does not name the store',
 			watched,
 		);
-		const underBase = join(run.home, '.summon', 'team-product');
+		const underBase = join(run.home, '.summon', 'team-task-mackerel');
 		await refused(
 			{ ...run, env: { ...run.env, SUMMON_HOME: underBase } },
 			POST,
@@ -278,7 +278,7 @@ test.if(process.platform === 'win32')(
 		const short = Bun.spawnSync(['cmd', '/d', '/c', `for %I in (${run.root}) do @echo %~sI`])
 			.stdout.toString()
 			.trim();
-		const store = join(short, 'team-product');
+		const store = join(short, 'team-task-mackerel');
 		const result = await write(
 			{ root: short, store, env: storeEnv(store, join(short, 'home')) },
 			{ do: 'read' },

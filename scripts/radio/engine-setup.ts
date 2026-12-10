@@ -98,7 +98,7 @@ export async function baseNames(bases: readonly string[]): Promise<string> {
 	return lines.sort().join('\n');
 }
 
-/** Refuse anything but a new folder named team-product in the OS temp folder, outside every base. */
+/** Refuse anything but a new folder named team-task-mackerel in the OS temp folder, outside every base. */
 export async function assertFabricatedStore(
 	store: string,
 	bases: readonly string[],

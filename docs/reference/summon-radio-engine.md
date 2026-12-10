@@ -38,7 +38,7 @@ not 1920x1080 at 24/1 with a duration within one frame of the script's.
 
 Every run uses a new fabricated team, never a real one:
 
-- The store is a new folder named `team-product` inside the OS temp folder, outside the
+- The store is a new folder named `team-task-mackerel` inside the OS temp folder, outside the
   configured teams base (`SUMMON_TEAMS_HOME`, or `~/.summon`) and the default one. It is removed
   after the run.
 - The store is written as fixture files that Summon's own validators accept. No registration or
@@ -47,8 +47,8 @@ Every run uses a new fabricated team, never a real one:
   during the take. They go through Summon's own locked Room and Board writers, in a child
   (`store-write.ts`) that first proves it is in this run's fixture store under this run's canary
   home. It refuses, with nothing written, unless:
-    - the store is exactly `<run root>/team-product`, and the run root is a direct child of the OS
-      temp folder named `summon-radio-*` (both compared by real path);
+    - the store is exactly `<run root>/team-task-mackerel`, and the run root is a direct child of
+      the OS temp folder named `summon-radio-*` (both compared by real path);
     - there's no link or junction anywhere in the store, and the Room, Board and integrations folders
       resolve inside it;
     - `SUMMON_HOME` is the only `SUMMON_*` variable, in any letter case, and names the store;
@@ -87,7 +87,7 @@ Every run uses a new fabricated team, never a real one:
   so no such check outlives it; a stop that cannot be confirmed fails the run. Script text may not contain `@` or `--`, so it cannot mention or command a seat.
 - Before the window opens, a read-only child reads the store back through Summon's readers and the
   run stops on any difference. The window then runs with no `SUMMON_*` variable, off-screen, and
-  the roster header names the team `product`.
+  the roster header names the team `task-mackerel`.
 - Both of those processes run under a canary home inside the run's temp folder: `USERPROFILE`,
   `HOME`, `APPDATA` and `LOCALAPPDATA` point there, so `~/.summon` and every other home-relative
   default resolve to the temp copy, never to a real teams base. Each process's resolved home and

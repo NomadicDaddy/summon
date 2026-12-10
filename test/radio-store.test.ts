@@ -55,29 +55,29 @@ afterEach(async () => {
 	for (const path of folders.splice(0)) await rm(path, { recursive: true, force: true });
 });
 
-test('the store must be a new team-product folder in temp, outside every base', async () => {
+test('the store must be a new team-task-mackerel folder in temp, outside every base', async () => {
 	const base = await customBase('river');
 	const parent = await folder('summon-radio-run-');
 	// The old name is now just another wrong name (Phillip #92838).
 	for (const name of ['team-other', 'team-simulated'])
 		expect(await rejection(assertFabricatedStore(join(parent, name), [base]))).toContain(
-			'named team-product',
+			'named team-task-mackerel',
 		);
-	await mkdir(join(parent, 'team-product'));
-	expect(await rejection(assertFabricatedStore(join(parent, 'team-product'), [base]))).toContain(
-		'must not exist yet',
-	);
-	expect(await rejection(assertFabricatedStore(join(base, 'team-product'), [base]))).toContain(
-		'may not be inside',
-	);
-	const home = join(homedir(), '.summon', 'team-product');
+	await mkdir(join(parent, 'team-task-mackerel'));
+	expect(
+		await rejection(assertFabricatedStore(join(parent, 'team-task-mackerel'), [base])),
+	).toContain('must not exist yet');
+	expect(
+		await rejection(assertFabricatedStore(join(base, 'team-task-mackerel'), [base])),
+	).toContain('may not be inside');
+	const home = join(homedir(), '.summon', 'team-task-mackerel');
 	expect(await rejection(assertFabricatedStore(home, [base]))).toContain('OS temp folder');
 });
 
 test('a seat name registered only in a custom teams base is refused', async () => {
 	const base = await customBase('iris');
 	expect(await registeredNames([base])).toEqual(new Set(['iris']));
-	const store = join(await folder('summon-radio-run-'), 'team-product');
+	const store = join(await folder('summon-radio-run-'), 'team-task-mackerel');
 	expect(await rejection(setupStore(spec, store, [base]))).toContain('"iris" is a registered');
 });
 
@@ -112,7 +112,7 @@ test('seeding under a seat identity leaves the environment unchanged and calls n
 	process.env.SUMMON_NONCE = 'nonce';
 	try {
 		const before = JSON.stringify(process.env);
-		const store = join(await folder('summon-radio-run-'), 'team-product');
+		const store = join(await folder('summon-radio-run-'), 'team-task-mackerel');
 		// saveAgent, createSchedule and board writes all refuse or re-attribute under SUMMON_AGENT,
 		// so seeding succeeding here shows none of them ran.
 		const built = await setupStore(spec, store, [await customBase('river')]);
@@ -129,7 +129,7 @@ test('seeding under a seat identity leaves the environment unchanged and calls n
 });
 
 test("the store's file layout is the one Summon's own readers use", async () => {
-	const store = join(await folder('summon-radio-run-'), 'team-product');
+	const store = join(await folder('summon-radio-run-'), 'team-task-mackerel');
 	await setupStore(spec, store, [await customBase('river')]);
 	const home = process.env.SUMMON_HOME;
 	process.env.SUMMON_HOME = store;
@@ -149,7 +149,7 @@ test("the store's file layout is the one Summon's own readers use", async () => 
 
 test('verify-store passes the seeded store and stops on a bad one', async () => {
 	const parent = await folder('summon-radio-run-');
-	const store = join(parent, 'team-product');
+	const store = join(parent, 'team-task-mackerel');
 	const built = await setupStore(spec, store, [await customBase('river')]);
 	const home = await makeCanaryHome(parent);
 	expect(await verifyStore(store, built, home)).toEqual({
@@ -197,7 +197,7 @@ test('a stand-in store passes only with live seats in the run seat folder', asyn
 		) as unknown,
 	);
 	const parent = await folder('summon-radio-run-');
-	const store = join(parent, 'team-product');
+	const store = join(parent, 'team-task-mackerel');
 	const built = await setupStore(ryan.store, store, [await customBase('river')], 'stand-in');
 	const home = await makeCanaryHome(parent);
 	const standIn = { runRoot: parent, seatFolder: standInSeatFolder(store) };

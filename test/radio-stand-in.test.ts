@@ -105,7 +105,7 @@ test(
 		const env = seatEnv(run, 'mara', nonce);
 		const notStore = 'SUMMON_HOME does not name the store.';
 		await refused(run, claude, CLAUDE_LAUNCH, { ...env, SUMMON_HOME: other.store }, notStore);
-		const link = join(await temp('summon-radio-link-'), 'team-product');
+		const link = join(await temp('summon-radio-link-'), 'team-task-mackerel');
 		await symlink(run.store, link, 'junction');
 		await refused(run, claude, CLAUDE_LAUNCH, { ...env, SUMMON_HOME: link }, notStore);
 		await refused(run, claude, CLAUDE_LAUNCH, { ...env, SUMMON_AGENT: 'zed' }, 'roster');

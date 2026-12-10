@@ -44,7 +44,7 @@ export interface Run {
 export async function makeRun(from?: StandIns, prefix = 'summon-radio-'): Promise<Run> {
 	const root = await temp(prefix);
 	const base = await temp('summon-radio-base-');
-	const store = join(root, 'team-product');
+	const store = join(root, 'team-task-mackerel');
 	await setupStore(spec, store, [base], 'stand-in');
 	const home = await makeCanaryHome(root);
 	const bin = join(root, 'bin');

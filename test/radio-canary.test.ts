@@ -48,7 +48,7 @@ test("the children's environment points home and application data into the canar
 	const home = await makeCanaryHome(temp);
 	expect(home).toBe(join(temp, 'home'));
 	const before = JSON.stringify(process.env);
-	const env = storeEnv(join(temp, 'team-product'), home);
+	const env = storeEnv(join(temp, 'team-task-mackerel'), home);
 	expect(JSON.stringify(process.env)).toBe(before);
 	expect(env).toMatchObject({
 		USERPROFILE: home,
