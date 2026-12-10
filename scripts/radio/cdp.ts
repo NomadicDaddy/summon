@@ -127,8 +127,12 @@ export class Cdp {
 		return { x: (x1 + x3) / 2, y: (y1 + y3) / 2 };
 	}
 
-	async click(point: Point, button: 'left' | 'right' = 'left'): Promise<void> {
+	async move(point: Point): Promise<void> {
 		await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+	}
+
+	async click(point: Point, button: 'left' | 'right' = 'left'): Promise<void> {
+		await this.move(point);
 		for (const type of ['mousePressed', 'mouseReleased'])
 			await this.send('Input.dispatchMouseEvent', {
 				type,

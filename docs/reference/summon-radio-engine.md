@@ -109,7 +109,9 @@ status line, through a real session the window starts, and no provider runs. Eve
   each seat from its row's right-click menu, which runs Summon without selecting the seat. A
   selected seat's session header shows its folder, which is in the run root, so a stand-in script
   may not use a `select` step either. The player then waits until every row reads Ready with its
-  line, and checks this again after every step. It also reads the whole document's
+  line, and checks this again after every step. Before recording it moves the pointer, without a
+  click, off the roster to the window's heading, which has no tooltip, and records that point as
+  `standIn.pointer`. It also reads the whole document's
   markup, hidden elements included, and fails on any form of the run root or the user's home in
   text or in any attribute but `title`. A `title` is a native tooltip the screencast can't capture.
   The roster names each Claude seat's configuration folder in one, so those are counted in

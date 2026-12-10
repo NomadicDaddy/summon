@@ -39,7 +39,28 @@ export interface StandInTake {
 		steps: Record<string, RowState>[];
 		/** Per check, the tooltips holding a private path (sessions.ts `leaks`). */
 		pathTitles: number[];
+		/** Where the pointer rests from the last start until recording ends. */
+		pointer?: { selector: string; x: number; y: number };
 	};
+}
+
+/**
+ * The window's own heading, which carries no tooltip while no seat is selected. The Room is not
+ * open yet before recording, so its header can't be used.
+ */
+const POINTER_REST = '#name-text';
+
+/**
+ * Move the pointer, without a click, off the roster: the last start leaves it over a row whose
+ * tooltip names a Claude configuration folder (Morticia #92369).
+ */
+async function restPointer(cdp: Cdp): Promise<{ selector: string; x: number; y: number }> {
+	if (!(await cdp.matches(`#name:not([title]) ${POINTER_REST}:not([title])`)))
+		throw new Error(`before recording: ${POINTER_REST} is missing or carries a tooltip.`);
+	const point = await cdp.centre(POINTER_REST);
+	if (!point) throw new Error(`before recording: ${POINTER_REST} is not shown.`);
+	await cdp.move(point);
+	return { selector: POINTER_REST, ...point };
 }
 
 export async function prepareTake(script: Script, runRoot: string): Promise<StandInTake> {
@@ -66,6 +87,7 @@ export async function startTake(
 ): Promise<void> {
 	take.record.preferences = await hidePreferences(cdp);
 	take.record.start = await startSeats(cdp, take.statuses, () => launchCheck(env, take.standIns));
+	take.record.pointer = await restPointer(cdp);
 	take.record.pathTitles.push(await checkNoPath(cdp, take.forms, 'before recording'));
 }
 
