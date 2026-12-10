@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { boardStates } from '../../src/board-states.ts';
 import { providers } from '../../src/store.ts';
 import { planLive } from './live-plan.ts';
+import { cardTitle, postText, safeText, seatName } from './safe-text.ts';
 
 // Maintenance is left out on purpose: it opens as a modal over the roster and hides the Simulated
 // team mark, which spec 3 requires in every frame of every run.
@@ -13,22 +14,9 @@ export const screens = ['teamRoom', 'board', 'diary', 'repos', 'schedules'] as c
 export type Screen = (typeof screens)[number];
 const targets = ['composer'] as const;
 
-// No text may wake or command a seat: an @ mention starts a session (team-wakes.ts), and
-// `--hibernate` / `--unhibernate` are operator commands (hibernation.ts).
-const safeText = (max: number) =>
-	z
-		.string()
-		.trim()
-		.min(1)
-		.max(max)
-		.refine((value) => !value.includes('@') && !value.includes('--'), {
-			error: 'text may not contain "@" or "--"',
-		});
-const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,31}$/);
-
 const seat = z
 	.object({
-		name,
+		name: seatName,
 		provider: z.enum(providers),
 		expertise: safeText(500),
 		domain: safeText(500).optional(),
@@ -36,24 +24,24 @@ const seat = z
 	.strict();
 const post = z
 	.object({
-		from: name,
-		text: safeText(2000),
+		from: seatName,
+		text: postText,
 		replyTo: z.number().int().positive().nullable(),
 		minutesAgo: z.number().int().min(0).max(10_080),
 	})
 	.strict();
 const card = z
 	.object({
-		title: safeText(200),
+		title: cardTitle,
 		project: safeText(200),
-		owner: name,
+		owner: seatName,
 		state: z.enum(boardStates),
 		description: safeText(2000),
 	})
 	.strict();
 const schedule = z
 	.object({
-		owner: name,
+		owner: seatName,
 		title: safeText(120),
 		everyMinutes: z.number().int().min(1),
 		prompt: safeText(2000),
@@ -73,7 +61,7 @@ const at = z.number().min(0);
 const stepSchema = z.discriminatedUnion('do', [
 	z.object({ at, do: z.literal('open'), screen: z.enum(screens) }).strict(),
 	z.object({ at, do: z.literal('close'), screen: z.enum(screens) }).strict(),
-	z.object({ at, do: z.literal('select'), seat: name }).strict(),
+	z.object({ at, do: z.literal('select'), seat: seatName }).strict(),
 	z
 		.object({
 			at,
@@ -90,15 +78,13 @@ const stepSchema = z.discriminatedUnion('do', [
 		.object({
 			at,
 			do: z.literal('post'),
-			from: name,
-			text: safeText(2000),
+			from: seatName,
+			text: postText,
 			replyTo: z.number().int().positive().nullable(),
 		})
 		.strict(),
 	// A board card moved to another state during the take, named by its unique title.
-	z
-		.object({ at, do: z.literal('move'), card: safeText(200), state: z.enum(boardStates) })
-		.strict(),
+	z.object({ at, do: z.literal('move'), card: cardTitle, state: z.enum(boardStates) }).strict(),
 ]);
 export type Step = z.infer<typeof stepSchema>;
 export interface Script {

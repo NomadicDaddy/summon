@@ -241,6 +241,21 @@ test(
 );
 
 test(
+	'text the script check forbids is refused by the child too, with nothing written',
+	async () => {
+		const run = await runRoot();
+		const invalid = 'the action is not valid';
+		for (const text of ['Ping @dex', 'Run --unhibernate dex', 'x'.repeat(2001), '   '])
+			await refused(run, { ...POST, text }, invalid, [run.store]);
+		await refused(run, { ...POST, from: 'Mara Lee' }, invalid, [run.store]);
+		await refused(run, { do: 'move', card: '@dex', state: 'doing' }, invalid, [run.store]);
+		// The control: the longest allowed text still posts.
+		expect((await write(run, { ...POST, text: 'x'.repeat(2000) })).code).toBe(0);
+	},
+	SLOW,
+);
+
+test(
 	'a move is refused, before any writer loads, while integrations/ holds a file',
 	async () => {
 		const run = await runRoot();

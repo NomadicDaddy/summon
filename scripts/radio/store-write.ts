@@ -8,20 +8,19 @@ import { sep } from 'node:path';
 import { z } from 'zod';
 
 import { boardStates } from '../../src/board-states.ts';
+import { cardTitle, postText, seatName } from './safe-text.ts';
 import { GuardError, guardStore, walkStore } from './store-guard.ts';
 
 const action = z.discriminatedUnion('do', [
 	z
 		.object({
 			do: z.literal('post'),
-			from: z.string().min(1),
-			text: z.string().min(1),
+			from: seatName,
+			text: postText,
 			replyTo: z.number().int().positive().nullable(),
 		})
 		.strict(),
-	z
-		.object({ do: z.literal('move'), card: z.string().min(1), state: z.enum(boardStates) })
-		.strict(),
+	z.object({ do: z.literal('move'), card: cardTitle, state: z.enum(boardStates) }).strict(),
 	z.object({ do: z.literal('read') }).strict(),
 ]);
 type Action = z.infer<typeof action>;
