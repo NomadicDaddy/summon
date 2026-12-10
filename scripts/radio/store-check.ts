@@ -50,9 +50,11 @@ export async function verifyStore(
 	store: string,
 	built: StoreFiles,
 	home: string,
+	standIn?: { runRoot: string; seatFolder: string },
 ): Promise<ResolvedPaths> {
 	const before = await treeSnapshot(store);
-	const child = Bun.spawn([process.execPath, verifier], {
+	const mode = standIn ? ['--stand-in', standIn.runRoot, standIn.seatFolder] : [];
+	const child = Bun.spawn([process.execPath, verifier, ...mode], {
 		env: storeEnv(store, home),
 		stdout: 'pipe',
 		stderr: 'pipe',
@@ -62,10 +64,12 @@ export async function verifyStore(
 		new Response(child.stdout).text(),
 		new Response(child.stderr).text(),
 	]);
-	if (code !== 0)
-		throw new Error(
-			`verify-store failed (exit ${String(code)}): ${stderr.trim().split('\n').at(-1) ?? ''}`,
-		);
+	if (code !== 0) {
+		// Bun prints a thrown error as an `error: …` line followed by its version banner.
+		const lines = stderr.trim().split(/\r?\n/);
+		const reason = lines.findLast((line) => line.startsWith('error: ')) ?? lines.at(-1) ?? '';
+		throw new Error(`verify-store failed (exit ${String(code)}): ${reason}`);
+	}
 	if ((await treeSnapshot(store)) !== before)
 		throw new Error('verify-store changed the fabricated store.');
 	const seen = JSON.parse(stdout) as ReaderView;

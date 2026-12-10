@@ -23,9 +23,11 @@
 		"scripts/probe-codex-mail.ts",
 		"skills/summon-who/scripts/who.ts",
 		// Summon Radio: the launcher is bundled into Electron's main process, verify-store runs as a
-		// read-only child and store-write as the guarded writer child, all by path
-		// (scripts/radio/window.ts, store-check.ts, live-steps.ts).
+		// read-only child and store-write as the guarded writer child, and the stand-in is compiled
+		// into each stand-in run's bin, all by path
+		// (scripts/radio/window.ts, store-check.ts, live-steps.ts, stand-in-env.ts).
 		"scripts/radio/launch-team.ts",
+		"scripts/radio/stand-in.ts",
 		"scripts/radio/store-write.ts",
 		"scripts/radio/verify-store.ts",
 		// scripts/test.ts invokes Bun's test discovery in an isolated home.
@@ -51,6 +53,8 @@
 		"test/fixtures/page-shift-renderer.ts",
 		"test/fixtures/provider-filter-dom.ts",
 		"test/fixtures/provider-filter-electron.ts",
+		"test/fixtures/radio-decoy.ts",
+		"test/fixtures/radio-provider-folders.ts",
 		"test/fixtures/response-watchdog-electron.ts",
 		"test/fixtures/response-watchdog-reload.ts",
 		"test/fixtures/response-watchdog-renderer.ts",

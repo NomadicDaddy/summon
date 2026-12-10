@@ -15,6 +15,8 @@ const STOP_WAIT_MS = 10_000;
 export interface Launched {
 	child: Bun.Subprocess;
 	cdp: Cdp;
+	/** The window's exact environment, which each seat start's launch check reuses. */
+	env: Record<string, string>;
 	launcherSha256: string;
 	resolved: ResolvedPaths;
 }
@@ -134,14 +136,19 @@ export async function stopTree(child: Bun.Subprocess): Promise<void> {
 	if (unconfirmed) throw new Error(`The window was stopped, but ${unconfirmed}.`);
 }
 
+/**
+ * Launch the window. `prepare`, for a stand-in script, turns the canary environment into the
+ * stand-in one and runs the launch check on it before anything starts (stand-in plan r4, 3c).
+ */
 export async function launchWindow(
 	temp: string,
 	store: string,
 	home: string,
 	logs: string,
 	onFrame: (frame: Frame) => void,
+	prepare?: (env: Record<string, string>) => Promise<Record<string, string>>,
 ): Promise<Launched> {
-	const env = canaryChildEnv(home);
+	const env = prepare ? await prepare(canaryChildEnv(home)) : canaryChildEnv(home);
 	const resolved = await probeWindowPaths(env);
 	assertContained('The window', resolved, home);
 	const launcher = await bundleLauncher(temp);
@@ -178,7 +185,7 @@ export async function launchWindow(
 		const page = list.find((target) => target.type === 'page');
 		if (!page) throw new Error('The Team Window has no page target.');
 		const cdp = await Cdp.connect(page.webSocketDebuggerUrl, onFrame);
-		return { child, cdp, launcherSha256: launcher.sha256, resolved };
+		return { child, cdp, env, launcherSha256: launcher.sha256, resolved };
 	} catch (error: unknown) {
 		// The launch failure is the cause to report; a failed stop is added to it, not put in its place.
 		await stopTree(child).catch((stopError: unknown) => {

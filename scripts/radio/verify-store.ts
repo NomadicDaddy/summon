@@ -5,8 +5,9 @@
 import { homedir } from 'node:os';
 
 import { localEvents } from '../../src/local-room.ts';
-import { teamsBaseRoot } from '../../src/storage-root.ts';
+import { sameStoragePath, teamsBaseRoot } from '../../src/storage-root.ts';
 import { listAgentSlugs, loadAgent } from '../../src/store.ts';
+import { inside } from './store-guard.ts';
 
 const home = process.env.SUMMON_HOME;
 const identity = Object.keys(process.env).filter(
@@ -16,12 +17,28 @@ if (!home) throw new Error('verify-store needs SUMMON_HOME set to the fabricated
 if (identity.length)
 	throw new Error(`verify-store refuses identity variables: ${identity.join(', ')}`);
 
+// `--stand-in <run root> <seat folder>`: the store is for a stand-in script (stand-in plan r4,
+// 3f). Without it, every seat must be hibernated, as before.
+const args = process.argv.slice(2);
+const [flag, runRoot, seatFolder] = args;
+if (args.length && (flag !== '--stand-in' || !runRoot || !seatFolder || args.length !== 3))
+	throw new Error('Usage: verify-store.ts [--stand-in <run root> <seat folder>]');
+
 const events = (await localEvents()).map(({ id, sender }) => ({ id, sender }));
 const seats = await listAgentSlugs();
 for (const slug of seats) {
 	const record = await loadAgent(slug);
 	if (!record) throw new Error(`Seat ${slug} has no readable record.`);
-	if (record.hibernation?.active !== true) throw new Error(`Seat ${slug} is not hibernated.`);
+	if (!runRoot || !seatFolder) {
+		if (record.hibernation?.active !== true) throw new Error(`Seat ${slug} is not hibernated.`);
+		continue;
+	}
+	if (record.hibernation?.active === true)
+		throw new Error(`Seat ${slug} is hibernated in a stand-in store.`);
+	if (!sameStoragePath(record.cwd, seatFolder))
+		throw new Error(`Seat ${slug}'s folder is ${record.cwd}, not the run's seat folder.`);
+	if (record.claudeConfigDir !== undefined && !inside(runRoot, record.claudeConfigDir))
+		throw new Error(`Seat ${slug}'s Claude configuration folder is outside the run root.`);
 }
 // Evidence for the canary (plan r10): where this process's home and teams base resolved.
 const resolved = { home: homedir(), teamsBase: teamsBaseRoot() };

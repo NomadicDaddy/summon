@@ -10,6 +10,7 @@ import {
 	assertFabricatedStore,
 	registeredNames,
 	setupStore,
+	standInSeatFolder,
 } from '../scripts/radio/engine-setup.ts';
 import { buildStoreFiles, senderFor } from '../scripts/radio/fixtures.ts';
 import { parseScript } from '../scripts/radio/script.ts';
@@ -182,4 +183,47 @@ test('verify-store passes the seeded store and stops on a bad one', async () => 
 	expect(await rejection(verifyStore(store, built, home))).toContain(
 		'Seats read back as extra, iris',
 	);
+});
+
+test('a stand-in store passes only with live seats in the run seat folder', async () => {
+	const ryan = parseScript(
+		JSON.parse(
+			await readFile(
+				join(import.meta.dir, '..', 'scripts', 'radio', 'ryan-2min.json'),
+				'utf8',
+			),
+		) as unknown,
+	);
+	const parent = await folder('summon-radio-run-');
+	const store = join(parent, 'team-simulated');
+	const built = await setupStore(ryan.store, store, [await customBase('river')], 'stand-in');
+	const home = await makeCanaryHome(parent);
+	const standIn = { runRoot: parent, seatFolder: standInSeatFolder(store) };
+	await verifyStore(store, built, home, standIn);
+	expect(await rejection(verifyStore(store, built, home))).toContain(
+		'Seat dex is not hibernated.',
+	);
+
+	const mara = join(store, 'mara.json');
+	const good = await readFile(mara, 'utf8');
+	const record = JSON.parse(good) as Record<string, unknown> & { hibernation: object };
+	const bad = [
+		[
+			{ ...record, hibernation: { ...record.hibernation, active: true } },
+			'Seat mara is hibernated in a stand-in store.',
+		],
+		[{ ...record, cwd: homedir() }, "Seat mara's folder is"],
+		[{ ...record, claudeConfigDir: join(homedir(), '.claude') }, 'outside the run root'],
+	] as const;
+	for (const [value, reason] of bad) {
+		await writeFile(mara, JSON.stringify(value));
+		expect(await rejection(verifyStore(store, built, home, standIn))).toContain(reason);
+	}
+	await writeFile(mara, good);
+	await verifyStore(store, built, home, standIn);
+	const delivery = join(store, 'settings', 'claude-delivery.json');
+	expect(JSON.parse(await readFile(delivery, 'utf8'))).toEqual({
+		version: 1,
+		mode: 'checkpoint',
+	});
 });

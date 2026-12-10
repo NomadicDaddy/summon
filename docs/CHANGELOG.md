@@ -19,6 +19,13 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   message or card doesn't land exactly as the script planned, or if the store holds anything else
   when the take ends. `scripts/radio/ryan-2min.json` uses them to show one card handed out, built,
   reviewed and released.
+- Summon Radio scripts can show their seats live. With `"sessions": "stand-in"`, the window starts
+  each seat's session as a person would, but the provider is a stand-in built for the run. It
+  reports the seat's scripted status and then waits, so every row reads Ready with its own line and
+  no real Claude or Codex runs. The player unticks the sidebar's three Display options before
+  recording. It fails the take if a row stops reading Ready, if the window shows a private path,
+  or if any stand-in outlives the window. `ryan-2min.json` now uses this, and keeps the Team Room
+  open beside the Board for the whole video.
 
 ## [1.2.41] - 2026-12-09
 

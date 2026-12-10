@@ -11,11 +11,24 @@ import type { Frame } from './cdp.ts';
 
 import { canaryReport, makeCanaryHome, type ResolvedPaths } from './canary.ts';
 import { concatList, encode, preflightTools, probeProblems, type TimedFrame } from './encode.ts';
-import { baseNames, captureBases, setupStore, STORE_FOLDER } from './engine-setup.ts';
+import {
+	baseNames,
+	captureBases,
+	setupStore,
+	standInSeatFolder,
+	STORE_FOLDER,
+} from './engine-setup.ts';
 import { type StoreFiles } from './fixtures.ts';
 import { planLive } from './live-plan.ts';
 import { checkFinal, fixtureOf, type LiveRun, readBack, type ReadBack } from './live-steps.ts';
 import { parseScript } from './script.ts';
+import {
+	checkStep,
+	prepareTake,
+	type StandInTake,
+	startTake,
+	survivorsError,
+} from './stand-in-take.ts';
 import { checkRoster, runStep, type StepRecord } from './steps.ts';
 import { verifyStore } from './store-check.ts';
 import {
@@ -74,6 +87,7 @@ let leftoverTemp: string | undefined;
 let built: StoreFiles | undefined;
 let run: LiveRun | undefined;
 let readback: ReadBack | undefined;
+let take: StandInTake | undefined;
 const plan = planLive(script.store, script.steps);
 
 function onFrame(frame: Frame): void {
@@ -84,11 +98,16 @@ function onFrame(frame: Frame): void {
 }
 
 try {
-	built = await setupStore(script.store, store, bases);
+	built = await setupStore(script.store, store, bases, script.sessions);
 	const home = await makeCanaryHome(temp);
-	verifyResolved = await verifyStore(store, built, home);
+	const standIn =
+		script.sessions === 'stand-in'
+			? { runRoot: temp, seatFolder: standInSeatFolder(store) }
+			: undefined;
+	verifyResolved = await verifyStore(store, built, home, standIn);
 	run = { runRoot: temp, store, home };
-	window = await launchWindow(temp, store, home, out, onFrame);
+	if (standIn) take = await prepareTake(script, temp);
+	window = await launchWindow(temp, store, home, out, onFrame, take?.prepare);
 	const { cdp } = window;
 	const metrics = (await cdp.send('Page.getLayoutMetrics')) as {
 		cssVisualViewport: { clientWidth: number; clientHeight: number };
@@ -98,7 +117,8 @@ try {
 		throw new Error(
 			`The page is ${String(clientWidth)}x${String(clientHeight)}, not 1920x1080.`,
 		);
-	await checkRoster(cdp, built.seats, 10_000);
+	await checkRoster(cdp, built.seats, 10_000, script.sessions);
+	if (take) await startTake(cdp, take, window.env);
 	const live = run;
 	recordingStart = Date.now() / 1000;
 	const clock = (): number => Date.now() / 1000 - recordingStart;
@@ -115,6 +135,7 @@ try {
 		const expected = plan.steps[index];
 		const record = await runStep(cdp, step, index, clock(), clock, { run: live, expected });
 		steps.push(record);
+		if (take) await checkStep(cdp, take, `step ${String(index)} (${step.do})`);
 		const next = script.steps[index + 1]?.at ?? script.duration;
 		if (record.finishedAt !== undefined && record.finishedAt > next)
 			throw new Error(
@@ -125,7 +146,7 @@ try {
 	const remaining = script.duration - clock();
 	if (remaining > 0) await Bun.sleep(remaining * 1000);
 	await cdp.send('Page.stopScreencast');
-	await checkRoster(cdp, built.seats);
+	await checkRoster(cdp, built.seats, 0, script.sessions);
 } catch (error: unknown) {
 	failure = error;
 } finally {
@@ -137,6 +158,13 @@ try {
 			failure ??= error;
 		});
 	await Promise.all(writes);
+	// A stand-in still running holds its exe, so the run root stays and the run fails naming it
+	// (stand-in plan r4: stopTree, then this check, then the removal).
+	const survivors = take ? survivorsError(temp) : undefined;
+	if (survivors) {
+		failure ??= survivors;
+		leftoverTemp = temp;
+	}
 	// The final readback (live-steps plan r3 section 4), after the window has stopped and before
 	// the canary report and removal; it runs after a failed step too, so the result shows the store.
 	if (run && built) {
@@ -157,11 +185,12 @@ try {
 		return undefined;
 	});
 	// A file still held open (EBUSY on Windows) must not lose the result: record it and go on.
-	await rm(temp, { recursive: true, force: true }).catch((error: unknown) => {
-		leftoverTemp = temp;
-		const reason = `Could not remove the run's temp folder ${temp}; remove it by hand.`;
-		failure ??= new Error(reason, { cause: error });
-	});
+	if (!survivors)
+		await rm(temp, { recursive: true, force: true }).catch((error: unknown) => {
+			leftoverTemp = temp;
+			const reason = `Could not remove the run's temp folder ${temp}; remove it by hand.`;
+			failure ??= new Error(reason, { cause: error });
+		});
 }
 if (canary?.summonWrites.length)
 	failure ??= new Error(
@@ -182,6 +211,12 @@ const results: Record<string, unknown> = {
 		events: readback.events.length,
 		cards: readback.cards.map(({ title, state }) => ({ title, state })),
 		integrations: readback.integrations,
+	},
+	sessions: script.sessions,
+	standIn: take && {
+		sha256: take.standIns.sha256,
+		configSha256: take.standIns.configSha256,
+		...take.record,
 	},
 	leftoverTemp,
 	build: await buildInfo(),

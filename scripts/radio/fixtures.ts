@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import type { BoardDocument, BoardItem } from '../../src/board-model.ts';
 import type { LocalEvent } from '../../src/local-room.ts';
 import type { AgentRecord } from '../../src/store.ts';
-import type { StoreSpec } from './script.ts';
+import type { Sessions, StoreSpec } from './script.ts';
 
 import { boardDocumentSchema } from '../../src/board-model.ts';
 import { decodeScheduleState, encodeScheduleState } from '../../src/schedule-store.ts';
@@ -40,13 +40,23 @@ export function senderFor(
 	return { kind: 'agent', id: slug };
 }
 
-function agentRecord(seat: StoreSpec['seats'][number], cwd: string, now: number): AgentRecord {
+function agentRecord(
+	seat: StoreSpec['seats'][number],
+	cwd: string,
+	now: number,
+	sessions: Sessions,
+): AgentRecord {
 	const record: AgentRecord = {
 		...newRecord(seat.name, cwd, seat.provider),
 		expertise: seat.expertise,
-		// Every seat is hibernated, so Team.start refuses it before any spawn: a mention, a rest
-		// wake or a recovery can never start a provider (spec 1, Phillip #91563).
-		hibernation: { active: true, revision: randomUUID(), changedAt: now },
+		// Hibernated by default, so Team.start refuses the seat before any spawn: a mention, a rest
+		// wake or a recovery can never start a provider (spec 1, Phillip #91563). A stand-in script
+		// starts each seat for real, with the stand-in as its only provider (stand-in plan r4).
+		hibernation: {
+			active: sessions === 'hibernated',
+			revision: randomUUID(),
+			changedAt: now,
+		},
 	};
 	if (seat.domain !== undefined) record.domain = seat.domain;
 	if (!isAgentRecord(record, isProvider, sessionIdPattern))
@@ -136,6 +146,7 @@ export function buildStoreFiles(
 	cwd: string,
 	registered: ReadonlySet<string>,
 	now = Date.now(),
+	sessions: Sessions = 'hibernated',
 ): StoreFiles {
 	const slugs = spec.seats.map((seat) => slugFor(seat.name));
 	const seats = new Set(slugs);
@@ -147,11 +158,21 @@ export function buildStoreFiles(
 	const files = [
 		...spec.seats.map((seat, index) => ({
 			path: `${slugs[index] ?? ''}.json`,
-			text: json(agentRecord(seat, cwd, now)),
+			text: json(agentRecord(seat, cwd, now, sessions)),
 		})),
 		{ path: 'room/events.json', text: JSON.stringify(events) },
 		{ path: 'board/state.json', text: json(board(spec, seats, now)) },
 		{ path: 'schedules/state.json', text: schedules(spec, seats, now) },
+		// Checkpoint delivery: the session host passes no development-channel flag and prints no
+		// channel notice into a seat's pane (claude-delivery.ts).
+		...(sessions === 'stand-in'
+			? [
+					{
+						path: 'settings/claude-delivery.json',
+						text: JSON.stringify({ version: 1, mode: 'checkpoint' }),
+					},
+				]
+			: []),
 	];
 	return {
 		files,

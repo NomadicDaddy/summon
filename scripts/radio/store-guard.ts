@@ -58,6 +58,28 @@ export async function walkStore(store: string): Promise<string[]> {
 	return paths.sort();
 }
 
+/**
+ * The walk entries that changed across a write and are not the write's own: anything outside the
+ * action's folder (`allowed`, or nothing for a read), except under `runtime/<seat>/` for a roster
+ * seat. A stand-in seat's session host writes heartbeat, activity and turn files there throughout a
+ * take (stand-in plan r4, 3f). A new top-level runtime file, or a folder for a name not in the
+ * roster, still counts; a link anywhere is refused by the walk itself.
+ */
+export function unexpectedChanges(
+	before: readonly string[],
+	after: readonly string[],
+	allowed: string | null,
+	roster: readonly string[],
+): string[] {
+	const seats = roster.map((slug) => `${join('runtime', slug)}${sep}`);
+	return [
+		...after.filter((path) => !before.includes(path)),
+		...before.filter((path) => !after.includes(path)),
+	]
+		.filter((path) => !allowed || !path.startsWith(`${allowed}${sep}`))
+		.filter((path) => !seats.some((folder) => path.startsWith(folder)));
+}
+
 /** The real path of `path`, or of its nearest existing parent with the rest appended. */
 async function nearestReal(path: string): Promise<string> {
 	const missing: string[] = [];
@@ -76,17 +98,44 @@ function summonKeys(env: Readonly<Record<string, string | undefined>>): string[]
 	return Object.keys(env).filter((key) => key.toUpperCase().startsWith('SUMMON_'));
 }
 
+/**
+ * The SUMMON_* variables a stand-in may see: the three the session host sets for every provider
+ * (session.ts), the teams base the window's launch may carry (storage-launch.ts), and the Claude
+ * turn bridge's two (claude-turn-bridge.ts). Anything else is refused.
+ */
+const SEAT_REQUIRED = ['SUMMON_HOME', 'SUMMON_AGENT', 'SUMMON_NONCE'];
+const SEAT_OPTIONAL = ['SUMMON_TEAMS_HOME', 'SUMMON_CLAUDE_TURN_URL', 'SUMMON_CLAUDE_TURN_KEY'];
+
+/** The refusal for this process's SUMMON_* variables, or undefined when they are the allowed set. */
+function keysProblem(keys: readonly string[], seat: boolean): string | undefined {
+	const names = keys.map((key) => key.toUpperCase());
+	const list = keys.join(', ') || 'none';
+	if (!seat)
+		return names.length === 1 && names[0] === 'SUMMON_HOME'
+			? undefined
+			: `the only SUMMON_* variable must be SUMMON_HOME, not: ${list}.`;
+	const missing = SEAT_REQUIRED.filter((name) => !names.includes(name));
+	const extra = names.filter(
+		(name) => !SEAT_REQUIRED.includes(name) && !SEAT_OPTIONAL.includes(name),
+	);
+	if (new Set(names).size !== names.length) return `a SUMMON_* variable is set twice: ${list}.`;
+	if (missing.length) return `the seat's ${missing.join(', ')} is not set.`;
+	return extra.length ? `unexpected SUMMON_* variables: ${extra.join(', ')}.` : undefined;
+}
+
 interface GuardOptions {
 	runRoot: string;
 	store: string;
 	/** A move passes the communication gate, which may reach the network if integrations exist. */
 	move: boolean;
+	/** The stand-in: a seat's session, so its own identity variables are expected (plan r4, 3a). */
+	seat?: boolean;
 	env?: Readonly<Record<string, string | undefined>>;
 }
 
 /** Throw GuardError unless this process is in the run's fixture store under its canary home. */
 export async function guardStore(options: GuardOptions): Promise<string> {
-	const { runRoot, store, move, env = process.env } = options;
+	const { runRoot, store, move, seat = false, env = process.env } = options;
 	if (!sameStoragePath(store, join(runRoot, STORE_FOLDER)))
 		refuse(`--store must be exactly <run-root>/${STORE_FOLDER}.`);
 	const rootInfo = await info(runRoot);
@@ -112,12 +161,10 @@ export async function guardStore(options: GuardOptions): Promise<string> {
 		if (!(await info(join(store, file)))?.isFile())
 			refuse(`the store has no ${file}; it is not a store the player made.`);
 	const keys = summonKeys(env);
-	const [key] = keys;
-	if (keys.length !== 1 || key?.toUpperCase() !== 'SUMMON_HOME')
-		refuse(
-			`the only SUMMON_* variable must be SUMMON_HOME, not: ${keys.join(', ') || 'none'}.`,
-		);
-	const home = env[key] ?? '';
+	const problem = keysProblem(keys, seat);
+	if (problem) refuse(problem);
+	const homeKey = keys.find((key) => key.toUpperCase() === 'SUMMON_HOME') ?? '';
+	const home = env[homeKey] ?? '';
 	if (!sameStoragePath(home, store) || !sameStoragePath(await nearestReal(home), realStore))
 		refuse('SUMMON_HOME does not name the store.');
 	if (!sameStoragePath(storageRoot(), store)) refuse('storageRoot() is not the store.');
@@ -128,6 +175,17 @@ export async function guardStore(options: GuardOptions): Promise<string> {
 	)
 		refuse("the home is not the run's canary home.");
 	if (inside(teamsBaseRoot(), store)) refuse('the store is under the teams base.');
+	// A seat may carry the window's teams base (startup-root.ts, session.ts), and Summon resolves
+	// paths from it, so it gets SUMMON_HOME's rule: no link, and a real path in the run root
+	// (Morticia's r5 condition, #92314).
+	const teamsKey = keys.find((key) => key.toUpperCase() === 'SUMMON_TEAMS_HOME');
+	const teams = teamsKey === undefined ? undefined : (env[teamsKey] ?? '');
+	if (teams !== undefined) {
+		if ((await info(teams))?.isSymbolicLink())
+			refuse('SUMMON_TEAMS_HOME is a link or junction.');
+		if (!inside(realRoot, await nearestReal(teams)))
+			refuse('SUMMON_TEAMS_HOME is outside the run root.');
+	}
 	if (move) {
 		const integrations = join(store, 'integrations');
 		if ((await info(integrations)) && (await readdir(integrations)).length)

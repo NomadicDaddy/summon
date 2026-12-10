@@ -1,9 +1,11 @@
 // The player's only route into the Team Window: a DevTools page connection whose every call goes
 // through one allowlist (plan r4 constraint 2). There is no evaluate method, so the player can
-// look up and click elements and type, but never run code in the page.
-const ALLOWED = new Set([
+// look up and click elements, type and read markup, but never run code in the page.
+// DOM.getOuterHTML (stand-in plan r5) returns markup and runs nothing.
+export const ALLOWED: ReadonlySet<string> = new Set([
 	'DOM.getBoxModel',
 	'DOM.getDocument',
+	'DOM.getOuterHTML',
 	'DOM.querySelector',
 	'Input.dispatchMouseEvent',
 	'Input.insertText',
@@ -75,8 +77,8 @@ export class Cdp {
 		return reply;
 	}
 
-	/** The centre of the first element matching a fixed selector, or null when none is shown. */
-	async centre(selector: string): Promise<Point | null> {
+	/** The node of the first element matching a fixed selector, or 0 when none matches. */
+	private async find(selector: string): Promise<number> {
 		const { root } = (await this.send('DOM.getDocument', { depth: 0 })) as {
 			root: { nodeId: number };
 		};
@@ -84,6 +86,37 @@ export class Cdp {
 			nodeId: root.nodeId,
 			selector,
 		})) as { nodeId: number };
+		return nodeId;
+	}
+
+	/** Whether any element matches, shown or not; live state such as `:checked` counts. */
+	async matches(selector: string): Promise<boolean> {
+		return (await this.find(selector)) !== 0;
+	}
+
+	/** The markup of the first element matching a fixed selector, or null when none matches. */
+	async markup(selector: string): Promise<string | null> {
+		const nodeId = await this.find(selector);
+		if (!nodeId) return null;
+		const { outerHTML } = (await this.send('DOM.getOuterHTML', { nodeId })) as {
+			outerHTML: string;
+		};
+		return outerHTML;
+	}
+
+	/** Turn the mouse wheel over a point, so a scrolled-away control comes into view. */
+	async wheel(point: Point, deltaY: number): Promise<void> {
+		await this.send('Input.dispatchMouseEvent', {
+			type: 'mouseWheel',
+			...point,
+			deltaX: 0,
+			deltaY,
+		});
+	}
+
+	/** The centre of the first element matching a fixed selector, or null when none is shown. */
+	async centre(selector: string): Promise<Point | null> {
+		const nodeId = await this.find(selector);
 		if (!nodeId) return null;
 		const model = await this.send('DOM.getBoxModel', { nodeId }).catch(() => null);
 		const quad = (

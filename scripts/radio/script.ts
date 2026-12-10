@@ -20,6 +20,8 @@ const seat = z
 		provider: z.enum(providers),
 		expertise: safeText(500),
 		domain: safeText(500).optional(),
+		// The line a stand-in session reports through Summon's own --status (stand-in plan r4).
+		status: safeText(120).optional(),
 	})
 	.strict();
 const post = z
@@ -87,10 +89,42 @@ const stepSchema = z.discriminatedUnion('do', [
 	z.object({ at, do: z.literal('move'), card: cardTitle, state: z.enum(boardStates) }).strict(),
 ]);
 export type Step = z.infer<typeof stepSchema>;
+/**
+ * How the fictional seats appear. Absent, every seat is hibernated and none can start. "stand-in"
+ * starts each seat for real with Radio's stand-in as its provider (stand-in plan r4), so only
+ * providers the stand-in speaks for are allowed.
+ */
+export type Sessions = 'hibernated' | 'stand-in';
+export const STAND_IN_PROVIDERS = ['claude', 'codex'] as const;
 export interface Script {
 	duration: number;
+	sessions: Sessions;
 	store: StoreSpec;
 	steps: Step[];
+}
+
+function sessionsOf(value: unknown, store: StoreSpec): Sessions {
+	if (value === undefined) return 'hibernated';
+	if (value !== 'stand-in') throw new Error('"sessions" may only be "stand-in".');
+	for (const seat of store.seats) {
+		if (!(STAND_IN_PROVIDERS as readonly string[]).includes(seat.provider))
+			throw new Error(
+				`Seat "${seat.name}" uses ${seat.provider}; a stand-in script allows only ` +
+					`${STAND_IN_PROVIDERS.join(' and ')}.`,
+			);
+		// Every row is checked for Ready with its own line at every step, so each needs one.
+		if (seat.status === undefined)
+			throw new Error(`Seat "${seat.name}" needs a "status" in a stand-in script.`);
+	}
+	return 'stand-in';
+}
+
+/** Each seat's status line by slug, for a stand-in script; `slug` is the store's seat slug. */
+export function seatStatuses(
+	store: StoreSpec,
+	slug: (name: string) => string,
+): Record<string, string> {
+	return Object.fromEntries(store.seats.map((seat) => [slug(seat.name), seat.status ?? '']));
 }
 
 function describe(index: number, value: unknown): string {
@@ -108,13 +142,14 @@ function issueText(error: z.ZodError): string {
 /** Parse and check a script, throwing an error that names the first step at fault. */
 export function parseScript(raw: unknown): Script {
 	if (!raw || typeof raw !== 'object') throw new Error('The script must be a JSON object.');
-	const { duration, store, steps, ...rest } = raw as Record<string, unknown>;
+	const { duration, sessions, store, steps, ...rest } = raw as Record<string, unknown>;
 	const extra = Object.keys(rest);
 	if (extra.length) throw new Error(`Unknown script field: ${extra.join(', ')}.`);
 	if (typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0)
 		throw new Error('The script needs a positive "duration" in seconds.');
 	const storeResult = storeSchema.safeParse(store);
 	if (!storeResult.success) throw new Error(`store: ${issueText(storeResult.error)}`);
+	const mode = sessionsOf(sessions, storeResult.data);
 	if (!Array.isArray(steps) || steps.length === 0) throw new Error('The script needs steps.');
 	const seats = new Set(storeResult.data.seats.map((entry) => entry.name.toLowerCase()));
 	const parsed: Step[] = [];
@@ -154,5 +189,5 @@ export function parseScript(raw: unknown): Script {
 			);
 	}
 	planLive(storeResult.data, parsed);
-	return { duration, store: storeResult.data, steps: parsed };
+	return { duration, sessions: mode, store: storeResult.data, steps: parsed };
 }

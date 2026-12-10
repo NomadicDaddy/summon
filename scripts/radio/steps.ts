@@ -3,7 +3,7 @@
 // not open or close, stops the run with the step named.
 import type { Cdp, Point } from './cdp.ts';
 import type { EventExpectation, LiveExpectation } from './live-plan.ts';
-import type { Screen, Step } from './script.ts';
+import type { Screen, Sessions, Step } from './script.ts';
 
 import { confirmSend, liveMove, livePost, type LiveRun } from './live-steps.ts';
 import { waitFor } from './window.ts';
@@ -134,10 +134,16 @@ function eventExpected(live: LiveStep, label: string): EventExpectation {
 }
 
 /**
- * Stop unless the roster shows exactly the declared seats and none of them is running. `waitMs`
- * gives a freshly loaded window time to fill its roster before a missing seat counts.
+ * Stop unless the roster shows exactly the declared seats and, in a hibernated take, none of them
+ * is running. A stand-in take's seats run on purpose; its Ready check is sessions.ts's checkReady.
+ * `waitMs` gives a freshly loaded window time to fill its roster before a missing seat counts.
  */
-export async function checkRoster(cdp: Cdp, seats: readonly string[], waitMs = 0): Promise<void> {
+export async function checkRoster(
+	cdp: Cdp,
+	seats: readonly string[],
+	waitMs = 0,
+	sessions: Sessions = 'hibernated',
+): Promise<void> {
 	const deadline = Date.now() + waitMs;
 	for (;;) {
 		const missing: string[] = [];
@@ -150,6 +156,6 @@ export async function checkRoster(cdp: Cdp, seats: readonly string[], waitMs = 0
 	const others = seats.map((slug) => `:not([data-slug="${slug}"])`).join('');
 	if (await cdp.centre(`#roster button.member${others}`))
 		throw new Error('The roster shows a seat the script did not declare.');
-	if (await cdp.centre('#roster button.member.running'))
-		throw new Error('A seat is running: no session may start in a Summon Radio run.');
+	if (sessions === 'hibernated' && (await cdp.centre('#roster button.member.running')))
+		throw new Error('A seat is running: no session may start in a hibernated Radio take.');
 }

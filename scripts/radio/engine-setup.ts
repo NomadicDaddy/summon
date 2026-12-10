@@ -6,7 +6,7 @@ import { mkdir, readdir, stat, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
-import type { StoreSpec } from './script.ts';
+import type { Sessions, StoreSpec } from './script.ts';
 
 import { sameStoragePath, teamsBaseRoot } from '../../src/storage-root.ts';
 import { slugFor } from '../../src/store.ts';
@@ -15,8 +15,16 @@ import { inside, STORE_FOLDER } from './store-guard.ts';
 
 export { STORE_FOLDER };
 // Shown in the seat header and Maintenance, so it is fictional: the real temp path carries the
-// local user name. No seat ever starts (each is hibernated), so the folder is never used.
+// local user name. A hibernated seat never starts, so the folder is never used.
 const SEAT_FOLDER = '/projects/simulated-app';
+/**
+ * A stand-in seat really starts, and its PTY, its session host and the provider's -C all use the
+ * seat folder, so it must exist: a new folder inside the run root (stand-in plan r4, 3d). Its path
+ * carries the local user name, so the player fails a run whose window text shows the run root.
+ */
+export function standInSeatFolder(store: string): string {
+	return join(dirname(resolve(store)), 'projects', 'simulated-app');
+}
 
 /** The configured teams base (SUMMON_TEAMS_HOME or ~/.summon) and the default, once each. */
 export function captureBases(): string[] {
@@ -131,9 +139,13 @@ export async function setupStore(
 	spec: StoreSpec,
 	store: string,
 	bases: readonly string[] = captureBases(),
+	sessions: Sessions = 'hibernated',
 ): Promise<StoreFiles> {
 	await assertFabricatedStore(store, bases);
-	const built = buildStoreFiles(spec, SEAT_FOLDER, await registeredNames(bases));
+	const folder = sessions === 'stand-in' ? standInSeatFolder(store) : SEAT_FOLDER;
+	const names = await registeredNames(bases);
+	const built = buildStoreFiles(spec, folder, names, Date.now(), sessions);
 	await writeStore(resolve(store), built.files);
+	if (sessions === 'stand-in') await mkdir(folder, { recursive: true });
 	return built;
 }

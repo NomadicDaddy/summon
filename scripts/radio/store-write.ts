@@ -9,7 +9,7 @@ import { z } from 'zod';
 
 import { boardStates } from '../../src/board-states.ts';
 import { cardTitle, postText, seatName } from './safe-text.ts';
-import { GuardError, guardStore, walkStore } from './store-guard.ts';
+import { GuardError, guardStore, unexpectedChanges, walkStore } from './store-guard.ts';
 
 const action = z.discriminatedUnion('do', [
 	z
@@ -101,10 +101,8 @@ async function main(): Promise<void> {
 	// Again after the write: a new link, or a change outside the action's own folder, fails.
 	const after = await walkStore(store);
 	const allowed = ALLOWED[request.do];
-	const changed = [
-		...after.filter((path) => !before.includes(path)),
-		...before.filter((path) => !after.includes(path)),
-	].filter((path) => !allowed || !path.startsWith(`${allowed}${sep}`));
+	const { listAgentSlugs } = await import('../../src/store.ts');
+	const changed = unexpectedChanges(before, after, allowed, await listAgentSlugs());
 	if (changed.length)
 		throw new Error(
 			`store-write changed paths outside ${allowed ?? 'nothing'}: ${changed.join(', ')}.`,

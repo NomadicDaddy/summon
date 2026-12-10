@@ -55,7 +55,9 @@ Every run uses a new fabricated team, never a real one:
 
     A `move` also needs `integrations/` absent or empty, because the Board's communication gate would
     otherwise reach the network. The child walks the store again after each write, and a new link or a
-    change outside the step's own folder fails the step.
+    change outside the step's own folder fails the step. In a stand-in take, changes under
+    `runtime/<seat>/` for a roster seat are the seats' own session files and don't count; a new
+    top-level runtime file, or a folder for any other name, still does.
 
 - When the take ends, and also after a failed step, the player reads the store back before the temp
   folder goes. The fixture Room events must be unchanged, byte for byte. Every later event must
@@ -66,7 +68,8 @@ Every run uses a new fabricated team, never a real one:
   approval.
 - A seat name registered in any real team is refused. Posts come only from the script's fictional
   seats or the operator.
-- Every fictional seat is hibernated, so no seat's session can start, whatever the window does.
+- Every fictional seat is hibernated, so no seat's session can start, whatever the window does,
+  unless the script asks for stand-in sessions (below).
   The window still runs each installed provider CLI's `--version` check, as it always does, when it
   loads and again whenever Maintenance opens; under the canary home below, those checks see no real
   configuration. When the run ends, the window's whole process tree is stopped, within 10 seconds,
@@ -82,6 +85,37 @@ Every run uses a new fabricated team, never a real one:
 - Real team folders are only listed, never opened, and a listing error other than an absent base
   stops the run before anything is written. Their team folder and record file names must be the
   same after the run.
+
+## Stand-in sessions
+
+A script with `"sessions": "stand-in"` shows its seats live. Each row reads Ready with its own
+status line, through a real session the window starts, and no provider runs. Every seat must be
+`claude` or `codex` and have a `status`.
+
+- The player compiles one stand-in program into the run root's `bin` folder as `claude.exe` and
+  `codex.exe`, with `bin/stand-in.json` naming Bun and Summon's CLI. A stand-in runs only from that
+  folder of a `summon-radio-*` run root in the OS temp folder, and answers `--version` as
+  `<name> stand-in (Summon Radio)`. For a session launch it checks the store, its seat, the seat's
+  provider and the launch's nonce. It then reports `summon --status idle "<status>"` once and waits,
+  discarding its input. Any other call exits 2 having written nothing.
+- The window's `PATH` is built from scratch: `bin`, then the folders holding `pwsh` and `git`, then
+  Windows' own. `CLAUDE_CONFIG_DIR` and `CODEX_HOME` name empty folders in the canary home, and
+  Grok and Kilo variables are dropped. Before the window opens and before each seat starts,
+  `claude` and `codex` must resolve to exactly this run's unchanged stand-ins, and `grok` and `kilo`
+  to nothing. With `bin` removed, none of the four may resolve.
+- Seats are not hibernated. Their folder is `<run root>/projects/simulated-app`, and a Claude
+  configuration folder, if any, must be inside the run root. verify-store checks both.
+- Before recording, the player unticks the three sidebar Display options in Maintenance, starts each
+  seat by clicking its row and then the window's Summon button, and waits until every row reads
+  Ready with its line. It checks this again after every step. It also reads the whole document's
+  markup, hidden elements included, and fails on any form of the run root or the user's home in
+  text or in any attribute but `title`. A `title` is a native tooltip the screencast can't capture.
+  The roster names each Claude seat's configuration folder in one, so those are counted in
+  `results.json` instead.
+- The player reaches the window only through its DevTools allowlist. The one read it adds is
+  `DOM.getOuterHTML`, which returns markup and runs nothing.
+- Once the window's tree has stopped, any process still running from an exe under the run root
+  fails the run with its pid, and the run root is left in place.
 
 ## Script format
 
@@ -99,7 +133,7 @@ held until then.
 `store` describes the fabricated team:
 
 - `seats`: one to eight, each with a `name`, a `provider` (`claude`, `codex`, `grok` or `kilo`),
-  an `expertise` and an optional `domain`.
+  an `expertise`, an optional `domain` and an optional `status`, the line a stand-in seat reports.
 - `room`: posts, oldest first, each with `from` (a seat's name or `operator`), `text`, `replyTo`
   (an earlier post's number, or `null`) and `minutesAgo`.
 - `board`: cards, each with a `title`, `project`, `owner` (a seat), `state` (`backlog`, `ready`,

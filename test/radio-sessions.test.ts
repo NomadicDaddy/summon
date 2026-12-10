@@ -1,0 +1,162 @@
+// The stand-in take's reads (stand-in plan r5, r5.1): roster rows and the path check from markup,
+// the DevTools allowlist, the script's sessions field and the runtime exemption for seat writes.
+import { afterAll, expect, test } from 'bun:test';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { ALLOWED, Cdp } from '../scripts/radio/cdp.ts';
+import { parseScript } from '../scripts/radio/script.ts';
+import { leaks, pathForms, rowState } from '../scripts/radio/sessions.ts';
+import { unexpectedChanges } from '../scripts/radio/store-guard.ts';
+
+const made: string[] = [];
+afterAll(async () => {
+	for (const folder of made) await rm(folder, { recursive: true, force: true });
+});
+
+/** A roster row as Chrome serializes memberRow's output, attributes in the order it sets them. */
+function row(status: string, label: string, line: string): string {
+	return (
+		`<button class="member ${status}" data-slug="mara" data-provider="claude" ` +
+		`title="Expertise: plans -> ships &quot;fast&quot;" aria-current="false">` +
+		`<span><strong>Mara</strong><small class="member-state" data-tone="ready" ` +
+		`title="a > b">${label}</small><small class="launch-elapsed"></small>` +
+		`<small class="working-on" title="x">${line}</small></span></button>`
+	);
+}
+
+test('a row reads running, its label and its line, past tooltips holding ">" and quotes', () => {
+	expect(rowState(row('running', 'Ready', 'Coordinating today&#39;s board'))).toEqual({
+		running: true,
+		label: 'Ready',
+		line: "Coordinating today's board",
+	});
+	expect(rowState(row('stopped', '<span>Connecting…</span>', ''))).toEqual({
+		running: false,
+		label: 'Connecting…',
+		line: '',
+	});
+	expect(rowState('<div class="member running"></div>').running).toBe(false);
+});
+
+test('the path check fails on text, hidden elements and attributes, and counts only tooltips', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'summon-radio-forms-'));
+	made.push(root);
+	const forms = pathForms([root]);
+	expect(forms).toContain(root.toLowerCase());
+	expect(forms).toContain(root.replaceAll('\\', '/').toLowerCase());
+	const upper = root.toUpperCase();
+	expect(leaks(`<p>${upper}\\x</p>`, forms)).toEqual({ shown: [root.toLowerCase()], titles: 0 });
+	expect(leaks(`<p hidden="">${root}</p>`, forms).shown).toHaveLength(1);
+	expect(leaks(`<p data-cwd="${root}"></p>`, forms).shown).toHaveLength(1);
+	expect(leaks(`<input placeholder="${root.replaceAll('\\', '/')}">`, forms).shown).toHaveLength(
+		1,
+	);
+	const tooltip = `<small class="member-account" title="Claude configuration directory: ${root}\\home\\.claude.">Account: Default</small>`;
+	expect(leaks(tooltip, forms)).toEqual({ shown: [], titles: 1 });
+	expect(leaks(`${tooltip}<p>${root}</p>`, forms)).toEqual({
+		shown: [root.toLowerCase()],
+		titles: 1,
+	});
+	expect(leaks('<p>nothing private</p>', forms)).toEqual({ shown: [], titles: 0 });
+});
+
+test('the allowlist adds only getOuterHTML and still refuses every way to run code', async () => {
+	expect([...ALLOWED].sort()).toEqual([
+		'DOM.getBoxModel',
+		'DOM.getDocument',
+		'DOM.getOuterHTML',
+		'DOM.querySelector',
+		'Input.dispatchMouseEvent',
+		'Input.insertText',
+		'Page.getLayoutMetrics',
+		'Page.screencastFrameAck',
+		'Page.startScreencast',
+		'Page.stopScreencast',
+	]);
+	const received: string[] = [];
+	const server = Bun.serve({
+		port: 0,
+		fetch: (request, bun) =>
+			bun.upgrade(request) ? undefined : new Response('', { status: 400 }),
+		websocket: {
+			message(socket, data) {
+				const { id, method } = JSON.parse(String(data)) as { id: number; method: string };
+				received.push(method);
+				socket.send(JSON.stringify({ id, result: { outerHTML: '<html></html>' } }));
+			},
+		},
+	});
+	const cdp = await Cdp.connect(`ws://127.0.0.1:${String(server.port)}`, () => undefined);
+	try {
+		for (const method of [
+			'Runtime.evaluate',
+			'Runtime.callFunctionOn',
+			'DOM.setAttributeValue',
+			'DOM.setOuterHTML',
+			'Page.reload',
+		])
+			expect(() => cdp.send(method)).toThrow(`CDP method not allowed: ${method}`);
+		expect(await cdp.send('DOM.getOuterHTML', { nodeId: 1 })).toEqual({
+			outerHTML: '<html></html>',
+		});
+		expect(received).toEqual(['DOM.getOuterHTML']);
+	} finally {
+		cdp.close();
+		await server.stop(true);
+	}
+});
+
+const ryan = JSON.parse(
+	await readFile(join(import.meta.dir, '..', 'scripts', 'radio', 'ryan-2min.json'), 'utf8'),
+) as { sessions?: string; store: { seats: Record<string, unknown>[] } };
+
+function withSeats(change: (seat: Record<string, unknown>, index: number) => void): unknown {
+	const copy = structuredClone(ryan);
+	copy.store.seats.forEach(change);
+	return copy;
+}
+
+test('a stand-in script names claude and codex seats, each with a status line', () => {
+	const script = parseScript(ryan);
+	expect(script.sessions).toBe('stand-in');
+	expect(script.store.seats.map((seat) => seat.status)).toEqual([
+		"Coordinating today's board",
+		'Working on the task app',
+		"Reviewing the team's changes",
+	]);
+	expect(parseScript({ ...ryan, sessions: undefined }).sessions).toBe('hibernated');
+	expect(() => parseScript({ ...ryan, sessions: 'hibernated' })).toThrow(
+		'"sessions" may only be "stand-in".',
+	);
+	expect(() =>
+		parseScript(withSeats((seat, index) => index === 1 && (seat.provider = 'grok'))),
+	).toThrow('Seat "Dex" uses grok; a stand-in script allows only claude and codex.');
+	expect(() =>
+		parseScript(withSeats((seat, index) => index === 2 && delete seat.status)),
+	).toThrow('Seat "Lio" needs a "status" in a stand-in script.');
+});
+
+test('a seat write may change only its own runtime folder, for a seat in the roster', () => {
+	const before = ['mara.json', join('runtime', 'mara', 'activity.json')];
+	const after = [
+		...before,
+		join('runtime', 'mara', 'heartbeat.json'),
+		join('runtime', 'zed', 'activity.json'),
+		join('runtime', 'top.json'),
+		join('events', 'room-1.json'),
+		join('notes', 'today.md'),
+	];
+	expect(unexpectedChanges(before, after, 'notes', ['mara', 'dex'])).toEqual([
+		join('runtime', 'zed', 'activity.json'),
+		join('runtime', 'top.json'),
+		join('events', 'room-1.json'),
+	]);
+	expect(unexpectedChanges(after, before, null, ['mara'])).toEqual([
+		join('runtime', 'zed', 'activity.json'),
+		join('runtime', 'top.json'),
+		join('events', 'room-1.json'),
+		join('notes', 'today.md'),
+	]);
+});
