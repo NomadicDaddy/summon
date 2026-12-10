@@ -105,3 +105,22 @@ test(
 	},
 	SLOW,
 );
+
+test(
+	"the Team Window's folder is forgiven with liveSeats and strict without (Roger #92608)",
+	async () => {
+		const run = await makeRun();
+		enter(run);
+		const window = join(run.store, 'runtime', 'team-window');
+		await fs.mkdir(window, { recursive: true });
+		const cursor = join(window, 'mention-cursor.txt');
+		await fs.writeFile(cursor, '7');
+		vanishOnRead(cursor);
+		expect(await guardError(run, true)).toBe('resolved');
+		mock.restore();
+		await fs.writeFile(cursor, '7');
+		vanishOnRead(cursor);
+		expect(await guardError(run, false)).toContain('ENOENT');
+	},
+	SLOW,
+);

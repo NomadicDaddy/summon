@@ -56,12 +56,14 @@ Every run uses a new fabricated team, never a real one:
 
     A `move` also needs `integrations/` absent or empty, because the Board's communication gate would
     otherwise reach the network. The child walks the store again after each write, and a new link or a
-    change outside the step's own folder fails the step. In a stand-in take, changes under
-    `runtime/<seat>/` for a roster seat are the seats' own session files and don't count; a new
-    top-level runtime file, or a folder for any other name, still does. Live seats take and drop
-    lock files throughout a take, so under those same `runtime/<seat>/` folders, and nowhere else, an
-    entry removed between its folder's listing and its own read is left out of the walk instead of
-    failing it. That includes the guard's own link walk when the write child or a stand-in runs it,
+    change outside the step's own folder fails the step. Two kinds of folder are live and don't
+    count: `runtime/<seat>/` for a roster seat, which holds the seats' own session files, and
+    `runtime/team-window/`, the window's own folder and Electron profile, where it saves its mention
+    cursor. A new top-level runtime file, a folder for any other name, and the window's other writes
+    (`logs/`, runtime faults, `settings/`) still count. Seats take and drop lock files and Chromium
+    churns its profile throughout a take, so in those live folders, and nowhere else, an entry
+    removed between its folder's listing and its own read is left out of the walk instead of failing
+    it. That includes the guard's own link walk when the write child or a stand-in runs it,
     which reads the roster only after proving the store is `storageRoot()`. Anywhere else a vanishing
     entry still fails, and a walk given no seats forgives nothing.
 

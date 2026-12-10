@@ -59,7 +59,7 @@ function names(paths: readonly string[]): string[] {
 }
 
 /** The walk's rejection as text, or 'resolved'. */
-async function walkError(root: string, seats: readonly string[] = []): Promise<string> {
+async function walkError(root: string, seats?: readonly string[]): Promise<string> {
 	return walkStore(root, seats).then(
 		() => 'resolved',
 		(error: unknown) => String(error),
@@ -118,4 +118,47 @@ test('a file left out of one walk still counts as a change outside a seat folder
 	const lock = join('runtime', 'lio', 'response-watchdog.json.lock');
 	expect(unexpectedChanges([`${room} 2 1`], [], null, ['lio'])).toEqual([`${room} 2 1`]);
 	expect(unexpectedChanges([`${lock} 0 1`], [], null, ['lio'])).toEqual([]);
+});
+
+test("the Team Window's own folder is live: its changes and its vanished files don't count", async () => {
+	// Plan r5.4 (Morticia #92606): the window saves its mention cursor there, and Chromium keeps
+	// its profile there. Its other writes stay strict.
+	const window = join('runtime', 'team-window');
+	const changed = [
+		`${join(window, 'mention-cursor.txt')} 1 2`,
+		`${join(window, 'Local Storage', 'leveldb', '000003.log')} 9 2`,
+	];
+	expect(unexpectedChanges([], changed, null, ['lio'])).toEqual([]);
+	const strict = [
+		`${join('runtime', 'team-windowx', 'a')} 1 2`,
+		`${join('logs', 'session-history.json')} 1 2`,
+		`${join('settings', 'operator-view.json')} 1 2`,
+	];
+	expect(unexpectedChanges([], strict, null, ['lio'])).toEqual(strict);
+	// A roster given, even an empty one, is a live store: the window runs without seats too.
+	expect(unexpectedChanges([], changed, null, [])).toEqual([]);
+
+	const { root } = await store();
+	const cursor = join(root, window, 'mention-cursor.txt');
+	await fs.mkdir(join(root, window));
+	await fs.writeFile(cursor, '7');
+	spyOn(fs, 'lstat').mockImplementation(before(realLstat, cursor, () => fs.rm(cursor)));
+	expect(names(await walkStore(root, []))).toContain(`${window}${sep}`);
+	// No roster given at all: the strict walk (Roger #92608).
+	await fs.writeFile(cursor, '7');
+	expect(await walkError(root)).toContain('ENOENT');
+});
+
+test('a link in the window folder is refused, and a lookalike folder is strict', async () => {
+	const { root } = await store();
+	const window = join(root, 'runtime', 'team-window');
+	await fs.mkdir(window);
+	await fs.symlink(join(root, 'room'), join(window, 'profile'), 'junction');
+	expect(await walkError(root, ['lio'])).toContain('link or junction');
+	await fs.rm(join(window, 'profile'));
+	const lookalike = join(root, 'runtime', 'team-windowx', 'a.lock');
+	await fs.mkdir(join(root, 'runtime', 'team-windowx'));
+	await fs.writeFile(lookalike, '');
+	spyOn(fs, 'lstat').mockImplementation(before(realLstat, lookalike, () => fs.rm(lookalike)));
+	expect(await walkError(root, ['lio'])).toContain('ENOENT');
 });

@@ -44,31 +44,45 @@ async function unlessGone<T>(read: Promise<T>): Promise<T | undefined> {
 }
 
 /**
- * True when `path` (store-relative, or a walk entry) is a roster seat's `runtime/<seat>` folder or
- * inside it: the stand-in seats' own session files (stand-in plan r4, 3f).
+ * The folders that live processes write throughout a take: each roster seat's `runtime/<seat>`,
+ * where its session host keeps heartbeat, activity, turn and lock files (stand-in plan r4, 3f), and
+ * the Team Window's `runtime/team-window`, which is also Electron's userData (src/desktop/main.ts)
+ * and holds its mention cursor (plan r5.4). src/copied-store-rehearsal.ts skips that same folder
+ * for the same reason. No seat can take its name: store.ts reserves `team-window`. A roster given,
+ * even an empty one, means a live store, so the window's folder is live; no roster given means a
+ * strict walk with none (Roger #92608).
  */
-function inSeat(path: string, roster: readonly string[]): boolean {
-	return roster.some((slug) => `${path}${sep}`.startsWith(`${join('runtime', slug)}${sep}`));
+function liveFolders(roster: readonly string[] | undefined): string[] {
+	if (!roster) return [];
+	return [...roster.map((slug) => join('runtime', slug)), join('runtime', 'team-window')];
+}
+
+/** True when `path` (store-relative, or a walk entry) is a live folder or inside one. */
+function inLiveFolder(path: string, roster: readonly string[] | undefined): boolean {
+	return liveFolders(roster).some((folder) => `${path}${sep}`.startsWith(`${folder}${sep}`));
 }
 
 /**
  * Every entry under the store, relative and sorted: a folder ends in the separator, and a file
  * carries its size and modification time, so a changed file shows. Any link or junction at any
- * depth is refused. Under a `seats` folder only, an entry removed between its folder's listing and
- * its own read is left out, and a folder removed before its own listing reads as empty: live seats
- * take and drop lock files throughout a take, and changes there are already exempt. Anywhere else,
- * and in the default walk with no seats, every error is thrown (Roger #92518).
+ * depth is refused. Given the roster as `seats`, and in its live folders only, an entry removed
+ * between its folder's listing and its own read is left out, and a folder removed before its own
+ * listing reads as empty: seats drop lock files and Chromium churns its profile throughout a take,
+ * and changes there are already exempt. Anywhere else, and in the default walk with no roster,
+ * every error is thrown (Roger #92518, #92608).
  */
-export async function walkStore(store: string, seats: readonly string[] = []): Promise<string[]> {
+export async function walkStore(store: string, seats?: readonly string[]): Promise<string[]> {
 	const paths: string[] = [];
 	async function walk(folder: string): Promise<void> {
-		const names = inSeat(relative(store, folder), seats)
+		const names = inLiveFolder(relative(store, folder), seats)
 			? ((await unlessGone(readdir(folder))) ?? [])
 			: await readdir(folder);
 		for (const name of names) {
 			const path = join(folder, name);
 			const rel = relative(store, path);
-			const entry = inSeat(rel, seats) ? await unlessGone(lstat(path)) : await lstat(path);
+			const entry = inLiveFolder(rel, seats)
+				? await unlessGone(lstat(path))
+				: await lstat(path);
 			if (!entry) continue;
 			if (entry.isSymbolicLink()) refuse(`${rel} is a link or junction.`);
 			if (entry.isDirectory()) {
@@ -83,10 +97,9 @@ export async function walkStore(store: string, seats: readonly string[] = []): P
 
 /**
  * The walk entries that changed across a write and are not the write's own: anything outside the
- * action's folder (`allowed`, or nothing for a read), except under `runtime/<seat>/` for a roster
- * seat. A stand-in seat's session host writes heartbeat, activity and turn files there throughout a
- * take (stand-in plan r4, 3f). A new top-level runtime file, or a folder for a name not in the
- * roster, still counts; a link anywhere is refused by the walk itself.
+ * action's folder (`allowed`, or nothing for a read), except in a live folder (`liveFolders`). A
+ * new top-level runtime file, a folder for a name not in the roster, and the window's other writes
+ * (logs/, runtime-faults, settings/) still count; a link anywhere is refused by the walk itself.
  */
 export function unexpectedChanges(
 	before: readonly string[],
@@ -99,7 +112,7 @@ export function unexpectedChanges(
 		...before.filter((path) => !after.includes(path)),
 	]
 		.filter((path) => !allowed || !path.startsWith(`${allowed}${sep}`))
-		.filter((path) => !inSeat(path, roster));
+		.filter((path) => !inLiveFolder(path, roster));
 }
 
 /** The real path of `path`, or of its nearest existing parent with the rest appended. */
@@ -206,8 +219,11 @@ export async function guardStore(options: GuardOptions): Promise<string> {
 		if (!inside(realRoot, await nearestReal(teams)))
 			refuse('SUMMON_TEAMS_HOME is outside the run root.');
 	}
-	// The store is now proved to be storageRoot(), so its roster may be read.
-	const seats = liveSeats ? await (await import('../../src/store.ts')).listAgentSlugs() : [];
+	// The store is now proved to be storageRoot(), so its roster may be read. Without liveSeats no
+	// roster is given at all, so the walk forgives nothing (Roger #92608).
+	const seats = liveSeats
+		? await (await import('../../src/store.ts')).listAgentSlugs()
+		: undefined;
 	// Links before the folder checks: a junction at room/ would otherwise show as a store with no
 	// events.json.
 	await walkStore(store, seats);
