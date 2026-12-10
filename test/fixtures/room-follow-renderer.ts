@@ -36,7 +36,18 @@ const bridge = {
 		});
 	},
 	roomBefore: () => Promise.resolve({ events: [], nextBefore: 1, more: false }),
-	roomUnread: () => Promise.resolve({ firstUnread: null, unread: 0, known: true }),
+	// Both run after the Room has pinned a new post (Phillip #93068). With `newestUnread` set, the
+	// newest post is the Room's first unread, so its First unread divider is drawn above it. With
+	// `leaveOnArrival` set, the Window loses focus, so the Room records where the reader left off and
+	// draws You left off here in that post (Morticia #93073).
+	roomUnread: () => {
+		if (Reflect.get(window, 'leaveOnArrival') === true) window.dispatchEvent(new Event('blur'));
+		return Promise.resolve(
+			Reflect.get(window, 'newestUnread') === true
+				? { firstUnread: events.length, unread: 1, known: true }
+				: { firstUnread: null, unread: 0, known: true },
+		);
+	},
 	roomSend: () => Promise.resolve(events[0]),
 	onImagePaste: () => undefined,
 	macros: () => Promise.resolve([]),

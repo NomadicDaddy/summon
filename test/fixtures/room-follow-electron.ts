@@ -90,6 +90,49 @@ void app.whenReady().then(async () => {
 		await delay(300);
 		const after = (await window.webContents.executeJavaScript(VIEW)) as Record<string, unknown>;
 		rows.push({ distance: 'scrolled-during-read', before, after });
+		// Phillip #93068, Morticia #93073: at the bottom, each arrival draws the First unread divider
+		// or the You left off here marker after the Room has pinned the log, and the reader stays at
+		// the bottom through two arrivals. The left-off place is the last post wholly in view when the
+		// Window loses focus, which can be the post before the new one; the wait is for the place to
+		// move, so the marker was redrawn by this arrival.
+		const PLACE = "localStorage.getItem('room-read-place:default')";
+		for (const [flag, drawn] of [
+			[
+				'newestUnread',
+				(next: number) => `.room-first-unread-divider + #room-message-${next}`,
+			],
+			['leaveOnArrival', () => '.room-left-off-marker'],
+		] as const) {
+			await window.webContents.executeJavaScript(`(() => {
+				window.readDelay = 0;
+				window.newestUnread = false;
+				window.leaveOnArrival = false;
+				window.${flag} = true;
+				const m = document.getElementById('room-messages');
+				m.scrollTop = m.scrollHeight;
+			})()`);
+			await delay(300);
+			for (const arrival of [1, 2]) {
+				const start = (await window.webContents.executeJavaScript(VIEW)) as Record<
+					string,
+					unknown
+				>;
+				const place = (await window.webContents.executeJavaScript(PLACE)) as string | null;
+				const next = (await window.webContents.executeJavaScript(
+					'window.addFixturePost()',
+				)) as number;
+				await until(window, `!!document.getElementById('room-message-${next}')`);
+				await until(window, `!!document.querySelector('${drawn(next)}')`);
+				if (flag === 'leaveOnArrival')
+					await until(window, `${PLACE} !== ${JSON.stringify(place)}`);
+				await delay(1500);
+				const end = (await window.webContents.executeJavaScript(VIEW)) as Record<
+					string,
+					unknown
+				>;
+				rows.push({ distance: `${flag}-${arrival}`, before: start, after: end });
+			}
+		}
 		await writeFile(join(root, 'result.json'), JSON.stringify(rows, null, 2));
 	} catch (cause: unknown) {
 		await writeFile(join(root, 'error.txt'), String(cause));

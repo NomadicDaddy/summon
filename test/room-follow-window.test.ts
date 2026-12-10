@@ -65,13 +65,23 @@ test('a new Room post moves only a reader who is at the bottom', async () => {
 			: '';
 		expect({ code, error }).toEqual({ code: 0, error: '' });
 		const rows = JSON.parse(await Bun.file(join(root, 'result.json')).text()) as {
-			distance: number | 'scrolled-during-read';
+			distance: number | string;
 			before: { fromBottom: number; topPost: string };
 			after: { fromBottom: number; topPost: string };
 		}[];
 		console.log(JSON.stringify(rows));
+		// Phillip #93068, Morticia #93073: a reader at the bottom keeps following while each arrival
+		// draws the First unread divider or the You left off here marker.
+		const drawnRows: (number | string)[] = [
+			'newestUnread-1',
+			'newestUnread-2',
+			'leaveOnArrival-1',
+			'leaveOnArrival-2',
+		];
+		const distances = rows.map((row) => row.distance);
+		expect(distances.filter((distance) => drawnRows.includes(distance))).toEqual(drawnRows);
 		for (const { distance, before, after } of rows) {
-			if (distance === 0)
+			if (distance === 0 || drawnRows.includes(distance))
 				expect({ distance, fromBottom: after.fromBottom }).toEqual({
 					distance,
 					fromBottom: 0,

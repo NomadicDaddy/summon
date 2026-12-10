@@ -69,6 +69,7 @@ export function setupRoomReadPlace(
 	messages: HTMLElement,
 	badge: HTMLElement,
 	report: (message: string) => void,
+	afterRedraw: () => void,
 ): {
 	selectTeam: (team: string | undefined) => Promise<void>;
 	mark: (id: number) => Promise<void>;
@@ -105,7 +106,7 @@ export function setupRoomReadPlace(
 	const jump = (id: number): void => {
 		messages.dispatchEvent(new CustomEvent('room-place-jump', { detail: id }));
 	};
-	const redraw = (): void => {
+	const draw = (): void => {
 		messages.querySelector('.room-first-unread-divider')?.remove();
 		messages.querySelector('.room-left-off-marker')?.remove();
 		status.textContent = !valid
@@ -139,6 +140,13 @@ export function setupRoomReadPlace(
 				item.prepend(marker);
 			}
 		}
+	};
+	// The divider and marker change the log's height after the Room has pinned it, often before the
+	// pin's scroll event is dispatched; that event would then read a following reader as scrolled up
+	// (Phillip #93068). afterRedraw lets the Room re-pin first.
+	const redraw = (): void => {
+		draw();
+		afterRedraw();
 	};
 	const sync = async (): Promise<void> => {
 		const current = ++refreshSerial;

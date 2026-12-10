@@ -53,7 +53,11 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 		error.textContent = message;
 		error.hidden = false;
 	};
-	const place = setupRoomReadPlace(messages, badge, report);
+	// Never while browsing: Older and a jump place the reader themselves, then redraw (Roger #93085).
+	// `history` is only read when a redraw runs, after setup.
+	const place = setupRoomReadPlace(messages, badge, report, () => {
+		if (!history.isBrowsing()) keepFollowing();
+	});
 	const bookmarks = setupRoomBookmarks(messages, report);
 	setupCollapseToggle(get('room-collapse-toggle') as HTMLButtonElement, messages, report);
 	const input = get('room-text') as HTMLTextAreaElement;
