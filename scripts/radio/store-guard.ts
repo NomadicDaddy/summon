@@ -103,11 +103,19 @@ export async function walkStore(store: string, seats?: readonly string[]): Promi
  */
 export function integrationsEntries(entries: readonly string[]): string[] {
 	const folder = `integrations${sep}`;
-	return entries.filter(
-		(entry) =>
-			(entry.startsWith(folder) && entry !== folder) ||
-			/^integrations \d+ [\d.]+$/.test(entry),
-	);
+	return entries.filter((entry) => {
+		const path = entryPath(entry);
+		return (path.startsWith(folder) && path !== folder) || path === 'integrations';
+	});
+}
+
+/**
+ * The path a walk entry names. A folder's entry is its path with `sep` added; any other entry adds
+ * its size and mtime after spaces, and the mtime can be negative or fractional, so the last two
+ * fields are dropped whatever they hold (Roger #92767).
+ */
+function entryPath(entry: string): string {
+	return entry.endsWith(sep) ? entry : entry.split(' ').slice(0, -2).join(' ');
 }
 
 /**

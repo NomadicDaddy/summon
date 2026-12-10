@@ -181,9 +181,17 @@ test('integrations/ counts as content only when something is in it, read from a 
 	await fs.rm(join(root, 'integrations'), { recursive: true });
 	await fs.writeFile(join(root, 'integrations'), '{}');
 	expect(names(integrationsEntries(await walkStore(root)))).toEqual(['integrations']);
-	// A lookalike name beside it is not integrations/.
+	// Roger #92767: the walk writes `String(mtimeMs)`, which a pre-1970 time makes negative and a
+	// far one writes in exponent form. Windows wraps a negative utimes, so these use the walk's form.
+	for (const mtime of ['-86400000', '-0.5', '1.5e+21'])
+		expect(integrationsEntries([`integrations 2 ${mtime}`])).toEqual([
+			`integrations 2 ${mtime}`,
+		]);
+	// Lookalike names beside it are not integrations/, spaces included.
 	await fs.rm(join(root, 'integrations'));
 	await fs.mkdir(join(root, 'integrationsx'));
 	await fs.writeFile(join(root, 'integrationsx', 'a'), '');
+	await fs.writeFile(join(root, 'integrations 1 2'), '');
+	await fs.mkdir(join(root, 'integrations a b'));
 	expect(integrationsEntries(await walkStore(root))).toEqual([]);
 });
