@@ -33,6 +33,8 @@ export interface StepRecord {
 	shown?: boolean;
 	/** For a send, post or move: when its write and checks finished, in recording seconds. */
 	finishedAt?: number;
+	/** Run before the screencast started, so no frame shows it (prerecord.ts). */
+	prerecord?: boolean;
 }
 
 /** This run's store, and what the static plan expects of this step (live-plan.ts). */

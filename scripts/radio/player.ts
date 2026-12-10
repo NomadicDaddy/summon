@@ -22,6 +22,7 @@ import { type StoreFiles } from './fixtures.ts';
 import { planLive } from './live-plan.ts';
 import { checkFinal, fixtureOf, type LiveRun, readBack, type ReadBack } from './live-steps.ts';
 import { redactStrings } from './path-where.ts';
+import { openBeforeRecording, opensBeforeRecording } from './prerecord.ts';
 import { parseScript } from './script.ts';
 import { longForms, pathForms } from './sessions.ts';
 import {
@@ -130,6 +131,13 @@ try {
 	await checkRoster(cdp, built.seats, 10_000, script.sessions);
 	if (take) await startTake(cdp, take, window.env);
 	const live = run;
+	// A take that opens the Room first does so before recording, once its status settles (r5.6).
+	const [first] = script.steps;
+	let early: StepRecord | undefined;
+	if (take && first && opensBeforeRecording(script.steps)) {
+		early = await openBeforeRecording(cdp, first, { run: live, expected: plan.steps[0] });
+		await checkStep(cdp, take, 'step 0 (open)');
+	}
 	recordingStart = Date.now() / 1000;
 	const clock = (): number => Date.now() / 1000 - recordingStart;
 	await cdp.send('Page.startScreencast', {
@@ -140,6 +148,10 @@ try {
 		everyNthFrame: 1,
 	});
 	for (const [index, step] of script.steps.entries()) {
+		if (index === 0 && early) {
+			steps.push(early);
+			continue;
+		}
 		const wait = step.at - clock();
 		if (wait > 0) await Bun.sleep(wait * 1000);
 		const expected = plan.steps[index];
