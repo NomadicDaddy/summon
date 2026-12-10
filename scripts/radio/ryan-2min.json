@@ -1,5 +1,5 @@
 {
-	"duration": 120,
+	"duration": 109,
 	"sessions": "stand-in",
 	"store": {
 		"seats": [
@@ -136,6 +136,12 @@
 			"cps": 10
 		},
 		{ "at": 101, "do": "send" },
-		{ "at": 114, "do": "wait" }
+		{
+			"at": 105,
+			"do": "post",
+			"from": "Dex",
+			"text": "Shipped as a3f91c2. An empty search now says \"No tasks match.\"",
+			"replyTo": 10
+		}
 	]
 }

@@ -90,12 +90,12 @@ test('a missing or extra event, or a changed fixture, fails', () => {
 	missing.events.pop();
 	expect(() => {
 		check(missing);
-	}).toThrow('The Room holds 9 events, not 10.');
+	}).toThrow('The Room holds 10 events, not 11.');
 	const extra = matching();
 	extra.events.push({ ...firstLive(extra), id: 99 });
 	expect(() => {
 		check(extra);
-	}).toThrow('The Room holds 11 events, not 10.');
+	}).toThrow('The Room holds 12 events, not 11.');
 	const changed = matching();
 	const [first] = changed.events;
 	if (!first) throw new Error('The readback lost its fixtures.');

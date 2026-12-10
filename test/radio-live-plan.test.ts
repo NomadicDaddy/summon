@@ -29,7 +29,7 @@ test('the Ryan script is valid and numbers the Room after its fixture posts', ()
 	const plan = planLive(script.store, script.steps);
 	const fixtures = ryan.store.room.length;
 	expect(plan.events.map((event) => event.id)).toEqual(
-		Array.from({ length: 8 }, (_, offset) => fixtures + 1 + offset),
+		Array.from({ length: 9 }, (_, offset) => fixtures + 1 + offset),
 	);
 	expect(plan.events[0]).toEqual({
 		kind: 'event',
@@ -39,7 +39,13 @@ test('the Ryan script is valid and numbers the Room after its fixture posts', ()
 		replyTo: null,
 	});
 	expect(plan.events[1]?.sender).toEqual({ kind: 'agent', id: 'mara' });
-	expect(plan.events.at(-1)?.text).toBe('Yes, ship it. Thanks, all.');
+	// Phillip's go is answered by the builder who shipped it, not by silence (Phillip #92940).
+	expect(plan.events.at(-2)?.text).toBe('Yes, ship it. Thanks, all.');
+	expect(plan.events.at(-1)).toMatchObject({
+		sender: { kind: 'agent', id: 'dex' },
+		replyTo: plan.events.at(-2)?.id,
+	});
+	expect(plan.events.at(-1)?.text).toStartWith('Shipped as ');
 	expect(plan.finalStates[CARD]).toBe('done');
 	expect(plan.finalStates['Sort tasks by due date']).toBe('backlog');
 	expect(plan.steps.filter((step) => step?.kind === 'move')).toHaveLength(3);
