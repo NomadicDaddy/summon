@@ -65,7 +65,8 @@ Every run uses a new fabricated team, never a real one:
     removed between its folder's listing and its own read is left out of the walk instead of failing
     it. That includes the guard's own link walk when the write child or a stand-in runs it,
     which reads the roster only after proving the store is `storageRoot()`. Anywhere else a vanishing
-    entry still fails, and a walk given no seats forgives nothing.
+    entry still fails, and a walk given no roster at all forgives nothing; an empty roster still
+    makes the window's folder live.
 
 - When the take ends, and also after a failed step, the player reads the store back before the temp
   folder goes. The fixture Room events must be unchanged, byte for byte. Every later event must
