@@ -71,7 +71,9 @@ Every run uses a new fabricated team, never a real one:
 - When the take ends, and also after a failed step, the player reads the store back before the temp
   folder goes. The fixture Room events must be unchanged, byte for byte. Every later event must
   match its `send` or `post` in order, with none missing or extra. The Board must hold exactly the
-  fixture cards, each in the script's final state for it, and `integrations/` must still be empty.
+  fixture cards, each in the script's final state for it, and `integrations/` must still be absent
+  or empty. The seats' mail watchers create it empty, so its own folder entry isn't content, but
+  anything inside it, or a file named `integrations`, fails the run.
   A move to `done` adds the operator's approval line to that card's history, as approving on the
   real Board does. It belongs to the simulated team, and a video must not present it as a real
   approval.

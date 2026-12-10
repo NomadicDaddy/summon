@@ -96,6 +96,21 @@ export async function walkStore(store: string, seats?: readonly string[]): Promi
 }
 
 /**
+ * The walk entries that break "integrations/ absent or empty", the rule the move guard applies:
+ * anything inside the folder, or a file or other entry named `integrations` that isn't a folder.
+ * The empty folder's own entry, which each seat's mail watcher creates, is not content
+ * (plan r5.6; Morticia #92741, Roger #92743). Folder and file forms are walkStore's own.
+ */
+export function integrationsEntries(entries: readonly string[]): string[] {
+	const folder = `integrations${sep}`;
+	return entries.filter(
+		(entry) =>
+			(entry.startsWith(folder) && entry !== folder) ||
+			/^integrations \d+ [\d.]+$/.test(entry),
+	);
+}
+
+/**
  * The walk entries that changed across a write and are not the write's own: anything outside the
  * action's folder (`allowed`, or nothing for a read), except in a live folder (`liveFolders`). A
  * new top-level runtime file, a folder for a name not in the roster, and the window's other writes

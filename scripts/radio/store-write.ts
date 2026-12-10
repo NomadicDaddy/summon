@@ -4,12 +4,17 @@
 // { do: 'read' }. It proves where it is (store-guard.ts) before it imports any Summon writer, writes
 // through Summon's own locked Room and Board writers only, walks the store again afterwards, and
 // prints one JSON result. Exit 2: refused, nothing written. Exit 1: any other failure.
-import { sep } from 'node:path';
 import { z } from 'zod';
 
 import { boardStates } from '../../src/board-states.ts';
 import { cardTitle, postText, seatName } from './safe-text.ts';
-import { GuardError, guardStore, unexpectedChanges, walkStore } from './store-guard.ts';
+import {
+	GuardError,
+	guardStore,
+	integrationsEntries,
+	unexpectedChanges,
+	walkStore,
+} from './store-guard.ts';
 
 const action = z.discriminatedUnion('do', [
 	z
@@ -109,7 +114,7 @@ async function main(): Promise<void> {
 		throw new Error(
 			`store-write changed paths outside ${allowed ?? 'nothing'}: ${changed.join(', ')}.`,
 		);
-	const integrations = after.filter((path) => path.startsWith(`integrations${sep}`));
+	const integrations = integrationsEntries(after);
 	console.log(JSON.stringify({ ...(result as object), integrations }));
 }
 

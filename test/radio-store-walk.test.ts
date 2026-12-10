@@ -7,7 +7,7 @@ import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 
-import { unexpectedChanges, walkStore } from '../scripts/radio/store-guard.ts';
+import { integrationsEntries, unexpectedChanges, walkStore } from '../scripts/radio/store-guard.ts';
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -161,4 +161,29 @@ test('a link in the window folder is refused, and a lookalike folder is strict',
 	await fs.writeFile(lookalike, '');
 	spyOn(fs, 'lstat').mockImplementation(before(realLstat, lookalike, () => fs.rm(lookalike)));
 	expect(await walkError(root, ['lio'])).toContain('ENOENT');
+});
+
+test('integrations/ counts as content only when something is in it, read from a real walk', async () => {
+	// Plan r5.6: the seats' mail watchers create integrations/ empty (src/mail-watcher.ts).
+	const { root } = await store();
+	expect(integrationsEntries(await walkStore(root))).toEqual([]);
+	await fs.mkdir(join(root, 'integrations'));
+	expect(integrationsEntries(await walkStore(root))).toEqual([]);
+	await fs.mkdir(join(root, 'integrations', 'x'));
+	expect(names(integrationsEntries(await walkStore(root)))).toEqual([
+		`${join('integrations', 'x')}${sep}`,
+	]);
+	await fs.writeFile(join(root, 'integrations', 'telegram.json'), '{}');
+	expect(names(integrationsEntries(await walkStore(root)))).toContain(
+		join('integrations', 'telegram.json'),
+	);
+	// Roger #92743: a file named integrations is neither absent nor an empty folder.
+	await fs.rm(join(root, 'integrations'), { recursive: true });
+	await fs.writeFile(join(root, 'integrations'), '{}');
+	expect(names(integrationsEntries(await walkStore(root)))).toEqual(['integrations']);
+	// A lookalike name beside it is not integrations/.
+	await fs.rm(join(root, 'integrations'));
+	await fs.mkdir(join(root, 'integrationsx'));
+	await fs.writeFile(join(root, 'integrationsx', 'a'), '');
+	expect(integrationsEntries(await walkStore(root))).toEqual([]);
 });
