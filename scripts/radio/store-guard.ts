@@ -152,12 +152,18 @@ interface GuardOptions {
 	move: boolean;
 	/** The stand-in: a seat's session, so its own identity variables are expected (plan r4, 3a). */
 	seat?: boolean;
+	/**
+	 * Seats are live in this store, so the link walk forgives an entry that vanishes under a roster
+	 * seat's runtime folder (walkStore). The roster is read only once the store is proved to be
+	 * storageRoot() (Roger #92524).
+	 */
+	liveSeats?: boolean;
 	env?: Readonly<Record<string, string | undefined>>;
 }
 
 /** Throw GuardError unless this process is in the run's fixture store under its canary home. */
 export async function guardStore(options: GuardOptions): Promise<string> {
-	const { runRoot, store, move, seat = false, env = process.env } = options;
+	const { runRoot, store, move, seat = false, liveSeats = false, env = process.env } = options;
 	if (!sameStoragePath(store, join(runRoot, STORE_FOLDER)))
 		refuse(`--store must be exactly <run-root>/${STORE_FOLDER}.`);
 	const rootInfo = await info(runRoot);
@@ -174,14 +180,6 @@ export async function guardStore(options: GuardOptions): Promise<string> {
 	const realStore = await realpath(store);
 	if (!sameStoragePath(realStore, join(realRoot, STORE_FOLDER)))
 		refuse('the store does not resolve to <run-root>/team-simulated.');
-	// Links first: a junction at room/ would otherwise show as a store with no events.json.
-	await walkStore(store);
-	for (const folder of WRITER_FOLDERS)
-		if (!inside(realStore, await nearestReal(join(store, folder))))
-			refuse(`${folder} resolves outside the store.`);
-	for (const file of [join('room', 'events.json'), join('board', 'state.json')])
-		if (!(await info(join(store, file)))?.isFile())
-			refuse(`the store has no ${file}; it is not a store the player made.`);
 	const keys = summonKeys(env);
 	const problem = keysProblem(keys, seat);
 	if (problem) refuse(problem);
@@ -208,6 +206,17 @@ export async function guardStore(options: GuardOptions): Promise<string> {
 		if (!inside(realRoot, await nearestReal(teams)))
 			refuse('SUMMON_TEAMS_HOME is outside the run root.');
 	}
+	// The store is now proved to be storageRoot(), so its roster may be read.
+	const seats = liveSeats ? await (await import('../../src/store.ts')).listAgentSlugs() : [];
+	// Links before the folder checks: a junction at room/ would otherwise show as a store with no
+	// events.json.
+	await walkStore(store, seats);
+	for (const folder of WRITER_FOLDERS)
+		if (!inside(realStore, await nearestReal(join(store, folder))))
+			refuse(`${folder} resolves outside the store.`);
+	for (const file of [join('room', 'events.json'), join('board', 'state.json')])
+		if (!(await info(join(store, file)))?.isFile())
+			refuse(`the store has no ${file}; it is not a store the player made.`);
 	if (move) {
 		const integrations = join(store, 'integrations');
 		if ((await info(integrations)) && (await readdir(integrations)).length)

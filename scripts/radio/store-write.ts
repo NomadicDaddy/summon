@@ -95,7 +95,7 @@ async function main(): Promise<void> {
 	const parsed = action.safeParse(JSON.parse(args.at(-1) ?? 'null') as unknown);
 	if (!parsed.success) throw new GuardError('store-write refused: the action is not valid.');
 	const request = parsed.data;
-	await guardStore({ runRoot, store, move: request.do === 'move' });
+	await guardStore({ runRoot, store, move: request.do === 'move', liveSeats: true });
 	const { listAgentSlugs } = await import('../../src/store.ts');
 	// Live seats drop lock files under their own runtime folders mid-walk (#92513).
 	const seats = await listAgentSlugs();

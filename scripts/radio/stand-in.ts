@@ -54,7 +54,8 @@ async function config(runRoot: string): Promise<StandInConfig> {
 /** The seat this launch is for, after the store, roster, provider and nonce checks. */
 async function seatOf(name: string, runRoot: string): Promise<string> {
 	const store = join(runRoot, STORE_FOLDER);
-	await guardStore({ runRoot, store, move: false, seat: true });
+	// Other seats are live while this one launches, so the walk takes the roster (Roger #92524).
+	await guardStore({ runRoot, store, move: false, seat: true, liveSeats: true });
 	const slug = process.env.SUMMON_AGENT ?? '';
 	if (!/^[a-z][a-z0-9_-]{0,31}$/.test(slug)) refuse(`SUMMON_AGENT "${slug}" is not a seat.`);
 	const record = JSON.parse(

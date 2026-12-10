@@ -61,8 +61,9 @@ Every run uses a new fabricated team, never a real one:
     top-level runtime file, or a folder for any other name, still does. Live seats take and drop
     lock files throughout a take, so under those same `runtime/<seat>/` folders, and nowhere else, an
     entry removed between its folder's listing and its own read is left out of the walk instead of
-    failing it. Anywhere else a vanishing entry still fails, and the guard's own walk forgives
-    nothing.
+    failing it. That includes the guard's own link walk when the write child or a stand-in runs it,
+    which reads the roster only after proving the store is `storageRoot()`. Anywhere else a vanishing
+    entry still fails, and a walk given no seats forgives nothing.
 
 - When the take ends, and also after a failed step, the player reads the store back before the temp
   folder goes. The fixture Room events must be unchanged, byte for byte. Every later event must
