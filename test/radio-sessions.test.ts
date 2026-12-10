@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 import { ALLOWED, Cdp } from '../scripts/radio/cdp.ts';
 import { parseScript } from '../scripts/radio/script.ts';
-import { checkNoPath, leaks, pathForms, rowState } from '../scripts/radio/sessions.ts';
+import { checkNoPath, leaks, pathForms, rowState, whereShown } from '../scripts/radio/sessions.ts';
 import { unexpectedChanges } from '../scripts/radio/store-guard.ts';
 
 const made: string[] = [];
@@ -70,6 +70,11 @@ test('the path check fails on text, hidden elements and attributes, and counts o
 	expect(leaks(`<!-- <b title="${root}"> -->`, forms).shown).toHaveLength(1);
 	expect(leaks(`<script>x = '<b title="${root}">';</script>`, forms).shown).toHaveLength(1);
 	expect(leaks(`<P TITLE="${root}">x</P>`, forms)).toEqual({ shown: [], titles: 1 });
+	// The failure names where the path sits, never the path itself.
+	const where = whereShown(`${tooltip}<p class="detail" data-x="1">a ${root}\\b</p>`, forms);
+	expect(where).toStartWith('<p class="detail" data-x="1">a <private>');
+	expect(forms.some((form) => where.includes(form))).toBe(false);
+	expect(whereShown('<p>nothing private</p>', forms)).toBe('');
 });
 
 /** A DevTools page stand-in on a local socket, answering each call with `reply(method)`. */

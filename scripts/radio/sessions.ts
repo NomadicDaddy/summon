@@ -251,6 +251,17 @@ export function leaks(markup: string, forms: readonly string[]): Leaks {
 	};
 }
 
+/** The tag a shown form sits in, up to 160 characters, with every form replaced by `<private>`. */
+export function whereShown(markup: string, forms: readonly string[]): string {
+	const text = decoded(withoutTitles(markup).rest);
+	const at = Math.min(...forms.map((form) => text.indexOf(form)).filter((index) => index >= 0));
+	if (!Number.isFinite(at)) return '';
+	const from = Math.max(0, text.lastIndexOf('<', at));
+	let context = text.slice(from, from + 400);
+	for (const form of forms) context = context.replaceAll(form, '<private>');
+	return context.slice(0, 160);
+}
+
 /** Throw if the document shows any form of a private path; return the tooltip count. */
 export async function checkNoPath(
 	cdp: Cdp,
@@ -262,7 +273,9 @@ export async function checkNoPath(
 		throw new Error(`${label}: the window's markup could not be read for the path check.`);
 	const found = leaks(markup, forms);
 	if (found.shown.length)
-		throw new Error(`${label}: the window shows a private path (${found.shown[0] ?? ''}).`);
+		throw new Error(
+			`${label}: the window shows a private path (${found.shown[0] ?? ''}), in: ${whereShown(markup, forms)}`,
+		);
 	return found.titles;
 }
 
