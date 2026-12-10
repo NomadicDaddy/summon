@@ -40,8 +40,30 @@ Every run uses a new fabricated team, never a real one:
 - The store is a new folder named `team-simulated` inside the OS temp folder, outside the
   configured teams base (`SUMMON_TEAMS_HOME`, or `~/.summon`) and the default one. It is removed
   after the run.
-- The store is written as fixture files that Summon's own validators accept. No registration,
-  schedule, board or room write command runs, and the player's environment is never changed.
+- The store is written as fixture files that Summon's own validators accept. No registration or
+  schedule write command runs, and the player's environment is never changed. Apart from the
+  window's own writes from the operator's composer, only `post` and `move` steps write to the store
+  during the take. They go through Summon's own locked Room and Board writers, in a child
+  (`store-write.ts`) that first proves it is in this run's fixture store under this run's canary
+  home. It refuses, with nothing written, unless:
+    - the store is exactly `<run root>/team-simulated`, and the run root is a direct child of the OS
+      temp folder named `summon-radio-*` (both compared by real path);
+    - there's no link or junction anywhere in the store, and the Room, Board and integrations folders
+      resolve inside it;
+    - `SUMMON_HOME` is the only `SUMMON_*` variable, in any letter case, and names the store;
+    - the home is the run's canary.
+
+    A `move` also needs `integrations/` absent or empty, because the Board's communication gate would
+    otherwise reach the network. The child walks the store again after each write, and a new link or a
+    change outside the step's own folder fails the step.
+
+- When the take ends, and also after a failed step, the player reads the store back before the temp
+  folder goes. The fixture Room events must be unchanged, byte for byte. Every later event must
+  match its `send` or `post` in order, with none missing or extra. The Board must hold exactly the
+  fixture cards, each in the script's final state for it, and `integrations/` must still be empty.
+  A move to `done` adds the operator's approval line to that card's history, as approving on the
+  real Board does. It belongs to the simulated team, and a video must not present it as a real
+  approval.
 - A seat name registered in any real team is refused. Posts come only from the script's fictional
   seats or the operator.
 - Every fictional seat is hibernated, so no seat's session can start, whatever the window does.
@@ -87,19 +109,33 @@ held until then.
 
 `steps` run in order, each at `at` seconds into the video:
 
-| Action   | Fields                  | What happens                                       |
-| -------- | ----------------------- | -------------------------------------------------- |
-| `open`   | `screen`                | Opens a screen and waits until it shows.           |
-| `close`  | `screen`                | Closes it and waits until it is gone.              |
-| `select` | `seat`                  | Selects a roster seat. It never starts a session.  |
-| `type`   | `target`, `text`, `cps` | Clicks the target, then types at `cps` per second. |
-| `send`   |                         | Clicks Send. The post goes to the fabricated room. |
-| `wait`   |                         | Nothing; holds the screen.                         |
+| Action   | Fields                    | What happens                                                    |
+| -------- | ------------------------- | --------------------------------------------------------------- |
+| `open`   | `screen`                  | Opens a screen and waits until it shows.                        |
+| `close`  | `screen`                  | Closes it and waits until it is gone.                           |
+| `select` | `seat`                    | Selects a roster seat. It never starts a session.               |
+| `type`   | `target`, `text`, `cps`   | Clicks the target, then types at `cps` per second.              |
+| `send`   |                           | Clicks Send. The post goes to the fabricated room.              |
+| `wait`   |                           | Nothing; holds the screen.                                      |
+| `post`   | `from`, `text`, `replyTo` | A fictional seat's message appears in the Room during the take. |
+| `move`   | `card`, `state`           | Moves the card with that title to another state.                |
 
 Screens are `teamRoom`, `board`, `diary`, `repos` and `schedules`. The one target is `composer`.
-Scripts name screens, seats and targets, never selectors or coordinates. An unknown action, screen,
-seat or target, a step out of time order, typing that would run into the next step, or an element
-that is not shown stops the run with the step named.
+Scripts name screens, seats, targets and card titles, never selectors or coordinates. An unknown
+action, screen, seat or target, a step out of time order, typing that would run into the next step,
+or an element that is not shown stops the run with the step named.
+
+The Room is numbered before the run: the `store.room` posts are 1 to n, then each `send` and each
+`post` takes the next number in step order. A `post` comes from a declared seat, never `operator`
+(the operator's messages are typed and sent), and its `replyTo` is `null` or a lower number. A
+`send` needs text typed into the composer since the last send. A `move` names a card title that
+appears once in `store.board`, and must change the card's state.
+
+During the take, each `send` and `post` must land with exactly the planned number, sender, text and
+reply target, and each `move` with its new state, one revision up. When its screen is open, the
+player then waits up to 3 seconds for that message or card to show. A write and its checks must
+finish before the next step's time. `ryan-2min.json` uses both steps to show one card handed out,
+built, reviewed and released.
 
 Maintenance is refused by name. It opens as a modal over the roster and hides the `simulated` mark
 for as long as it is open, and the mark has to show in every frame.

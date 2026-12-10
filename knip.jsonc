@@ -22,9 +22,11 @@
 		"scripts/probe-claude-mail.ts",
 		"scripts/probe-codex-mail.ts",
 		"skills/summon-who/scripts/who.ts",
-		// Summon Radio: the launcher is bundled into Electron's main process and verify-store runs
-		// as a read-only child, both by path (scripts/radio/window.ts, store-check.ts).
+		// Summon Radio: the launcher is bundled into Electron's main process, verify-store runs as a
+		// read-only child and store-write as the guarded writer child, all by path
+		// (scripts/radio/window.ts, store-check.ts, live-steps.ts).
 		"scripts/radio/launch-team.ts",
+		"scripts/radio/store-write.ts",
 		"scripts/radio/verify-store.ts",
 		// scripts/test.ts invokes Bun's test discovery in an isolated home.
 		"test/**/*.test.ts",

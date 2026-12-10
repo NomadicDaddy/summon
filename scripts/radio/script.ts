@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import { boardStates } from '../../src/board-states.ts';
 import { providers } from '../../src/store.ts';
+import { planLive } from './live-plan.ts';
 
 // Maintenance is left out on purpose: it opens as a modal over the roster and hides the Simulated
 // team mark, which spec 3 requires in every frame of every run.
@@ -84,6 +85,20 @@ const stepSchema = z.discriminatedUnion('do', [
 		.strict(),
 	z.object({ at, do: z.literal('send') }).strict(),
 	z.object({ at, do: z.literal('wait') }).strict(),
+	// A fictional seat's message, written into the store during the take (live-steps plan r3).
+	z
+		.object({
+			at,
+			do: z.literal('post'),
+			from: name,
+			text: safeText(2000),
+			replyTo: z.number().int().positive().nullable(),
+		})
+		.strict(),
+	// A board card moved to another state during the take, named by its unique title.
+	z
+		.object({ at, do: z.literal('move'), card: safeText(200), state: z.enum(boardStates) })
+		.strict(),
 ]);
 export type Step = z.infer<typeof stepSchema>;
 export interface Script {
@@ -152,5 +167,6 @@ export function parseScript(raw: unknown): Script {
 				`${describe(index, step)}: typing ends at ${finish.toFixed(2)} s, after the next step at ${String(next)} s.`,
 			);
 	}
+	planLive(storeResult.data, parsed);
 	return { duration, store: storeResult.data, steps: parsed };
 }

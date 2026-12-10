@@ -2,8 +2,10 @@
 // targets; the selectors live only here, as a fixed map. A missing element, or a screen that does
 // not open or close, stops the run with the step named.
 import type { Cdp, Point } from './cdp.ts';
+import type { EventExpectation, LiveExpectation } from './live-plan.ts';
 import type { Screen, Step } from './script.ts';
 
+import { confirmSend, liveMove, livePost, type LiveRun } from './live-steps.ts';
 import { waitFor } from './window.ts';
 
 const SCREENS: Record<Screen, { open: string; close: string; shown: string }> = {
@@ -27,6 +29,16 @@ export interface StepRecord {
 	startedAt: number;
 	selector?: string;
 	point?: Point;
+	/** For a send, post or move: whether its item was awaited on an open screen. */
+	shown?: boolean;
+	/** For a send, post or move: when its write and checks finished, in recording seconds. */
+	finishedAt?: number;
+}
+
+/** This run's store, and what the static plan expects of this step (live-plan.ts). */
+export interface LiveStep {
+	run: LiveRun;
+	expected: LiveExpectation | undefined;
 }
 
 /** Click the centre of a shown element and return where; stop if it is not shown. */
@@ -53,6 +65,7 @@ export async function runStep(
 	index: number,
 	startedAt: number,
 	clock: () => number,
+	live: LiveStep,
 ): Promise<StepRecord> {
 	const label = `step ${String(index)} (${step.do})`;
 	const record: StepRecord = { index, do: step.do, at: step.at, startedAt };
@@ -90,11 +103,34 @@ export async function runStep(
 		}
 		case 'send': {
 			const point = await clickOn(cdp, SEND, label);
-			return { ...record, selector: SEND, point };
+			const { shown } = await confirmSend(cdp, live.run, eventExpected(live, label), label);
+			return { ...record, selector: SEND, point, shown, finishedAt: clock() };
 		}
 		case 'wait':
 			return record;
+		case 'post': {
+			const { from, text, replyTo } = step;
+			const expected = eventExpected(live, label);
+			const { shown } = await livePost(
+				cdp,
+				live.run,
+				{ from, text, replyTo },
+				expected,
+				label,
+			);
+			return { ...record, shown, finishedAt: clock() };
+		}
+		case 'move': {
+			if (live.expected?.kind !== 'move') throw new Error(`${label}: no planned move.`);
+			const { shown } = await liveMove(cdp, live.run, live.expected, label);
+			return { ...record, shown, finishedAt: clock() };
+		}
 	}
+}
+
+function eventExpected(live: LiveStep, label: string): EventExpectation {
+	if (live.expected?.kind !== 'event') throw new Error(`${label}: no planned Room event.`);
+	return live.expected;
 }
 
 /**

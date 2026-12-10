@@ -12,6 +12,9 @@ import type { Frame } from './cdp.ts';
 import { canaryReport, makeCanaryHome, type ResolvedPaths } from './canary.ts';
 import { concatList, encode, preflightTools, probeProblems, type TimedFrame } from './encode.ts';
 import { baseNames, captureBases, setupStore, STORE_FOLDER } from './engine-setup.ts';
+import { type StoreFiles } from './fixtures.ts';
+import { planLive } from './live-plan.ts';
+import { checkFinal, fixtureOf, type LiveRun, readBack, type ReadBack } from './live-steps.ts';
 import { parseScript } from './script.ts';
 import { checkRoster, runStep, type StepRecord } from './steps.ts';
 import { verifyStore } from './store-check.ts';
@@ -68,6 +71,10 @@ const steps: StepRecord[] = [];
 let verifyResolved: ResolvedPaths | undefined;
 let canary: Awaited<ReturnType<typeof canaryReport>> | undefined;
 let leftoverTemp: string | undefined;
+let built: StoreFiles | undefined;
+let run: LiveRun | undefined;
+let readback: ReadBack | undefined;
+const plan = planLive(script.store, script.steps);
 
 function onFrame(frame: Frame): void {
 	if (!recordingStart) return;
@@ -77,9 +84,10 @@ function onFrame(frame: Frame): void {
 }
 
 try {
-	const built = await setupStore(script.store, store, bases);
+	built = await setupStore(script.store, store, bases);
 	const home = await makeCanaryHome(temp);
 	verifyResolved = await verifyStore(store, built, home);
+	run = { runRoot: temp, store, home };
 	window = await launchWindow(temp, store, home, out, onFrame);
 	const { cdp } = window;
 	const metrics = (await cdp.send('Page.getLayoutMetrics')) as {
@@ -91,6 +99,7 @@ try {
 			`The page is ${String(clientWidth)}x${String(clientHeight)}, not 1920x1080.`,
 		);
 	await checkRoster(cdp, built.seats, 10_000);
+	const live = run;
 	recordingStart = Date.now() / 1000;
 	const clock = (): number => Date.now() / 1000 - recordingStart;
 	await cdp.send('Page.startScreencast', {
@@ -103,7 +112,15 @@ try {
 	for (const [index, step] of script.steps.entries()) {
 		const wait = step.at - clock();
 		if (wait > 0) await Bun.sleep(wait * 1000);
-		steps.push(await runStep(cdp, step, index, clock(), clock));
+		const expected = plan.steps[index];
+		const record = await runStep(cdp, step, index, clock(), clock, { run: live, expected });
+		steps.push(record);
+		const next = script.steps[index + 1]?.at ?? script.duration;
+		if (record.finishedAt !== undefined && record.finishedAt > next)
+			throw new Error(
+				`step ${String(index)} (${step.do}): its write and checks ended at ` +
+					`${record.finishedAt.toFixed(2)} s, after the next step at ${String(next)} s.`,
+			);
 	}
 	const remaining = script.duration - clock();
 	if (remaining > 0) await Bun.sleep(remaining * 1000);
@@ -120,6 +137,20 @@ try {
 			failure ??= error;
 		});
 	await Promise.all(writes);
+	// The final readback (live-steps plan r3 section 4), after the window has stopped and before
+	// the canary report and removal; it runs after a failed step too, so the result shows the store.
+	if (run && built) {
+		const fixture = fixtureOf(built.files);
+		readback = await readBack(run)
+			.then((read) => {
+				checkFinal(read, fixture.events, fixture.cardIds, plan);
+				return read;
+			})
+			.catch((error: unknown) => {
+				failure ??= error;
+				return undefined;
+			});
+	}
 	// Read before the temp folder goes: anything under the canary's .summon would have hit a real base.
 	canary = await canaryReport(join(temp, 'home')).catch((error: unknown) => {
 		failure ??= error;
@@ -147,6 +178,11 @@ const results: Record<string, unknown> = {
 	deliveredFps: frames.length / script.duration,
 	launcherSha256: window?.launcherSha256,
 	isolation: { verifyStore: verifyResolved, window: window?.resolved, canary },
+	readback: readback && {
+		events: readback.events.length,
+		cards: readback.cards.map(({ title, state }) => ({ title, state })),
+		integrations: readback.integrations,
+	},
 	leftoverTemp,
 	build: await buildInfo(),
 };

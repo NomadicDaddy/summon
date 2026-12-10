@@ -12,6 +12,13 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   home's `.summon` or if the names of the registered team folders or their record files change.
   It's a development tool and ships nothing in the app; see
   [the Summon Radio engine](reference/summon-radio-engine.md).
+- Summon Radio scripts can now make things happen during the take. A `post` step makes a
+  fictional seat's message appear in the Team Room, and a `move` step moves a board card to another
+  state. Each runs in a child that first proves it is in the run's own fabricated store, under the
+  run's temporary home, and writes through Summon's own Room and Board code. The run fails if a
+  message or card doesn't land exactly as the script planned, or if the store holds anything else
+  when the take ends. `scripts/radio/ryan-2min.json` uses them to show one card handed out, built,
+  reviewed and released.
 
 ## [1.2.40] - 2026-12-09
 

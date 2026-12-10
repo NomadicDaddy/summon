@@ -4,15 +4,16 @@
 // the registered teams first. Real team folders are only listed, never opened.
 import { mkdir, readdir, stat, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 
 import type { StoreSpec } from './script.ts';
 
 import { sameStoragePath, teamsBaseRoot } from '../../src/storage-root.ts';
 import { slugFor } from '../../src/store.ts';
 import { buildStoreFiles, type StoreFiles } from './fixtures.ts';
+import { inside, STORE_FOLDER } from './store-guard.ts';
 
-export const STORE_FOLDER = 'team-simulated';
+export { STORE_FOLDER };
 // Shown in the seat header and Maintenance, so it is fictional: the real temp path carries the
 // local user name. No seat ever starts (each is hibernated), so the folder is never used.
 const SEAT_FOLDER = '/projects/simulated-app';
@@ -23,11 +24,6 @@ export function captureBases(): string[] {
 	return bases.filter(
 		(base, index) => bases.findIndex((other) => sameStoragePath(other, base)) === index,
 	);
-}
-
-function inside(parent: string, child: string): boolean {
-	const path = relative(resolve(parent), resolve(child));
-	return path === '' || (!path.startsWith('..') && !isAbsolute(path));
 }
 
 /**

@@ -1,0 +1,140 @@
+{
+	"duration": 120,
+	"store": {
+		"seats": [
+			{
+				"name": "Mara",
+				"provider": "claude",
+				"expertise": "Project manager for the simulated team: hands out work and asks release questions.",
+				"domain": "The simulated board"
+			},
+			{
+				"name": "Dex",
+				"provider": "codex",
+				"expertise": "Builder for the simulated task app.",
+				"domain": "The simulated task app"
+			},
+			{
+				"name": "Lio",
+				"provider": "claude",
+				"expertise": "Reviewer for the simulated team.",
+				"domain": "Reviews"
+			}
+		],
+		"room": [
+			{
+				"from": "Mara",
+				"text": "Morning. The board is up to date.",
+				"replyTo": null,
+				"minutesAgo": 30
+			},
+			{
+				"from": "Lio",
+				"text": "Reviews are clear for today.",
+				"replyTo": null,
+				"minutesAgo": 25
+			}
+		],
+		"board": [
+			{
+				"title": "Say \"No tasks match.\" on an empty search",
+				"project": "Simulated task app",
+				"owner": "Dex",
+				"state": "ready",
+				"description": "An empty search shows a blank list. It should say \"No tasks match.\""
+			},
+			{
+				"title": "Sort tasks by due date",
+				"project": "Simulated task app",
+				"owner": "Dex",
+				"state": "backlog",
+				"description": "Let the list sort by due date as well as by name."
+			}
+		],
+		"schedules": []
+	},
+	"steps": [
+		{ "at": 0, "do": "open", "screen": "teamRoom" },
+		{
+			"at": 3,
+			"do": "type",
+			"target": "composer",
+			"text": "Small one: when a search finds nothing, the task app should say \"No tasks match.\"",
+			"cps": 16
+		},
+		{ "at": 10, "do": "send" },
+		{
+			"at": 15,
+			"do": "post",
+			"from": "Mara",
+			"text": "Dex, this one is yours: the empty search message. Lio reviews it.",
+			"replyTo": 3
+		},
+		{
+			"at": 23,
+			"do": "post",
+			"from": "Dex",
+			"text": "Claimed. The card is on the board under my name.",
+			"replyTo": 4
+		},
+		{ "at": 28, "do": "close", "screen": "teamRoom" },
+		{ "at": 30, "do": "open", "screen": "board" },
+		{
+			"at": 32,
+			"do": "move",
+			"card": "Say \"No tasks match.\" on an empty search",
+			"state": "doing"
+		},
+		{ "at": 39, "do": "close", "screen": "board" },
+		{ "at": 41, "do": "open", "screen": "teamRoom" },
+		{
+			"at": 44,
+			"do": "post",
+			"from": "Dex",
+			"text": "START: I'll change the search list's empty state and add a test for it.",
+			"replyTo": null
+		},
+		{
+			"at": 55,
+			"do": "post",
+			"from": "Dex",
+			"text": "Committed. Tests pass: 48 of 48. Ready for review.",
+			"replyTo": 6
+		},
+		{
+			"at": 61,
+			"do": "move",
+			"card": "Say \"No tasks match.\" on an empty search",
+			"state": "review"
+		},
+		{
+			"at": 67,
+			"do": "post",
+			"from": "Lio",
+			"text": "Reviewed. The message reads well and the new test covers it. Pass.",
+			"replyTo": 7
+		},
+		{ "at": 75, "do": "close", "screen": "teamRoom" },
+		{ "at": 77, "do": "open", "screen": "board" },
+		{
+			"at": 79,
+			"do": "move",
+			"card": "Say \"No tasks match.\" on an empty search",
+			"state": "done"
+		},
+		{ "at": 86, "do": "close", "screen": "board" },
+		{ "at": 88, "do": "open", "screen": "teamRoom" },
+		{
+			"at": 91,
+			"do": "post",
+			"from": "Mara",
+			"text": "The card is in Done. Release question: ship the empty search fix?",
+			"replyTo": 8
+		},
+		{ "at": 97, "do": "type", "target": "composer", "text": "Yes. Ship it.", "cps": 8 },
+		{ "at": 101, "do": "send" },
+		{ "at": 106, "do": "close", "screen": "teamRoom" },
+		{ "at": 108, "do": "open", "screen": "board" },
+		{ "at": 114, "do": "wait" }
+	]
+}
