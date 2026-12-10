@@ -96,12 +96,14 @@ async function main(): Promise<void> {
 	if (!parsed.success) throw new GuardError('store-write refused: the action is not valid.');
 	const request = parsed.data;
 	await guardStore({ runRoot, store, move: request.do === 'move' });
-	const before = await walkStore(store);
+	const { listAgentSlugs } = await import('../../src/store.ts');
+	// Live seats drop lock files under their own runtime folders mid-walk (#92513).
+	const seats = await listAgentSlugs();
+	const before = await walkStore(store, seats);
 	const result = await perform(request);
 	// Again after the write: a new link, or a change outside the action's own folder, fails.
-	const after = await walkStore(store);
+	const after = await walkStore(store, seats);
 	const allowed = ALLOWED[request.do];
-	const { listAgentSlugs } = await import('../../src/store.ts');
 	const changed = unexpectedChanges(before, after, allowed, await listAgentSlugs());
 	if (changed.length)
 		throw new Error(

@@ -1,6 +1,7 @@
 // The store walk with live seats (take on fc7542c, #92513): a seat's lock file can be removed between
-// its folder's listing and its own read. The walk leaves it out, and the comparison of two walks
-// still counts it, so nothing is loosened. No production test hook: fs is stopped at the real call.
+// its folder's listing and its own read. Under a roster seat's runtime folder, already exempt from
+// the comparison, the walk leaves it out; anywhere else, and with no seats, it still throws (Roger
+// #92518). No production test hook: fs is stopped at the real call.
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -58,17 +59,17 @@ function names(paths: readonly string[]): string[] {
 }
 
 /** The walk's rejection as text, or 'resolved'. */
-async function walkError(root: string): Promise<string> {
-	return walkStore(root).then(
+async function walkError(root: string, seats: readonly string[] = []): Promise<string> {
+	return walkStore(root, seats).then(
 		() => 'resolved',
 		(error: unknown) => String(error),
 	);
 }
 
-test('a file removed between the listing and its read is left out, and the rest is listed', async () => {
+test('a seat file removed between the listing and its read is left out, and the rest is listed', async () => {
 	const { root, lock } = await store();
 	spyOn(fs, 'lstat').mockImplementation(before(realLstat, lock, () => fs.rm(lock)));
-	expect(names(await walkStore(root))).toEqual([
+	expect(names(await walkStore(root, ['lio']))).toEqual([
 		`room${sep}`,
 		join('room', 'events.json'),
 		`runtime${sep}`,
@@ -77,12 +78,12 @@ test('a file removed between the listing and its read is left out, and the rest 
 	]);
 });
 
-test('a folder removed between the listing and its own listing is kept as an empty folder', async () => {
+test('a seat folder removed before its own listing is kept as an empty folder', async () => {
 	const { root, seat } = await store();
 	spyOn(fs, 'readdir').mockImplementation(
 		before(realReaddir, seat, () => fs.rm(seat, { recursive: true })),
 	);
-	expect(names(await walkStore(root))).toEqual([
+	expect(names(await walkStore(root, ['lio']))).toEqual([
 		`room${sep}`,
 		join('room', 'events.json'),
 		`runtime${sep}`,
@@ -95,7 +96,21 @@ test('a missing store still throws, and so does any error other than a removed p
 	expect(await walkError(join(root, 'absent'))).toContain('ENOENT');
 	const denied = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
 	spyOn(fs, 'lstat').mockImplementation(before(realLstat, lock, () => Promise.reject(denied)));
-	expect(await walkError(root)).toContain('EACCES');
+	expect(await walkError(root, ['lio'])).toContain('EACCES');
+});
+
+test('outside a seat folder, and with no seats, a removed entry still throws', async () => {
+	const { root, lock } = await store();
+	const transient = join(root, 'room', 'events.json.lock');
+	await fs.writeFile(transient, '');
+	spyOn(fs, 'lstat').mockImplementation(before(realLstat, transient, () => fs.rm(transient)));
+	expect(await walkError(root, ['lio'])).toContain('ENOENT');
+	mock.restore();
+	// Another seat's name does not cover lio, and the default walk (guardStore's) forgives nothing.
+	spyOn(fs, 'lstat').mockImplementation(before(realLstat, lock, () => fs.rm(lock)));
+	expect(await walkError(root, ['mara'])).toContain('ENOENT');
+	await fs.writeFile(lock, '');
+	expect(await walkError(root)).toContain('ENOENT');
 });
 
 test('a file left out of one walk still counts as a change outside a seat folder', () => {

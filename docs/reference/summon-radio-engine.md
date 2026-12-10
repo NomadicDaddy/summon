@@ -59,9 +59,10 @@ Every run uses a new fabricated team, never a real one:
     change outside the step's own folder fails the step. In a stand-in take, changes under
     `runtime/<seat>/` for a roster seat are the seats' own session files and don't count; a new
     top-level runtime file, or a folder for any other name, still does. Live seats take and drop
-    lock files throughout a take, so an entry removed between its folder's listing and its own read
-    is left out of that walk instead of failing it. That loosens nothing: an entry in one walk and
-    not the other is a change like any other.
+    lock files throughout a take, so under those same `runtime/<seat>/` folders, and nowhere else, an
+    entry removed between its folder's listing and its own read is left out of the walk instead of
+    failing it. Anywhere else a vanishing entry still fails, and the guard's own walk forgives
+    nothing.
 
 - When the take ends, and also after a failed step, the player reads the store back before the temp
   folder goes. The fixture Room events must be unchanged, byte for byte. Every later event must

@@ -44,23 +44,32 @@ async function unlessGone<T>(read: Promise<T>): Promise<T | undefined> {
 }
 
 /**
+ * True when `path` (store-relative, or a walk entry) is a roster seat's `runtime/<seat>` folder or
+ * inside it: the stand-in seats' own session files (stand-in plan r4, 3f).
+ */
+function inSeat(path: string, roster: readonly string[]): boolean {
+	return roster.some((slug) => `${path}${sep}`.startsWith(`${join('runtime', slug)}${sep}`));
+}
+
+/**
  * Every entry under the store, relative and sorted: a folder ends in the separator, and a file
  * carries its size and modification time, so a changed file shows. Any link or junction at any
- * depth is refused. An entry that is removed between its folder's listing and its own read is left
- * out, as if the walk had come a moment later: live seats take and drop lock files throughout a
- * take. Leaving it out loosens nothing, because the caller compares two walks, and an entry in one
- * and not the other counts as a change. The store itself must exist, and any other error is thrown.
+ * depth is refused. Under a `seats` folder only, an entry removed between its folder's listing and
+ * its own read is left out, and a folder removed before its own listing reads as empty: live seats
+ * take and drop lock files throughout a take, and changes there are already exempt. Anywhere else,
+ * and in the default walk with no seats, every error is thrown (Roger #92518).
  */
-export async function walkStore(store: string): Promise<string[]> {
+export async function walkStore(store: string, seats: readonly string[] = []): Promise<string[]> {
 	const paths: string[] = [];
 	async function walk(folder: string): Promise<void> {
-		const names =
-			folder === store ? await readdir(store) : ((await unlessGone(readdir(folder))) ?? []);
+		const names = inSeat(relative(store, folder), seats)
+			? ((await unlessGone(readdir(folder))) ?? [])
+			: await readdir(folder);
 		for (const name of names) {
 			const path = join(folder, name);
-			const entry = await unlessGone(lstat(path));
-			if (!entry) continue;
 			const rel = relative(store, path);
+			const entry = inSeat(rel, seats) ? await unlessGone(lstat(path)) : await lstat(path);
+			if (!entry) continue;
 			if (entry.isSymbolicLink()) refuse(`${rel} is a link or junction.`);
 			if (entry.isDirectory()) {
 				paths.push(rel + sep);
@@ -85,13 +94,12 @@ export function unexpectedChanges(
 	allowed: string | null,
 	roster: readonly string[],
 ): string[] {
-	const seats = roster.map((slug) => `${join('runtime', slug)}${sep}`);
 	return [
 		...after.filter((path) => !before.includes(path)),
 		...before.filter((path) => !after.includes(path)),
 	]
 		.filter((path) => !allowed || !path.startsWith(`${allowed}${sep}`))
-		.filter((path) => !seats.some((folder) => path.startsWith(folder)));
+		.filter((path) => !inSeat(path, roster));
 }
 
 /** The real path of `path`, or of its nearest existing parent with the rest appended. */
