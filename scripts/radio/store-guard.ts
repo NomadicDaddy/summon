@@ -35,17 +35,31 @@ async function info(path: string) {
 	return lstat(path).catch(() => undefined);
 }
 
+/** The read's result, or undefined when its path no longer exists; any other error is thrown. */
+async function unlessGone<T>(read: Promise<T>): Promise<T | undefined> {
+	return read.catch((error: unknown) => {
+		if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined;
+		throw error;
+	});
+}
+
 /**
  * Every entry under the store, relative and sorted: a folder ends in the separator, and a file
  * carries its size and modification time, so a changed file shows. Any link or junction at any
- * depth is refused.
+ * depth is refused. An entry that is removed between its folder's listing and its own read is left
+ * out, as if the walk had come a moment later: live seats take and drop lock files throughout a
+ * take. Leaving it out loosens nothing, because the caller compares two walks, and an entry in one
+ * and not the other counts as a change. The store itself must exist, and any other error is thrown.
  */
 export async function walkStore(store: string): Promise<string[]> {
 	const paths: string[] = [];
 	async function walk(folder: string): Promise<void> {
-		for (const name of await readdir(folder)) {
+		const names =
+			folder === store ? await readdir(store) : ((await unlessGone(readdir(folder))) ?? []);
+		for (const name of names) {
 			const path = join(folder, name);
-			const entry = await lstat(path);
+			const entry = await unlessGone(lstat(path));
+			if (!entry) continue;
 			const rel = relative(store, path);
 			if (entry.isSymbolicLink()) refuse(`${rel} is a link or junction.`);
 			if (entry.isDirectory()) {

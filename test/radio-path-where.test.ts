@@ -111,4 +111,9 @@ test('the player finds 8.3 forms inside its cleanup, and never prints the raw ru
 	expect(source).not.toMatch(/\$\{temp\}/);
 	expect(source).not.toMatch(/leftoverTemp = temp\b/);
 	expect(source).toContain("join('%TEMP%', basename(temp))");
+	// A script planLive rejects stops before anything is created (Morticia #92434).
+	const planAt = source.indexOf('planLive(script.store');
+	expect(source.lastIndexOf('planLive(script.store')).toBe(planAt);
+	expect(planAt).toBeGreaterThan(-1);
+	expect(planAt).toBeLessThan(source.indexOf('await mkdir(join(out'));
 });

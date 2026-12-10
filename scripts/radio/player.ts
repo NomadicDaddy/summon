@@ -71,6 +71,8 @@ for (const path of [mainPath(), await electronPath()])
 	if (!(await Bun.file(path).exists()))
 		throw new Error(`Missing ${path}; run bun run build:team.`);
 if (await stat(out).catch(() => undefined)) throw new Error(`${out} already exists.`);
+// Planning is pure, and a script it rejects must leave no run root behind (Morticia #92434).
+const plan = planLive(script.store, script.steps);
 await mkdir(join(out, 'frames'), { recursive: true });
 
 const bases = captureBases();
@@ -96,7 +98,6 @@ let built: StoreFiles | undefined;
 let run: LiveRun | undefined;
 let readback: ReadBack | undefined;
 let take: StandInTake | undefined;
-const plan = planLive(script.store, script.steps);
 
 function onFrame(frame: Frame): void {
 	if (!recordingStart) return;

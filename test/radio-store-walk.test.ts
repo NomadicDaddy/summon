@@ -1,0 +1,106 @@
+// The store walk with live seats (take on fc7542c, #92513): a seat's lock file can be removed between
+// its folder's listing and its own read. The walk leaves it out, and the comparison of two walks
+// still counts it, so nothing is loosened. No production test hook: fs is stopped at the real call.
+import { afterEach, expect, mock, spyOn, test } from 'bun:test';
+import * as fs from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, sep } from 'node:path';
+
+import { unexpectedChanges, walkStore } from '../scripts/radio/store-guard.ts';
+
+const roots: string[] = [];
+afterEach(async () => {
+	mock.restore();
+	await Promise.all(roots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })));
+});
+
+/** A store with a seat folder holding a lock file and a heartbeat, and a Room file. */
+async function store(): Promise<{ root: string; seat: string; lock: string }> {
+	const root = await fs.mkdtemp(join(tmpdir(), 'radio-walk-'));
+	roots.push(root);
+	const seat = join(root, 'runtime', 'lio');
+	await fs.mkdir(seat, { recursive: true });
+	await fs.mkdir(join(root, 'room'));
+	await fs.writeFile(join(root, 'room', 'events.json'), '[]');
+	await fs.writeFile(join(seat, 'heartbeat.json'), '{}');
+	const lock = join(seat, 'response-watchdog.json.lock');
+	await fs.writeFile(lock, '');
+	return { root, seat, lock };
+}
+
+// Taken before any spy replaces them, so a wrapper never calls itself.
+const realLstat = fs.lstat;
+const realReaddir = fs.readdir;
+
+/** `original`, running `first` before the real call whenever its path argument is `path`. */
+function before<T extends (...args: never[]) => unknown>(
+	original: T,
+	path: string,
+	first: () => Promise<unknown>,
+): T {
+	return new Proxy(original, {
+		apply(target, receiver: unknown, args: unknown[]) {
+			if (String(args[0]) !== path) {
+				const result: unknown = Reflect.apply(target, receiver, args);
+				return result;
+			}
+			return first().then(() => {
+				const result: unknown = Reflect.apply(target, receiver, args);
+				return result;
+			});
+		},
+	});
+}
+
+/** The walk's entries without their size and time. */
+function names(paths: readonly string[]): string[] {
+	return paths.map((path) => path.split(' ')[0] ?? '');
+}
+
+/** The walk's rejection as text, or 'resolved'. */
+async function walkError(root: string): Promise<string> {
+	return walkStore(root).then(
+		() => 'resolved',
+		(error: unknown) => String(error),
+	);
+}
+
+test('a file removed between the listing and its read is left out, and the rest is listed', async () => {
+	const { root, lock } = await store();
+	spyOn(fs, 'lstat').mockImplementation(before(realLstat, lock, () => fs.rm(lock)));
+	expect(names(await walkStore(root))).toEqual([
+		`room${sep}`,
+		join('room', 'events.json'),
+		`runtime${sep}`,
+		join('runtime', 'lio') + sep,
+		join('runtime', 'lio', 'heartbeat.json'),
+	]);
+});
+
+test('a folder removed between the listing and its own listing is kept as an empty folder', async () => {
+	const { root, seat } = await store();
+	spyOn(fs, 'readdir').mockImplementation(
+		before(realReaddir, seat, () => fs.rm(seat, { recursive: true })),
+	);
+	expect(names(await walkStore(root))).toEqual([
+		`room${sep}`,
+		join('room', 'events.json'),
+		`runtime${sep}`,
+		join('runtime', 'lio') + sep,
+	]);
+});
+
+test('a missing store still throws, and so does any error other than a removed path', async () => {
+	const { root, lock } = await store();
+	expect(await walkError(join(root, 'absent'))).toContain('ENOENT');
+	const denied = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+	spyOn(fs, 'lstat').mockImplementation(before(realLstat, lock, () => Promise.reject(denied)));
+	expect(await walkError(root)).toContain('EACCES');
+});
+
+test('a file left out of one walk still counts as a change outside a seat folder', () => {
+	const room = join('room', 'events.json');
+	const lock = join('runtime', 'lio', 'response-watchdog.json.lock');
+	expect(unexpectedChanges([`${room} 2 1`], [], null, ['lio'])).toEqual([`${room} 2 1`]);
+	expect(unexpectedChanges([`${lock} 0 1`], [], null, ['lio'])).toEqual([]);
+});
