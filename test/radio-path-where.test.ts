@@ -1,0 +1,55 @@
+// Where the path check found a private path, said without its value (Roger #92396, Morticia #92398).
+import { expect, test } from 'bun:test';
+
+import { formLabel, whereShown } from '../scripts/radio/path-where.ts';
+
+const home = 'c:\\users\\someone';
+const root = `${home}\\appdata\\local\\temp\\summon-radio-ab`;
+// Home first on purpose: it is a prefix of the run root, so replacing in list order would leave
+// the run root's tail behind.
+const forms = [home, root];
+
+/** No form, and no cut-off prefix of one: even `c:\users\s` would start the user name. */
+function clean(text: string): void {
+	expect(text).not.toContain('c:\\users');
+	expect(text).not.toContain('someone');
+	expect(text).not.toContain('appdata');
+	expect(text).not.toContain('summon-radio');
+}
+
+test('it names the attribute and the tag, and drops an id or class that held a form', () => {
+	const where = whereShown(
+		`<div class="pane"><span data-cwd="${root}\\x" id="s1"></span>`,
+		forms,
+	);
+	expect(where).toBe('the data-cwd attribute of <span>');
+	clean(where);
+	const tagged = whereShown(`<p id="${root}" class="ok">x</p><b>${home}</b>`, forms);
+	expect(tagged).toBe('the id attribute of <p>');
+	clean(tagged);
+});
+
+test('it names the tag a text match follows, and a match before any tag', () => {
+	expect(whereShown(`<p id="d" class="a  b">Mara · ${root}</p>`, forms)).toBe(
+		'text after <p#d.a.b>',
+	);
+	expect(whereShown(`<p>x</p>${home}`, forms)).toBe('text after </p>');
+	expect(whereShown(`${root}<p>x</p>`, forms)).toBe('text before any tag');
+	expect(whereShown('<p>nothing private</p>', forms)).toBe('');
+});
+
+test('it redacts across the whole text before reading, so a form far in is never cut', () => {
+	// eb82343 cut 400 characters from the tag, replaced, then cut 160. Here the cut splits the
+	// last root, and the seven before it shrink enough to pull its `c:\users\s` inside the 160.
+	// Checked: that logic leaks on this input; this one doesn't.
+	const tag = '<em class="far">';
+	const head = `${tag}${root.repeat(7)}`;
+	const text = `${head}${'x'.repeat(390 - head.length)}${root}</em>`;
+	const where = whereShown(text, [root, home]);
+	expect(where).toBe('text after <em.far>');
+	clean(where);
+});
+
+test('the form is named by its position, never its value', () => {
+	expect(formLabel(forms, root)).toBe('form 2 of 2');
+});

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 import { ALLOWED, Cdp } from '../scripts/radio/cdp.ts';
 import { parseScript } from '../scripts/radio/script.ts';
-import { checkNoPath, leaks, pathForms, rowState, whereShown } from '../scripts/radio/sessions.ts';
+import { checkNoPath, leaks, pathForms, rowState } from '../scripts/radio/sessions.ts';
 import { unexpectedChanges } from '../scripts/radio/store-guard.ts';
 
 const made: string[] = [];
@@ -70,11 +70,6 @@ test('the path check fails on text, hidden elements and attributes, and counts o
 	expect(leaks(`<!-- <b title="${root}"> -->`, forms).shown).toHaveLength(1);
 	expect(leaks(`<script>x = '<b title="${root}">';</script>`, forms).shown).toHaveLength(1);
 	expect(leaks(`<P TITLE="${root}">x</P>`, forms)).toEqual({ shown: [], titles: 1 });
-	// The failure names where the path sits, never the path itself.
-	const where = whereShown(`${tooltip}<p class="detail" data-x="1">a ${root}\\b</p>`, forms);
-	expect(where).toStartWith('<p class="detail" data-x="1">a <private>');
-	expect(forms.some((form) => where.includes(form))).toBe(false);
-	expect(whereShown('<p>nothing private</p>', forms)).toBe('');
 });
 
 /** A DevTools page stand-in on a local socket, answering each call with `reply(method)`. */
@@ -116,6 +111,33 @@ test('the path check fails when the document markup cannot be read', async () =>
 		);
 		expect(failure).toBe("step 3: the window's markup could not be read for the path check.");
 		expect(page.received).toEqual(['DOM.getDocument', 'DOM.querySelector']);
+	} finally {
+		await page.stop();
+	}
+});
+
+test('the path check failure names the form and the element, never a private value', async () => {
+	const forms = [
+		'c:\\users\\someone\\appdata\\local\\temp\\summon-radio-ab',
+		'c:\\users\\someone',
+	];
+	const markup = `<html><body><p id="detail" class="a b">Mara · ${forms[0] ?? ''}\\x</p></body></html>`;
+	const page = await fakePage((method) =>
+		method === 'DOM.getDocument'
+			? { root: { nodeId: 1 } }
+			: method === 'DOM.querySelector'
+				? { nodeId: 2 }
+				: { outerHTML: markup },
+	);
+	try {
+		const failure = await checkNoPath(page.cdp, forms, 'before recording').then(
+			() => '',
+			(error: unknown) => (error instanceof Error ? error.message : String(error)),
+		);
+		expect(failure).toBe(
+			'before recording: the window shows a private path (form 1 of 2) in text after <p#detail.a.b>.',
+		);
+		expect(failure).not.toContain('someone');
 	} finally {
 		await page.stop();
 	}
