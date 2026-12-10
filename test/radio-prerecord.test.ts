@@ -2,11 +2,14 @@
 // #92761): step 0 runs before the screencast, the player waits for the settled read status, and the
 // record says it ran before recording.
 import { expect, test } from 'bun:test';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import type { Step } from '../scripts/radio/script.ts';
 
 import { Cdp } from '../scripts/radio/cdp.ts';
 import { openBeforeRecording, opensBeforeRecording } from '../scripts/radio/prerecord.ts';
+import { parseScript } from '../scripts/radio/script.ts';
 
 const BOX = { model: { content: [10, 20, 30, 20, 30, 40, 10, 40], width: 20, height: 20 } };
 const NODES: Record<string, number> = { '#room': 2, '#room-toggle': 3, '#room-read-status': 4 };
@@ -15,6 +18,7 @@ const OPEN: Step = { at: 0, do: 'open', screen: 'teamRoom' };
 /** A Team Window stand-in: the Room shows once its toggle is clicked; `statuses` are read in turn. */
 async function fakeWindow(statuses: readonly string[]) {
 	let clicked = false;
+	let clicks = 0;
 	let reads = 0;
 	const server = Bun.serve({
 		port: 0,
@@ -33,8 +37,10 @@ async function fakeWindow(statuses: readonly string[]) {
 					result = { nodeId: NODES[params.selector ?? ''] ?? 0 };
 				if (method === 'DOM.getBoxModel')
 					result = params.nodeId === NODES['#room'] && !clicked ? { model: null } : BOX;
-				if (method === 'Input.dispatchMouseEvent' && params.type === 'mouseReleased')
+				if (method === 'Input.dispatchMouseEvent' && params.type === 'mouseReleased') {
 					clicked = true;
+					clicks++;
+				}
 				if (method === 'DOM.getOuterHTML') {
 					const text = statuses[Math.min(reads, statuses.length - 1)] ?? '';
 					reads++;
@@ -49,6 +55,7 @@ async function fakeWindow(statuses: readonly string[]) {
 	const cdp = await Cdp.connect(`ws://127.0.0.1:${String(server.port)}`, () => undefined);
 	return {
 		cdp,
+		clicks: () => clicks,
 		reads: () => reads,
 		stop: async () => {
 			cdp.close();
@@ -62,11 +69,24 @@ const live = {
 	expected: undefined,
 };
 
-test('only a take that opens the Team Room at 0 s opens it before recording', () => {
-	expect(opensBeforeRecording([OPEN])).toBe(true);
-	expect(opensBeforeRecording([{ ...OPEN, at: 1 }])).toBe(false);
-	expect(opensBeforeRecording([{ at: 0, do: 'open', screen: 'board' }])).toBe(false);
-	expect(opensBeforeRecording([])).toBe(false);
+test('only a take that opens a Team Room with posts at 0 s opens it before recording', async () => {
+	const { store } = parseScript(
+		JSON.parse(
+			await readFile(
+				join(import.meta.dir, '..', 'scripts', 'radio', 'ryan-2min.json'),
+				'utf8',
+			),
+		) as unknown,
+	);
+	expect(store.room.length).toBeGreaterThan(0);
+	expect(opensBeforeRecording({ steps: [OPEN], store })).toBe(true);
+	expect(opensBeforeRecording({ steps: [{ ...OPEN, at: 1 }], store })).toBe(false);
+	// Roger #92762: another zero-time opening, and a Room with no posts, are played as before.
+	for (const screen of ['board', 'diary', 'repos', 'schedules'] as const)
+		expect(opensBeforeRecording({ steps: [{ at: 0, do: 'open', screen }], store })).toBe(false);
+	const markerless = { ...store, room: [] };
+	expect(opensBeforeRecording({ steps: [OPEN], store: markerless })).toBe(false);
+	expect(opensBeforeRecording({ steps: [], store })).toBe(false);
 });
 
 test('the not-yet-rendered status and the race both keep it waiting until it settles', async () => {
@@ -84,6 +104,8 @@ test('the not-yet-rendered status and the race both keep it waiting until it set
 			prerecord: true,
 		});
 		expect(page.reads()).toBe(3);
+		// One click opens the Room; waiting for the status never clicks again (Roger #92762).
+		expect(page.clicks()).toBe(1);
 	} finally {
 		await page.stop();
 	}

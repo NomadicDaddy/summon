@@ -1,11 +1,12 @@
 // Opening the Team Room before a stand-in take records (stand-in plan r5.6; Morticia #92749,
-// #92761). The Room's read status is synced only once the Room is selected, and on that first
-// selection it can say the saved marker is "outside readable history" until the window's Room
-// cache holds it: a Team Window startup race. So when a take begins by opening the Room, that step
-// runs before the screencast, the player waits for the settled status, and results mark it as run
+// #92761, Roger #92762). A fresh store's Room opens on "No read marker yet."; auto-read then marks
+// the newest post after its one-second dwell, and the status can say that marker is "outside
+// readable history" until the window's Room cache holds it: a Team Window startup race (take7,
+// frames 0 to about 30). So when a take begins by opening a Room that has posts, that step runs
+// before the screencast, the player waits for the settled status, and results mark it as run
 // before recording rather than as filmed at 0 s.
 import type { Cdp } from './cdp.ts';
-import type { Step } from './script.ts';
+import type { Script, Step } from './script.ts';
 
 import { type LiveStep, runStep, type StepRecord } from './steps.ts';
 
@@ -14,10 +15,19 @@ const SETTLE_MS = 10_000;
 /** The settled read status: a known marker with its unread count (room-read-place.ts). */
 const SETTLED = /^Read through #\d+ · /;
 
-/** Whether step 0 is opened before recording: `open teamRoom` at 0 s. */
-export function opensBeforeRecording(steps: readonly Step[]): boolean {
-	const [first] = steps;
-	return first?.do === 'open' && first.screen === 'teamRoom' && first.at === 0;
+/**
+ * Whether step 0 is opened before recording: `open teamRoom` at 0 s, on a store whose Room has
+ * posts. Only then does the window place a marker of its own, by auto-read on that open
+ * (room-auto-read.ts); a Room with no posts rightly stays at "No read marker yet." (Roger #92762).
+ */
+export function opensBeforeRecording(script: Pick<Script, 'steps' | 'store'>): boolean {
+	const [first] = script.steps;
+	return (
+		first?.do === 'open' &&
+		first.screen === 'teamRoom' &&
+		first.at === 0 &&
+		script.store.room.length > 0
+	);
 }
 
 /** The read status's text from its markup, or '' when it isn't in the page. */

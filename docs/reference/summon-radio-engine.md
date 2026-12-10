@@ -130,9 +130,10 @@ status line, through a real session the window starts, and no provider runs. Eve
   screen readers. On that element only, an `aria-label` equal to its `title` is counted the same
   way; any other `aria-label` holding a path fails. A failure names the form by its position and
   the element that holds it, never the path.
-- When step 0 is `open teamRoom` at 0 s, the player runs it before recording. It then waits, for
-  at most 10 s, until the Room's read status reads "Read through #N · …". The page's first "No
-  read marker yet." and the window's startup "outside readable history" line both keep it waiting,
+- When step 0 is `open teamRoom` at 0 s and the store's Room has posts, the player runs it before
+  recording: auto-read then places the window's first marker. It waits, for at most 10 s, until
+  the Room's read status reads "Read through #N · …". The page's first "No read marker yet." and
+  the window's startup "outside readable history" line both keep it waiting,
   and a timeout names the last status read. Recording starts on the settled Room, and
   `results.json` marks the step `"prerecord": true`, since no frame shows its click.
 - The player reaches the window only through its DevTools allowlist. The one read it adds is

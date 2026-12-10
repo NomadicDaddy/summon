@@ -134,7 +134,7 @@ try {
 	// A take that opens the Room first does so before recording, once its status settles (r5.6).
 	const [first] = script.steps;
 	let early: StepRecord | undefined;
-	if (take && first && opensBeforeRecording(script.steps)) {
+	if (take && first && opensBeforeRecording(script)) {
 		early = await openBeforeRecording(cdp, first, { run: live, expected: plan.steps[0] });
 		await checkStep(cdp, take, 'step 0 (open)');
 	}

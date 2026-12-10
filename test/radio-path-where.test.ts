@@ -122,7 +122,7 @@ test('the player finds 8.3 forms inside its cleanup, and never prints the raw ru
 	expect(source.lastIndexOf('await openBeforeRecording(')).toBe(openAt);
 	expect(openAt).toBeGreaterThan(source.indexOf('await startTake('));
 	expect(openAt).toBeLessThan(source.indexOf("cdp.send('Page.startScreencast'"));
-	expect(source).toContain('take && first && opensBeforeRecording(script.steps)');
+	expect(source).toContain('take && first && opensBeforeRecording(script)');
 	const loopAt = source.indexOf('for (const [index, step] of script.steps.entries())');
 	expect(source.indexOf('if (index === 0 && early)', loopAt)).toBeLessThan(
 		source.indexOf('await runStep(', loopAt),
