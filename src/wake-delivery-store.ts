@@ -272,13 +272,20 @@ export async function wakeDeliveryStatus(name: string, nonce: string) {
 		...compact(value),
 		...(await wakeFailureProjection(value)),
 	}));
-	// Reconcile older evidence on explicit inspection only. The receiver's live scan
-	// and retry timer never read those outcomes or wait for their locks.
+	const olderUnreconciled = await reconcileReadWakeOutcomes(name, nonce);
+	return olderUnreconciled ? { ...status, olderUnreconciled } : status;
+}
+
+/** Reconcile read evidence after a committed checkpoint or during explicit status inspection. */
+export async function reconcileReadWakeOutcomes(name: string, currentNonce?: string) {
+	let failed = 0;
 	for (const entry of await unresolvedWakeIndex(name)) {
-		if (entry.nonce !== nonce)
-			await lockedOutcome(name, entry.nonce, entry.id).catch(() => undefined);
+		if (entry.nonce === currentNonce) continue;
+		await lockedOutcome(name, entry.nonce, entry.id).catch(() => {
+			failed++;
+		});
 	}
-	return status;
+	return failed;
 }
 
 /** Diagnostics must not reconcile outcomes or write an index while gathering a bundle. */

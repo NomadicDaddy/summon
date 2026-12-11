@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { RoomNoticeTiming } from '../src/wake-part.ts';
 
 import { checkpointHash } from '../src/checkpoint-package-model.ts';
+import { checkpoint } from '../src/checkpoint.ts';
 import { prepareLocalRoomNotice } from '../src/local-room-live.ts';
 import { appendLocalEvent } from '../src/local-room.ts';
 import { atomicWrite } from '../src/mail-files.ts';
@@ -18,6 +19,7 @@ import {
 	wakeDeliveryStatus,
 } from '../src/wake-delivery-store.ts';
 import { deliverWakeParts } from '../src/wake-delivery.ts';
+import { wakeErrors } from '../src/wake-errors.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
 let fixture: Awaited<ReturnType<typeof mailHarness>>;
@@ -240,7 +242,7 @@ test('receiver retry timers follow 2, 5, 15, then 60 seconds without an early re
 	}
 });
 
-test('an interrupted attempted outcome survives receiver replacement without repeating input', async () => {
+test('an interrupted wake never repeats in its launch and settles after a later checkpoint', async () => {
 	await sendHuman('crash control');
 	const part = await prepareLocalRoomNotice('alpha', 'outcome-fixture');
 	if (!part) throw new Error('Missing positive control.');
@@ -278,13 +280,42 @@ test('an interrupted attempted outcome survives receiver replacement without rep
 	expect((await wakeDeliveryStatus('alpha', 'outcome-fixture')).total).toBe(1);
 	expect((await wakeDeliveryStatus('alpha', 'replacement-fixture')).total).toBe(0);
 	expect(await unresolvedWakeIndex('alpha')).toContainEqual({ id, nonce: 'outcome-fixture' });
-	expect((await fixture.run(['--room', 'ack', '1'], 'alpha')).code).toBe(0);
-	expect((await wakeDeliveryStatus('alpha', 'replacement-fixture')).total).toBe(0);
+	process.env.SUMMON_NONCE = 'replacement-fixture';
+	const page = await checkpoint();
+	const final = await checkpoint(String(page.receipt));
+	expect(final.package).toHaveProperty('phase', 'final');
+	expect(await unresolvedWakeIndex('alpha')).toContainEqual({ id, nonce: 'outcome-fixture' });
+	await checkpoint(String(final.receipt));
 	expect(await unresolvedWakeIndex('alpha')).not.toContainEqual({ id, nonce: 'outcome-fixture' });
 	expect(await loadWakeOutcome('alpha', 'outcome-fixture', id)).toHaveProperty(
 		'state',
 		'acknowledged',
 	);
+});
+
+test('unreadable earlier wake outcomes stay retained and are reported without failing checkpoint', async () => {
+	await sendHuman('room post');
+	const original = 'outcome-fixture';
+	await send(original, () => {
+		throw new Error('uncertain send');
+	});
+	const entry = (await unresolvedWakeIndex('alpha'))[0];
+	if (!entry) throw new Error('Missing uncertain outcome.');
+	await atomicWrite(outcomePath('alpha', entry.id), 'corrupt');
+	process.env.SUMMON_NONCE = 'replacement-fixture';
+	const page = await checkpoint();
+	const final = await checkpoint(String(page.receipt));
+	await checkpoint(String(final.receipt));
+	expect(await Bun.file(join(fixture.records, 'runtime/alpha/room.cursor')).text()).toBe('1');
+	expect(await unresolvedWakeIndex('alpha')).toEqual([entry]);
+	const error = (await wakeErrors('alpha')).find(
+		({ stage }) => stage === 'wake outcome reconciliation',
+	);
+	expect(error?.certainty).toBe('not-sent');
+	expect(await wakeDeliveryStatus('alpha', 'replacement-fixture')).toMatchObject({
+		total: 0,
+		olderUnreconciled: 1,
+	});
 });
 
 test('foreign or corrupt outcome storage prevents input and never leaks its contents', async () => {

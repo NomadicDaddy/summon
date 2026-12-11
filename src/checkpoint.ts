@@ -26,9 +26,12 @@ import { ackLocalRoom, localAgent } from './local-room-access.ts';
 import { locked, optionalText } from './mail-files.ts';
 import { recordRead } from './mail-read.ts';
 import { recoverReadProjections } from './mail-sent-status.ts';
+import { NotificationNotSentError } from './notification-delivery.ts';
 import { storageRoot } from './store.ts';
 import { lockTelegramConfiguration } from './telegram-api.ts';
 import { ackRoom } from './telegram.ts';
+import { reconcileReadWakeOutcomes } from './wake-delivery-store.ts';
+import { recoverWakeError, retainWakeError } from './wake-errors.ts';
 
 function receiptError(kind: 'Invalid' | 'Unknown'): Error {
 	return new Error(
@@ -77,6 +80,18 @@ async function acknowledge(
 	}
 	state.lastAck = token;
 	await saveCheckpointState(name, state);
+	if (!page) {
+		const failed = await reconcileReadWakeOutcomes(name, process.env.SUMMON_NONCE).catch(
+			() => 1,
+		);
+		if (failed)
+			await retainWakeError(
+				name,
+				'wake outcome reconciliation',
+				new NotificationNotSentError('Earlier wake outcomes could not be reconciled.'),
+			).catch(() => undefined);
+		else await recoverWakeError(name, 'wake outcome reconciliation').catch(() => undefined);
+	}
 }
 
 /** Page receipts cover exactly delivered bytes; only the final receipt commits frozen cursors. */
