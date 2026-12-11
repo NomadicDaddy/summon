@@ -2,6 +2,7 @@ import { readAutoHeadDownSetting, saveAutoHeadDownSetting } from './auto-head-do
 import { claudeDelivery, type ClaudeDelivery, setClaudeDelivery } from './claude-delivery.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { operatorOnly } from './mail-identity.ts';
+import { loadAgent, slugFor } from './store.ts';
 import { teamWindowRuntime } from './team-startup.ts';
 
 export interface TeamSettings {
@@ -18,14 +19,18 @@ export interface TeamSettings {
 	/** Operator-only switch; an unaudited or missing setting is always off. */
 	autoHeadDown: boolean;
 	autoHeadDownRevision: number;
+	roomWakeFaultRecipient?: string;
 }
 
-type WindowSettings = Pick<TeamSettings, 'autoHold' | 'holdSeconds' | 'wakeOnMention'>;
+type WindowSettings = Pick<
+	TeamSettings,
+	'autoHold' | 'holdSeconds' | 'wakeOnMention' | 'roomWakeFaultRecipient'
+>;
 
 const HOLD_SECONDS_MIN = 5;
 const HOLD_SECONDS_MAX = 600;
 const WINDOW_DEFAULTS: WindowSettings = { autoHold: true, holdSeconds: 30, wakeOnMention: true };
-const WINDOW_KEYS = Object.keys(WINDOW_DEFAULTS);
+const WINDOW_KEYS = [...Object.keys(WINDOW_DEFAULTS), 'roomWakeFaultRecipient'];
 
 function settingsPath(): string {
 	return teamWindowRuntime('settings.json');
@@ -38,6 +43,12 @@ function validate(value: unknown): Partial<WindowSettings> {
 	if (Object.keys(settings).some((key) => !WINDOW_KEYS.includes(key)))
 		throw new Error('Invalid team settings.');
 	const stored: Partial<WindowSettings> = {};
+	if (settings.roomWakeFaultRecipient !== undefined) {
+		if (typeof settings.roomWakeFaultRecipient !== 'string')
+			throw new Error('Enter a registered seat name for Room wake faults.');
+		const recipient = settings.roomWakeFaultRecipient.trim();
+		stored.roomWakeFaultRecipient = recipient ? slugFor(recipient) : '';
+	}
 	if (settings.wakeOnMention !== undefined) {
 		if (typeof settings.wakeOnMention !== 'boolean')
 			throw new Error('Invalid mention setting.');
@@ -74,6 +85,11 @@ export async function readWakeOnMention(): Promise<boolean> {
 	return (await readWindowSettings()).wakeOnMention ?? WINDOW_DEFAULTS.wakeOnMention;
 }
 
+export async function readRoomWakeFaultRecipient(): Promise<string | undefined> {
+	operatorOnly();
+	return (await readWindowSettings()).roomWakeFaultRecipient || undefined;
+}
+
 export async function readTeamSettings(): Promise<TeamSettings> {
 	operatorOnly();
 	const auto = await readAutoHeadDownSetting();
@@ -100,6 +116,8 @@ export async function saveTeamSettings(value: unknown): Promise<TeamSettings> {
 		throw new Error('Auto head-down must be changed by itself.');
 	// Both parts are checked before either is written, so a refused change alters nothing.
 	const changed = Object.keys(window).length === 0 ? undefined : validate(window);
+	if (changed?.roomWakeFaultRecipient && !(await loadAgent(changed.roomWakeFaultRecipient)))
+		throw new Error('Enter a registered seat name for Room wake faults.');
 	if (delivery !== undefined && delivery !== 'checkpoint' && delivery !== 'live')
 		throw new Error('Invalid Claude delivery mode.');
 	// Merged under the store's lock, so two controls saving at once keep each other's keys.

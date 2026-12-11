@@ -525,6 +525,19 @@
 						</p>
 						<h3 class="maint-group">Interruptions</h3>
 						<label class="maint-setting">
+							Room wake fault recipient
+							<input
+								id="maint-room-wake-recipient"
+								type="text"
+								maxlength="64"
+								aria-describedby="maint-room-wake-recipient-hint"
+							/>
+						</label>
+						<p class="maint-hint" id="maint-room-wake-recipient-hint">
+							Enter a registered seat name to send it a copy of each Room wake fault.
+							Leave blank to show faults in the Team Window only.
+						</p>
+						<label class="maint-setting">
 							<input
 								id="maint-auto-hold"
 								type="checkbox"

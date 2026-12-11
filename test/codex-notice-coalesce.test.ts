@@ -257,12 +257,27 @@ test('a gap-only post stays unread after hold release and is never automatically
 	await cycle();
 	expect(await cursor()).toBe(String(reachable.id));
 	expect(sent).toHaveLength(1);
+	await atomicWrite(
+		join(fixture.records, 'settings/room-wake.json'),
+		JSON.stringify({
+			version: 1,
+			routineRecipients: ['alpha'],
+		}),
+	);
+	const routine = await appendLocalEvent({
+		sender: { kind: 'agent', id: 'beta' },
+		text: 'Routine Room chatter.',
+		replyTo: null,
+		source: 'local',
+	});
+	await cycle();
+	expect(sent).toHaveLength(1);
 	const later = await operatorPost('Fresh addressed work.');
 	await cycle();
 	expect(sent).toHaveLength(2);
 	expect(sent[1]).toContain(`#${later.id}`);
 	const page = await checkpoint();
-	expect(page.room).toMatchObject({ events: [gap, later] });
+	expect(page.room).toMatchObject({ events: [gap, routine, later] });
 	const pageFinal = await checkpoint(String(page.receipt));
 	await checkpoint(String(pageFinal.receipt), true);
 	const stalePrompt = await checkpoint();

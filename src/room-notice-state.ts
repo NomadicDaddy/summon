@@ -62,11 +62,6 @@ export async function localNotice(path: string): Promise<LocalNotice> {
 
 export const holdBound = (notice: LocalNotice): number => notice.holdThrough ?? notice.through;
 
-export async function roomNoticeEvidence(name: string, nonce: string) {
-	const { state, through, queuedAt, submission } = await localNotice(noticePath(name, nonce));
-	return { state, through, queuedAt, submission };
-}
-
 export async function updateNotice(
 	path: string,
 	update: (previous: LocalNotice) => LocalNotice | undefined | Promise<LocalNotice | undefined>,

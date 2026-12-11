@@ -22,12 +22,14 @@ const settings = {
 	autoHold: true,
 	claudeDelivery: 'checkpoint',
 	holdSeconds: 30,
+	roomWakeFaultRecipient: 'alpha',
 	wakeOnMention: true,
 };
 
 function setup(read: () => Promise<typeof settings>) {
 	const boxes = [new Control(), new Control(), new Control(), new Control()] as const;
 	const countdown = new Control();
+	const faultRecipient = new Control();
 	const values = new Control();
 	const status = new Control();
 	const elements = new Map([
@@ -36,6 +38,7 @@ function setup(read: () => Promise<typeof settings>) {
 		['maint-auto-hold', boxes[2]],
 		['maint-auto-head-down', boxes[3]],
 		['maint-hold-seconds', countdown],
+		['maint-room-wake-recipient', faultRecipient],
 		['maint-team-values', values],
 		['maint-team-load-status', status],
 	]);
@@ -76,7 +79,8 @@ function setup(read: () => Promise<typeof settings>) {
 	return {
 		boxes,
 		countdown,
-		controls: [...boxes, countdown],
+		faultRecipient,
+		controls: [...boxes, countdown, faultRecipient],
 		load,
 		saves,
 		saving: () => saving,
@@ -101,6 +105,7 @@ test('Team values are hidden and disabled until the saved settings arrive', asyn
 	expect(fixture.controls.every((control) => !control.disabled)).toBe(true);
 	expect(fixture.boxes.map((box) => box.checked)).toEqual([true, false, true, true]);
 	expect(fixture.countdown.value).toBe('30');
+	expect(fixture.faultRecipient.value).toBe('alpha');
 });
 
 test('a failed reload keeps Team settings disabled until a successful retry', async () => {
@@ -135,12 +140,19 @@ test('a failed reload keeps Team settings disabled until a successful retry', as
 		new Error('Save refused'),
 	);
 	expect(fixture.countdown.value).toBe('30');
+	fixture.faultRecipient.value = 'missing';
+	fixture.faultRecipient.dispatchEvent(new Event('change'));
+	expect(await fixture.saving().catch((error: unknown) => error)).toEqual(
+		new Error('Save refused'),
+	);
+	expect(fixture.faultRecipient.value).toBe('alpha');
 	expect(fixture.saves).toEqual([
 		{ wakeOnMention: false },
 		{ claudeDelivery: 'live' },
 		{ autoHold: false },
 		{ autoHeadDown: false },
 		{ holdSeconds: 90 },
+		{ roomWakeFaultRecipient: 'missing' },
 	]);
 
 	refuseRead = true;

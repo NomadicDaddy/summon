@@ -168,7 +168,12 @@ export async function prepareLocalRoomNotice(
 			);
 		return;
 	}
-	if (causes.length === 0 && !(await receivesRoutineRoom(name))) {
+	const unreadGap =
+		coalesceQueued &&
+		previous.state === 'queued' &&
+		holdBound(previous) < previous.through &&
+		read < previous.through;
+	if (causes.length === 0 && (unreadGap || !(await receivesRoutineRoom(name)))) {
 		explain('not-addressed');
 		return;
 	}

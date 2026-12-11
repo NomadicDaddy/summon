@@ -10,11 +10,12 @@ import { communicationState } from '../communication-state.ts';
 import { cachedLocalEvents } from '../local-room.ts';
 import { atomicWrite, optionalText } from '../mail-files.ts';
 import { sendMessage } from '../mailbox.ts';
-import { roomNoticeEvidence } from '../room-notice-state.ts';
 import { roomWakeImmediate } from '../room-wake.ts';
 import { appendRuntimeFault, readRuntimeFaults } from '../runtime-faults.ts';
+import { readRoomWakeFaultRecipient } from '../team-settings.ts';
 import { teamWindowRuntime } from '../team-startup.ts';
 import { latestWakeDecision } from '../wake-decision.ts';
+import { coveringRoomWakeOutcome } from '../wake-delivery-store.ts';
 import { activeWakeReadBoundary, wakeRoomReadThrough } from '../wake-read-boundary.ts';
 
 const ageMs = 15 * 60_000;
@@ -25,6 +26,9 @@ const episode = z
 		nonce: z.string(),
 		target: z.number(),
 		slug: z.string(),
+		name: z.string(),
+		condition: z.enum(['waiting', 'checkpoint', 'submitted', 'uncertain', 'unknown']),
+		recipient: z.string().optional(),
 		detail: z.string().max(1000),
 		body: z.string().max(2000).optional(),
 	})
@@ -57,26 +61,39 @@ async function inspect(
 			roomWakeImmediate(slug, [event], own),
 	);
 	if (!oldest || now - Date.parse(oldest.at) < ageMs) return;
-	const notice = await roomNoticeEvidence(slug, nonce);
-	const packet = await activeWakeReadBoundary(slug, Date.parse(session.launch.since));
-	const decision = await latestWakeDecision(slug, nonce).catch(() => undefined);
+	const [delivery, packet, decision] = await Promise.all([
+		coveringRoomWakeOutcome(slug, nonce, oldest.id).catch(() => null),
+		activeWakeReadBoundary(slug, Date.parse(session.launch.since)).catch(() => undefined),
+		latestWakeDecision(slug, nonce).catch(() => undefined),
+	]);
 	const covering =
 		packet && packet.sources.room.from < oldest.id && packet.sources.room.through >= oldest.id;
-	const coveringNotice = notice.through >= oldest.id && notice.state === 'queued';
-	if (coveringNotice && notice.queuedAt !== undefined && now - notice.queuedAt < ageMs) return;
-	const condition = covering
+	const condition: Episode['condition'] = covering
+		? 'checkpoint'
+		: delivery === null
+			? 'unknown'
+			: delivery?.state === 'provider-submitted'
+				? 'submitted'
+				: delivery?.state === 'uncertain'
+					? 'uncertain'
+					: 'waiting';
+	const evidence = covering
 		? `checkpoint ${packet.id} in progress through #${packet.sources.room.through}`
-		: coveringNotice
-			? `Room notice through #${notice.through} submitted, awaiting committed read`
-			: notice.through >= oldest.id && ['attempted', 'failed'].includes(notice.state)
-				? `Room notice through #${notice.through} has an uncertain submission`
-				: 'no covering Room notice submitted';
+		: delivery === null
+			? 'Room delivery evidence unavailable'
+			: delivery?.state === 'provider-submitted'
+				? `Room notice through #${delivery.through} submitted, awaiting committed read`
+				: delivery?.state === 'uncertain'
+					? `Room notice through #${delivery.through} has an uncertain submission`
+					: 'no covering Room notice submitted';
 	const check = decision
 		? `${decision.check.stage} / ${decision.check.result} at ${new Date(decision.lastAt).toISOString()}`
 		: 'absent';
 	return {
 		target: oldest.id,
-		detail: `${slug} has addressed Room work at #${oldest.id}, waiting at least 15 minutes. Committed through #${committed}; ${condition}. Latest receiver decision: ${check}.`,
+		condition,
+		freshSubmission: delivery?.state === 'provider-submitted' && now - delivery.at < ageMs,
+		detail: `${slug} has addressed Room work at #${oldest.id}, waiting at least 15 minutes. Committed through #${committed}. ${evidence}. Latest receiver decision: ${check}.`,
 	};
 }
 
@@ -84,7 +101,8 @@ async function inspect(
 export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void) {
 	const path = teamWindowRuntime('room-wake-alarm.json');
 	let lastScan = 0;
-	const displayed = new Set<string>();
+	const displayed = new Map<string, string>();
+	const reported = new Set<string>();
 	const closing = () => team.closing;
 	return async (
 		loadAgents: () => Promise<readonly TeamAgent[]>,
@@ -96,6 +114,7 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 		const state: Episodes = raw
 			? episodes.parse(JSON.parse(raw) as unknown)
 			: { active: {}, outbox: {} };
+		const recipient = await readRoomWakeFaultRecipient().catch(() => null);
 		const active = new Map(Object.entries(state.active));
 		const outbox = new Map(Object.entries(state.outbox));
 		const running = new Set<string>();
@@ -143,12 +162,19 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 			)
 				continue;
 			let pending = active.get(slug);
-			if (pending?.target !== observed.target) {
+			const { freshSubmission, ...diagnosis } = observed;
+			if (pending?.target === observed.target) {
+				pending = { ...pending, ...diagnosis, name: agent.name };
+				active.set(slug, pending);
+			} else {
+				if (freshSubmission) continue;
 				pending = {
-					...observed,
+					...diagnosis,
 					slug,
+					name: agent.name,
 					nonce: session.launch.nonce,
 					id: randomUUID(),
+					...(recipient ? { recipient } : {}),
 				};
 				active.set(slug, pending);
 				outbox.set(pending.id, pending);
@@ -160,41 +186,61 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 			for (const slug of active.keys()) if (!running.has(slug)) active.delete(slug);
 		for (const pending of outbox.values()) {
 			if (closing() || (await communicationState()).paused) break;
-			display(pending, show, displayed);
+			if (!displayed.has(pending.id)) display(pending, show, displayed);
 			try {
-				await publish(pending, team.startedAt, save);
+				await publish(pending, team.startedAt, recipient, save);
 				outbox.delete(pending.id);
 				await save();
 			} catch {
 				// One unavailable copy cannot prevent the other seats' alerts.
-				team.error(
-					'Room wake alarm mail or fault retention is unavailable.',
-					pending.slug,
-					source,
-				);
+				if (!reported.has(pending.id)) {
+					reported.add(pending.id);
+					team.error(
+						`The Window couldn't record or send the missed-notice alert for ${pending.name}. It will try again.`,
+						pending.slug,
+						source,
+					);
+				}
 			}
 		}
 		const retained = new Set([...active.values(), ...outbox.values()].map(({ id }) => id));
-		for (const id of displayed) if (!retained.has(id)) displayed.delete(id);
+		for (const id of displayed.keys()) if (!retained.has(id)) displayed.delete(id);
+		for (const id of reported) if (!outbox.has(id)) reported.delete(id);
 		if (raw !== serialize() && (raw || retained.size)) await save();
 	};
 }
 
 const alertText = (pending: Episode) => `${pending.detail} Episode ${pending.id}.`;
 
-function display(pending: Episode, show: (event: TeamEvent) => void, displayed: Set<string>) {
-	if (displayed.has(pending.id)) return;
+function display(
+	pending: Episode,
+	show: (event: TeamEvent) => void,
+	displayed: Map<string, string>,
+) {
+	const action =
+		pending.condition === 'checkpoint'
+			? 'Their checkpoint is still open. Check whether they can finish it.'
+			: pending.condition === 'submitted'
+				? 'A notice was sent. Check whether their window is responding.'
+				: 'Their notices may not be arriving. Check whether their window is responding.';
+	const message = `${pending.name} has Room posts waiting for at least 15 minutes (oldest #${pending.target}). ${action}`;
+	if (displayed.get(pending.id) === message) return;
 	show({
 		type: 'error',
 		slug: pending.slug,
 		source,
-		message: alertText(pending),
+		message,
 		diagnosticHandled: true,
 	});
-	displayed.add(pending.id);
+	displayed.set(pending.id, message);
 }
 
-async function publish(pending: Episode, startedAt: string, save: () => Promise<void>) {
+async function publish(
+	pending: Episode,
+	startedAt: string,
+	recipient: string | undefined | null,
+	save: () => Promise<void>,
+) {
 	const slug = pending.slug;
 	const text = alertText(pending);
 	if (!pending.body) {
@@ -207,5 +253,12 @@ async function publish(pending: Episode, startedAt: string, save: () => Promise<
 		pending.body = `Team Window wake alarm. Runtime fault ${fault.id}.\n${text}`;
 		await save();
 	}
-	await sendMessage('jeb', 'jeb', pending.body, { id: pending.id, replaySafe: true });
+	if (recipient === null && pending.recipient)
+		throw new Error('Room wake fault routing is unavailable.');
+	if (
+		recipient &&
+		recipient === pending.recipient &&
+		recipient === (await readRoomWakeFaultRecipient())
+	)
+		await sendMessage(slug, recipient, pending.body, { id: pending.id, replaySafe: true });
 }

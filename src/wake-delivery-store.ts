@@ -9,6 +9,7 @@ import { ownMailbox } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
 import { retainedText } from './retained-files.ts';
 import { unresolvedWakeIndex, updateWakeIndex } from './wake-delivery-index.ts';
+import { retainWakeError } from './wake-errors.ts';
 import { wakeFailureProjection } from './wake-failure.ts';
 import { wakeTargetRead } from './wake-read-proof.ts';
 
@@ -77,6 +78,10 @@ const outcomeSchema = z
 export type WakeOutcome = z.infer<typeof outcomeSchema>;
 const pointerPath = (name: string, nonce: string): string =>
 	join(runtimePath(name), `${nonce}.wake-delivery`);
+const roomSubmissionPath = (name: string, nonce: string): string =>
+	join(runtimePath(name), `${nonce}.room-wake-delivery`);
+const roomBound = (value: WakeOutcome | undefined): number =>
+	value?.targets.find(({ source, key }) => source === 'room' && key === 'local')?.through ?? 0;
 export const outcomePath = (name: string, id: string): string =>
 	join(runtimePath(name), 'wake-deliveries', `${hash.parse(id)}.json`);
 
@@ -121,12 +126,69 @@ export async function saveWakeOutcome(value: WakeOutcome, latest = true): Promis
 	if (Buffer.byteLength(raw) > 1_500_000)
 		throw new Error('Wake delivery inventory exceeds its storage bound.');
 	await atomicWrite(outcomePath(value.owner, value.id), raw);
+	if (value.state === 'provider-submitted' && roomBound(value) > 0)
+		await retainRoomSubmission(value).catch(() =>
+			retainWakeError(
+				value.owner,
+				'wake decision persistence',
+				new Error('Submitted Room wake evidence could not be indexed.'),
+			).catch(() => undefined),
+		);
 	await updateWakeIndex(
 		value.owner,
 		{ id: value.id, nonce: value.nonce },
 		['attempted', 'not-sent', 'uncertain'].includes(value.state),
 	);
 	if (latest) await atomicWrite(pointerPath(value.owner, value.nonce), value.id);
+}
+
+async function retainRoomSubmission(value: WakeOutcome): Promise<void> {
+	const path = roomSubmissionPath(value.owner, value.nonce);
+	await locked(`${path}.lock`, async () => {
+		const prior = await pointerOutcome(value.owner, value.nonce, path);
+		if (roomBound(prior) <= roomBound(value)) await atomicWrite(path, value.id);
+	});
+}
+
+async function pointerOutcome(name: string, nonce: string, path: string) {
+	const id = await optionalText(path);
+	if (id === undefined) return;
+	if (!hash.safeParse(id).success) throw new Error('Invalid wake delivery pointer.');
+	return loadWakeOutcome(name, nonce, id);
+}
+
+/** The highest known Room coverage survives later mail and Room marker writes. */
+export async function coveringRoomWakeOutcome(name: string, nonce: string, target: number) {
+	ownMailbox(name);
+	if (!/^[a-z0-9-]+$/i.test(nonce)) throw new Error('Invalid launch nonce.');
+	const [room, latest] = await Promise.all([
+		pointerOutcome(name, nonce, roomSubmissionPath(name, nonce)),
+		pointerOutcome(name, nonce, pointerPath(name, nonce)),
+	]);
+	const delivered = [room, latest].find(
+		(value) => value?.state === 'provider-submitted' && roomBound(value) >= target,
+	);
+	if (delivered)
+		return {
+			state: 'provider-submitted' as const,
+			through: roomBound(delivered),
+			at: Date.parse(delivered.updatedAt),
+		};
+	for (const entry of await unresolvedWakeIndex(name)) {
+		if (entry.nonce !== nonce) continue;
+		const pending = await loadWakeOutcome(name, nonce, entry.id);
+		if (
+			pending &&
+			(pending.state === 'attempted' || pending.state === 'uncertain') &&
+			roomBound(pending) >= target
+		)
+			return {
+				state: 'uncertain' as const,
+				through: roomBound(pending),
+				at: Date.parse(pending.updatedAt),
+			};
+	}
+	return;
 }
 
 function validIdentity(value: WakeOutcome): boolean {

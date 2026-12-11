@@ -168,9 +168,17 @@ export function setupTeamSettings(
 	const autoHold = get('maint-auto-hold') as HTMLInputElement;
 	const autoHeadDown = get('maint-auto-head-down') as HTMLInputElement;
 	const holdSeconds = get('maint-hold-seconds') as HTMLInputElement;
+	const faultRecipient = get('maint-room-wake-recipient') as HTMLInputElement;
 	const values = get('maint-team-values');
 	const status = get('maint-team-load-status');
-	const controls = [wakeMentions, claudeLive, autoHold, autoHeadDown, holdSeconds];
+	const controls = [
+		wakeMentions,
+		claudeLive,
+		autoHold,
+		autoHeadDown,
+		holdSeconds,
+		faultRecipient,
+	];
 	let loaded = false;
 	let busy = false;
 	const updateDisabled = (): void => {
@@ -215,6 +223,21 @@ export function setupTeamSettings(
 			}
 		});
 	});
+	let savedRecipient = '';
+	faultRecipient.addEventListener('change', () => {
+		if (faultRecipient.disabled) return;
+		const requested = faultRecipient.value.trim();
+		run(async () => {
+			try {
+				const settings = await window.team.saveSettings({
+					roomWakeFaultRecipient: requested,
+				});
+				savedRecipient = settings.roomWakeFaultRecipient ?? '';
+			} finally {
+				faultRecipient.value = savedRecipient;
+			}
+		});
+	});
 	return {
 		apply: async (): Promise<void> => {
 			loaded = false;
@@ -230,6 +253,8 @@ export function setupTeamSettings(
 				autoHeadDown.checked = settings.autoHeadDown;
 				savedSeconds = String(settings.holdSeconds);
 				holdSeconds.value = savedSeconds;
+				savedRecipient = settings.roomWakeFaultRecipient ?? '';
+				faultRecipient.value = savedRecipient;
 			} catch (error: unknown) {
 				status.textContent = 'Team settings could not be loaded.';
 				throw error;
