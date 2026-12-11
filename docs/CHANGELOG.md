@@ -31,6 +31,26 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   `ryan-2min.json` the seats give fuller replies, the team is `task-mackerel`, and Dex confirms
   the ship a few seconds before the take ends.
 
+## [1.2.43] - 2026-12-10
+
+### Added
+
+- The Team Window warns when an idle seat has had addressed Room work waiting for 15 minutes.
+  Team Settings can send a copy of the fault to a registered seat.
+- Mail status and support bundles show why the receiver sent, held, or skipped a notice.
+
+### Changed
+
+- The relaunch notice reminds seats to continue their standing duties during the readiness check.
+
+### Fixed
+
+- A Codex seat can receive new Room notices after it finishes a checkpoint that was frozen before
+  newer posts arrived. Those posts remain available in the Room for the next checkpoint.
+- Wake delivery status counts unresolved notices from the current launch. A completed checkpoint
+  also settles notices from earlier launches when their work has been read and reports notices it
+  can't check.
+
 ## [1.2.42] - 2026-12-10
 
 ### Fixed
