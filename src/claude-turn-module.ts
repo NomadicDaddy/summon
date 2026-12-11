@@ -1,29 +1,47 @@
 /** This module runs in Claude's mod engine. It preserves every event and core result. */
 export const claudeTurnModule = String.raw`
-function report($, state, kind, turn, completed, draft) {
+async function attach($, state, url, key, session, recoverFrom) {
+	const response = await $.http.fetch(url.replace(/\/turn$/, '/attach'), {
+		method: 'POST', headers: { Authorization: 'Bearer ' + key },
+		body: JSON.stringify({ session, recoverFrom }),
+	});
+	if (!response.ok) throw new Error('Summon native attachment was refused');
+	const epoch = JSON.parse(response.text).epoch;
+	if (!Number.isSafeInteger(epoch) || epoch < 1)
+		throw new Error('Summon native attachment is invalid');
+	state.epoch = epoch;
+	state.sequence = 0;
+	state.detached = false;
+}
+function report($, state, kind, turn, completed, draft, options = {}) {
 	const task = state.pending.then(async () => {
 		const url = await $.env.get('SUMMON_CLAUDE_TURN_URL');
 		const key = await $.env.get('SUMMON_CLAUDE_TURN_KEY');
 		const session = await $.session.id();
 		if (!url || !key) throw new Error('Summon native observation is unavailable');
+		const idle = options.idle;
+		if (idle && !(await idle.valid(session))) return;
 		if (state.epoch === null || kind === 'attach') {
-			const attached = await $.http.fetch(url.replace(/\/turn$/, '/attach'), {
-				method: 'POST', headers: { Authorization: 'Bearer ' + key },
-				body: JSON.stringify({ session }),
-			});
-			if (!attached.ok) throw new Error('Summon native attachment was refused');
-			const epoch = JSON.parse(attached.text).epoch;
-			if (!Number.isSafeInteger(epoch) || epoch < 1)
-				throw new Error('Summon native attachment is invalid');
-			state.epoch = epoch;
-			state.sequence = 0;
+			await attach($, state, url, key, session);
+			if (idle && !(await idle.valid(session))) return;
 		}
-		const ordinal = ++state.sequence;
-		const response = await $.http.fetch(url, {
-			method: 'POST', headers: { Authorization: 'Bearer ' + key },
-			body: JSON.stringify({ session, epoch: state.epoch, sequence: ordinal, kind, turn, completed, draft }),
-		});
-		if (!response.ok) throw new Error('Summon native observation was refused');
+		const hasDraft = typeof draft === 'function' ? await draft() : draft;
+		async function send() {
+			const ordinal = ++state.sequence;
+			const response = await $.http.fetch(url, {
+				method: 'POST', headers: { Authorization: 'Bearer ' + key },
+				body: JSON.stringify({
+					session, epoch: state.epoch, sequence: ordinal, kind, turn,
+					completed, draft: hasDraft, superseded: options.superseded,
+				}),
+			});
+			if (!response.ok) throw new Error('Summon native observation was refused');
+			if (response.text && JSON.parse(response.text).detached === true) state.detached = true;
+		}
+		if (!state.detached || !idle) await send();
+		if (!state.detached || !idle || !idle.canRecover() || !(await idle.valid(session))) return;
+		await attach($, state, url, key, session, state.epoch);
+		if (idle.canRecover() && await idle.valid(session)) await send();
 	});
 	state.pending = task.catch(() => {});
 	return task;
@@ -31,27 +49,41 @@ function report($, state, kind, turn, completed, draft) {
 export function register(on) {
 	let current = null;
 	let activity = 0;
-	const state = { epoch: null, sequence: 0, pending: Promise.resolve() };
+	let awaitingStart = false;
+	let compacting = 0;
+	const observedTurns = new Set();
+	const state = { epoch: null, sequence: 0, detached: false, pending: Promise.resolve() };
 	on('session.start', async ($, e, next) => {
 		activity++;
 		current = null;
-		const draft = (await $.prompt.read()).text.length !== 0;
-		await report($, state, 'attach', null, false, draft);
+		awaitingStart = false;
+		observedTurns.clear();
+		await report($, state, 'attach', null, false, async () => (await $.prompt.read()).text.length !== 0);
 		return next(e);
 	});
 	on('turn.start', async ($, e, next) => {
 		if (e.agentId !== undefined) return next(e);
 		activity++;
 		current = e.turnId;
-		await report($, state, 'start', e.turnId, false, (await $.prompt.read()).text.length !== 0);
+		awaitingStart = false;
+		observedTurns.add(e.turnId);
+		if (observedTurns.size > 32) observedTurns.delete(observedTurns.values().next().value);
+		await report($, state, 'start', e.turnId, false, async () => (await $.prompt.read()).text.length !== 0);
 		return next(e);
 	});
 	on('turn.complete', async ($, e, next) => {
+		const observed = e.agentId === undefined && observedTurns.delete(e.turnId);
 		const result = await next(e);
-		if (e.agentId !== undefined || current !== e.turnId) return result;
+		if (!observed) return result;
+		const completed = e.reason === 'answer' && !e.isAborted;
+		if (current !== e.turnId) {
+			await report($, state, 'complete', e.turnId, completed, false, { superseded: true })
+				.catch(() => {});
+			return result;
+		}
 		current = null;
-		await report($, state, 'complete', e.turnId, e.reason === 'answer' && !e.isAborted,
-			(await $.prompt.read()).text.length !== 0);
+		await report($, state, 'complete', e.turnId, completed,
+			async () => (await $.prompt.read()).text.length !== 0);
 		return result;
 	});
 	on('prompt.edit', async ($, e, next) => {
@@ -62,6 +94,7 @@ export function register(on) {
 	});
 	on('prompt.submit', async ($, e, next) => {
 		activity++;
+		if (current === null) awaitingStart = true;
 		// Busy submissions can join this turn without another turn.start event.
 		await report($, state, 'submit', current, false, true);
 		return next(e);
@@ -83,31 +116,40 @@ export function register(on) {
 	on('session.compact', async ($, e, next) => {
 		if (e.agentId !== undefined) return next(e);
 		activity++;
-		await report($, state, 'compact-start', current, false, true);
+		compacting++;
 		try {
+			await report($, state, 'compact-start', current, false, true);
 			return await next(e);
 		} finally {
 			// Failed or aborted core compaction must balance its entry without replacing its error.
 			let draft = true;
 			try { draft = (await $.prompt.read()).text.length !== 0; } catch {}
 			try { await report($, state, 'compact-end', current, false, draft); } catch {}
+			compacting--;
 		}
 	});
 	on('session.end', async ($, e, next) => {
 		activity++;
 		current = null;
-		await report($, state, 'end', null, false, true);
+		awaitingStart = false;
+		observedTurns.clear();
+		await report($, state, 'end', null, false, true).catch(() => {});
 		return next(e);
 	});
 	on('classic.Notification', async ($, e, next) => {
+		if (e.notification_type !== 'idle_prompt' || e.agent_id !== undefined ||
+			current !== null || compacting !== 0) return next(e);
 		const observed = activity;
 		const result = await next(e);
-		if (e.notification_type !== 'idle_prompt' || e.agent_id !== undefined || current !== null)
-			return result;
-		if (e.session_id !== await $.session.id()) return result;
-		const draft = (await $.prompt.read()).text.length !== 0;
-		if (!draft && observed === activity && current === null)
-			await report($, state, 'idle', null, false, false);
+		const stillIdle = () => observed === activity && current === null && compacting === 0;
+		await report($, state, 'idle', null, false, false, {
+			idle: {
+				canRecover: () => !awaitingStart,
+				valid: async (session) => e.session_id === session && stillIdle() &&
+					(await $.prompt.read()).text.length === 0 && stillIdle() &&
+					session === await $.session.id() && stillIdle(),
+			},
+		}).catch(() => {});
 		return result;
 	});
 	on('session.measure', async ($, e, next) => {

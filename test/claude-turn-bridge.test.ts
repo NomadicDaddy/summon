@@ -83,3 +83,24 @@ test('wrong thread or private extra fields invalidate observation; bridge close 
 	await bridge.stop();
 	expect(await claudeNoticeAllowed('alpha', nonce)).toBe(false);
 });
+
+test('an old recovery request cannot replace a newer attachment', async () => {
+	expect((await send(1, 'attach')).status).toBe(204);
+	expect(await (await send(3, 'draft')).json()).toEqual({ detached: true });
+	const attach = (recoverFrom?: number) =>
+		fetch(bridge.env.SUMMON_CLAUDE_TURN_URL.replace(/\/turn$/, '/attach'), {
+			method: 'POST',
+			headers: { authorization: `Bearer ${bridge.env.SUMMON_CLAUDE_TURN_KEY}` },
+			body: JSON.stringify({ session: 'exact', recoverFrom }),
+		});
+	expect(await (await attach()).json()).toEqual({ epoch: 2 });
+	expect((await attach(1)).status).toBe(409);
+	expect(await claudeTurn('alpha', nonce)).toMatchObject({ attached: true, epoch: 2 });
+	await bridge.stop();
+	const connected = await attach(2).then(
+		() => true,
+		() => false,
+	);
+	expect(connected).toBe(false);
+	expect(await claudeNoticeAllowed('alpha', nonce)).toBe(false);
+});

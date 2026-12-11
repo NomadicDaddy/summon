@@ -67,17 +67,37 @@ export async function initializeClaudeTurn(
 }
 
 /** An authenticated module attachment withdraws prior idle before its core can start. */
+export function attachClaudeObserver(
+	name: string,
+	nonce: string,
+	observer: string,
+	thread: string,
+): Promise<number>;
+export function attachClaudeObserver(
+	name: string,
+	nonce: string,
+	observer: string,
+	thread: string,
+	recoverFrom: number | undefined,
+): Promise<number | undefined>;
 export async function attachClaudeObserver(
 	name: string,
 	nonce: string,
 	observer: string,
 	thread: string,
-): Promise<number> {
+	recoverFrom?: number,
+): Promise<number | undefined> {
 	const path = pathFor(name, nonce);
 	return locked(`${path}.lock`, async () => {
 		const state = await claudeTurn(name, nonce);
 		if (!state || state.observer !== observer || state.thread !== thread)
 			throw new Error('Claude attachment belongs to another observer or session.');
+		if (recoverFrom !== undefined) {
+			// A lost response can repeat the same attachment before any observation uses it.
+			if (state.recoveredFrom === recoverFrom && state.attached && state.sequence === 0)
+				return state.epoch;
+			if (state.epoch !== recoverFrom || state.attached || state.phase === 'busy') return;
+		}
 		const epoch = state.epoch + 1;
 		const next = {
 			...withoutRelease(state),
@@ -88,6 +108,7 @@ export async function attachClaudeObserver(
 			phase: 'unknown' as const,
 			turn: null,
 			attached: true,
+			recoveredFrom: recoverFrom,
 			draft: true,
 			compactions: 0,
 		};
@@ -137,7 +158,7 @@ export async function reserveClaudeNotice(
 			await locked(`${path}.lock`, async () => {
 				const current = await claudeTurn(name, nonce);
 				if (current?.generation !== state.generation + 1) return;
-				await atomicWrite(path, JSON.stringify(state));
+				await atomicWrite(path, JSON.stringify({ ...state, sequence: current.sequence }));
 				await traceSwap(
 					path,
 					'notice-restore',
@@ -245,7 +266,7 @@ export async function invalidateClaudeTurn(
 			...withoutRelease(state),
 			emptyEnter: undefined,
 			pendingPaneInput: undefined,
-			phase: 'unknown' as const,
+			phase: phaseAfterDetachment(state),
 			turn: null,
 			attached: false,
 			draft: true,
@@ -261,27 +282,64 @@ export async function invalidateClaudeTurn(
 	});
 }
 
+function phaseAfterDetachment(
+	state: NonNullable<Awaited<ReturnType<typeof claudeTurn>>>,
+): 'busy' | 'unknown' {
+	// A gap cannot cancel a pane submission or a reservation waiting for its native start.
+	return state.phase === 'busy' && state.turn === null && !state.emptyEnter ? 'busy' : 'unknown';
+}
+
 /** Only the owned authenticated bridge supplies this ordered metadata, never an agent status. */
 export async function observeClaudeTurn(
 	name: string,
 	nonce: string,
 	observer: string,
 	input: unknown,
-): Promise<void> {
+): Promise<boolean> {
 	const event = claudeTurnEventSchema.parse(input);
 	const path = pathFor(name, nonce);
-	await locked(`${path}.lock`, async () => {
+	return locked(`${path}.lock`, async () => {
 		const state = await claudeTurn(name, nonce);
-		if (!state || state.observer !== observer) return;
+		if (!state || state.observer !== observer) return false;
 		if (event.session !== state.thread)
 			throw new Error('Claude observation belongs to another session.');
-		if (event.epoch < state.epoch)
-			return traceEvent(path, event, state, state, 'ignored: older attachment epoch');
+		if (event.epoch < state.epoch) {
+			await traceEvent(path, event, state, state, 'ignored: older attachment epoch');
+			return false;
+		}
 		if (event.epoch > state.epoch)
 			throw new Error('Claude observation has an unissued attachment generation.');
-		if (event.sequence <= state.sequence)
-			return traceEvent(path, event, state, state, 'ignored: repeated sequence');
+		if (event.sequence <= state.sequence) {
+			await traceEvent(path, event, state, state, 'ignored: repeated sequence');
+			return !state.attached;
+		}
 		const ordered = event.sequence === state.sequence + 1;
+		if (
+			ordered &&
+			event.kind === 'complete' &&
+			(event.superseded || state.turn !== event.turn)
+		) {
+			// An unclassified native completion still spends provisional Enter-release proof.
+			const next = event.superseded
+				? { ...state, sequence: event.sequence }
+				: {
+						...withoutRelease(state),
+						emptyEnter: undefined,
+						sequence: event.sequence,
+						generation: state.generation + 1,
+					};
+			if (event.completed && event.turn && state.pendingPaneInput?.predecessor === event.turn)
+				next.pendingPaneInput = { ...state.pendingPaneInput, predecessor: null };
+			await atomicWrite(path, JSON.stringify(next));
+			await traceEvent(
+				path,
+				event,
+				state,
+				next,
+				event.superseded ? 'ignored: superseded completion' : 'ordered',
+			);
+			return !state.attached;
+		}
 		const next = {
 			...observedRelease(state, event.kind, event.draft, ordered),
 			emptyEnter:
@@ -293,16 +351,23 @@ export async function observeClaudeTurn(
 			generation: state.generation + 1,
 		};
 		if (!ordered || event.kind === 'unknown' || event.kind === 'end') {
-			next.phase = 'unknown';
+			// An ordered native end retires prior input. A gap alone cannot settle it.
+			next.phase = ordered && event.kind === 'end' ? 'unknown' : phaseAfterDetachment(state);
 			next.turn = null;
 			next.attached = false;
 			next.pendingPaneInput = undefined;
-		} else if (event.kind === 'attach') {
+			if (event.kind === 'start' && event.turn) {
+				// Uncertain ordering can withhold delivery, but never turn an observed start idle.
+				next.phase = 'busy';
+				next.turn = event.turn;
+			}
+		} else if (event.kind === 'attach' && state.sequence === 0) {
 			next.phase = 'unknown';
 			next.turn = null;
 			next.attached = true;
 			next.pendingPaneInput = undefined;
-		} else if (state.attached && event.kind === 'start' && event.turn) {
+		} else if (event.kind === 'start' && event.turn) {
+			// Track native progress while detached without making a notice eligible.
 			next.phase = 'busy';
 			next.turn = event.turn;
 			next.pendingPaneInput = undefined;
@@ -331,26 +396,12 @@ export async function observeClaudeTurn(
 				next.phase = 'unknown';
 				next.attached = false;
 			} else next.compactions--;
-		} else if (
-			state.attached &&
-			event.kind === 'complete' &&
-			state.turn === event.turn &&
-			event.turn
-		) {
+		} else if (event.kind === 'complete' && state.turn === event.turn && event.turn) {
 			next.phase = event.completed ? 'idle' : 'unknown';
 			next.turn = null;
 		}
-		if (
-			ordered &&
-			next.attached &&
-			next.phase === 'busy' &&
-			event.kind === 'complete' &&
-			event.completed &&
-			event.turn &&
-			next.pendingPaneInput?.predecessor === event.turn
-		)
-			next.pendingPaneInput = { ...next.pendingPaneInput, predecessor: null };
 		await atomicWrite(path, JSON.stringify(next));
 		await traceEvent(path, event, state, next, ordered ? 'ordered' : 'gap');
+		return !next.attached;
 	});
 }

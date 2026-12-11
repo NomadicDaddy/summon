@@ -48,19 +48,29 @@ function createTurnHandler(
 			try {
 				if (path === '/attach') {
 					const body = z
-						.object({ session: z.string().min(1).max(128) })
+						.object({
+							session: z.string().min(1).max(128),
+							recoverFrom: z.number().int().positive().optional(),
+						})
 						.strict()
 						.parse(await request.json());
-					const epoch = await attachClaudeObserver(name, nonce, observer, body.session);
+					const epoch = await attachClaudeObserver(
+						name,
+						nonce,
+						observer,
+						body.session,
+						body.recoverFrom,
+					);
+					if (epoch === undefined) return new Response(null, { status: 409 });
 					return Response.json({ epoch });
 				}
 				const event: unknown = await request.json();
-				await observeClaudeTurn(name, nonce, observer, event);
+				const detached = await observeClaudeTurn(name, nonce, observer, event);
 				// History storage failure must not discard verified native completion authority.
 				await retainClaudeCompaction(name, nonce, observer, event).catch(() => {
 					console.error('Summon compaction history could not retain an observed event.');
 				});
-				return new Response(null, { status: 204 });
+				return detached ? Response.json({ detached }) : new Response(null, { status: 204 });
 			} catch {
 				await invalidateClaudeTurn(name, nonce, observer);
 				return new Response(null, { status: 400 });

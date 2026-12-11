@@ -28,6 +28,7 @@ test.each([
 	'idle-during-write',
 	'empty-draft-then-idle',
 	'new-draft-then-idle',
+	'unmatched-completion-then-idle',
 ] as const)('idle after %s', async (mode) => {
 	const fixture = await mailHarness();
 	const owner = 'alpha';
@@ -51,7 +52,7 @@ test.each([
 		await event('attach');
 		await event('idle');
 		expect(await claudeNoticeAllowed(owner, nonce)).toBe(true);
-		let concurrentIdle: Promise<void> | undefined;
+		let concurrentIdle: ReturnType<typeof event> | undefined;
 		const pty: TerminalProcess = {
 			pid: process.pid,
 			write: (data) => {
@@ -102,6 +103,7 @@ test.each([
 		if (mode === 'coalesced-after-empty')
 			await inputToOwnedTerminal(owner, 'a real submission\r', true, () => session);
 		if (mode === 'new-draft-then-idle') await event('draft', null, true);
+		if (mode === 'unmatched-completion-then-idle') await event('complete', 'earlier-turn');
 		if (mode === 'empty-draft-then-idle' || mode === 'new-draft-then-idle') {
 			await event('draft');
 			expect(await claudeNoticeAllowed(owner, nonce)).toBe(false);

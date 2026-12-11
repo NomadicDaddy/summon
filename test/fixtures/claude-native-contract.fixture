@@ -40,7 +40,7 @@ test('actual generated module preserves core and projects metadata only', async 
 	expect(JSON.stringify(h.events)).not.toContain('PRIVATE');
 });
 
-test('subagent start and completion, stale turn and duplicate are ignored', async ($, on) => {
+test('only a started main turn can contribute one superseded completion diagnostic', async ($, on) => {
 	const h = controls(on);
 	await $.turn.start({ turnId: 'one', text: '' });
 	await $.turn.start({ turnId: 'child', agentId: 'sub', text: '' });
@@ -49,12 +49,14 @@ test('subagent start and completion, stale turn and duplicate are ignored', asyn
 	await $.turn.start({ turnId: 'two', text: '' });
 	await $.turn.complete({ turnId: 'one', answer: '', durationMs: 1,
 		isAborted: false, reason: 'answer' });
-	expect(h.events.map(e => e.kind)).toEqual(['start', 'start']);
-	await $.turn.complete({ turnId: 'two', answer: '', durationMs: 1,
-		isAborted: false, reason: 'answer' });
-	await $.turn.complete({ turnId: 'two', answer: '', durationMs: 1,
-		isAborted: false, reason: 'answer' });
 	expect(h.events.map(e => e.kind)).toEqual(['start', 'start', 'complete']);
+	expect(h.events.at(-1)).toMatchObject({ turn: 'one', superseded: true });
+	await $.turn.complete({ turnId: 'two', answer: '', durationMs: 1,
+		isAborted: false, reason: 'answer' });
+	await $.turn.complete({ turnId: 'two', answer: '', durationMs: 1,
+		isAborted: false, reason: 'answer' });
+	expect(h.events.map(e => e.kind)).toEqual(['start', 'start', 'complete', 'complete']);
+	expect(h.events.at(-1).superseded).toBeUndefined();
 });
 
 test('error and interruption are reported as unverified completion', async ($, on) => {
@@ -105,7 +107,8 @@ test('a newer turn started inside completion core defeats the older completion',
 	const result = await $.turn.complete({ turnId: 'old', answer: '', durationMs: 1,
 		isAborted: false, reason: 'answer' });
 	expect(result).toEqual({ text: 'unchanged' });
-	expect(h.events.map(e => e.kind)).toEqual(['start', 'start']);
+	expect(h.events.map(e => e.kind)).toEqual(['start', 'start', 'complete']);
+	expect(h.events.at(-1)).toMatchObject({ turn: 'old', superseded: true });
 });
 
 test('failed observation preserves prompt submission core once and unchanged', async ($, on) => {

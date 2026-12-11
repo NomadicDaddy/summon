@@ -15,6 +15,7 @@ export const claudeTurnRecordSchema = z
 		turn: z.string().min(1).max(128).nullable(),
 		draft: z.boolean(),
 		attached: z.boolean(),
+		recoveredFrom: z.number().int().positive().optional(),
 		compactions: z.number().int().nonnegative(),
 		release: releaseTokenSchema.optional(),
 		emptyEnter: z.literal(true).optional(),
@@ -52,5 +53,6 @@ export const claudeTurnEventSchema = z
 		turn: z.string().min(1).max(128).nullable(),
 		draft: z.boolean(),
 		completed: z.boolean(),
+		superseded: z.literal(true).optional(),
 	})
 	.strict();
