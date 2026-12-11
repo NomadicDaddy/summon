@@ -9,7 +9,9 @@ import { appendLocalEvent } from '../src/local-room.ts';
 import { atomicWrite } from '../src/mail-files.ts';
 import { scopedMail } from '../src/mailbox-commands.ts';
 import { NotificationNotSentError } from '../src/notification-delivery.ts';
+import { unresolvedWakeIndex } from '../src/wake-delivery-index.ts';
 import {
+	loadWakeOutcome,
 	nextWakeRetryAt,
 	outcomePath,
 	saveWakeOutcome,
@@ -275,6 +277,14 @@ test('an interrupted attempted outcome survives receiver replacement without rep
 	expect(calls).toBe(1);
 	expect((await wakeDeliveryStatus('alpha', 'outcome-fixture')).total).toBe(1);
 	expect((await wakeDeliveryStatus('alpha', 'replacement-fixture')).total).toBe(0);
+	expect(await unresolvedWakeIndex('alpha')).toContainEqual({ id, nonce: 'outcome-fixture' });
+	expect((await fixture.run(['--room', 'ack', '1'], 'alpha')).code).toBe(0);
+	expect((await wakeDeliveryStatus('alpha', 'replacement-fixture')).total).toBe(0);
+	expect(await unresolvedWakeIndex('alpha')).not.toContainEqual({ id, nonce: 'outcome-fixture' });
+	expect(await loadWakeOutcome('alpha', 'outcome-fixture', id)).toHaveProperty(
+		'state',
+		'acknowledged',
+	);
 });
 
 test('foreign or corrupt outcome storage prevents input and never leaks its contents', async () => {

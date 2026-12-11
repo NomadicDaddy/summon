@@ -223,7 +223,7 @@ async function lockedOutcome(
 	name: string,
 	nonce: string,
 	id: string,
-	values: WakeOutcome[],
+	values?: WakeOutcome[],
 	submitted?: WakeOutcome,
 ): Promise<void> {
 	await locked(`${outcomePath(name, id)}.lock`, async () => {
@@ -259,7 +259,7 @@ async function lockedOutcome(
 				value.updatedAt = new Date().toISOString();
 				value.recoveredAt = value.updatedAt;
 				await saveWakeOutcome(value, false);
-			} else values.push(value);
+			} else values?.push(value);
 		} else if (await indexRoomSubmission(value))
 			await updateWakeIndex(name, { id, nonce }, false);
 	});
@@ -267,11 +267,18 @@ async function lockedOutcome(
 
 /** Compact own-status evidence; inspection never establishes model receipt. */
 export async function wakeDeliveryStatus(name: string, nonce: string) {
-	// A diagnostic read never rejects status: an unreadable failure note is simply omitted.
-	return retainedOutcomes(name, nonce, async (value) => ({
+	// An unreadable failure note is simply omitted from the status projection.
+	const status = await retainedOutcomes(name, nonce, async (value) => ({
 		...compact(value),
 		...(await wakeFailureProjection(value)),
 	}));
+	// Reconcile older evidence on explicit inspection only. The receiver's live scan
+	// and retry timer never read those outcomes or wait for their locks.
+	for (const entry of await unresolvedWakeIndex(name)) {
+		if (entry.nonce !== nonce)
+			await lockedOutcome(name, entry.nonce, entry.id).catch(() => undefined);
+	}
+	return status;
 }
 
 /** Diagnostics must not reconcile outcomes or write an index while gathering a bundle. */
