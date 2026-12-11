@@ -30,6 +30,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   longer at spaces and punctuation, and still finish at the time the script gives. In
   `ryan-2min.json` the seats give fuller replies, the team is `task-mackerel`, and Dex confirms
   the ship a few seconds before the take ends.
+- The 90-second demo, `demo-90s.json`, now shows its four seats live too. They are Juno, Iris, Otto
+  and Wren, each with a status line, working on the same task app. It runs 89 seconds and ends on
+  Otto's ship line.
 
 ## [1.2.43] - 2026-12-10
 

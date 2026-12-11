@@ -5,24 +5,53 @@ import { join } from 'node:path';
 import { concatList, type Probe, probeProblems } from '../scripts/radio/encode.ts';
 import { parseScript } from '../scripts/radio/script.ts';
 
-const demo = JSON.parse(
+const demo: unknown = JSON.parse(
 	await readFile(join(import.meta.dir, '..', 'scripts', 'radio', 'demo-90s.json'), 'utf8'),
-) as { duration: number; store: unknown; steps: Record<string, unknown>[] };
+);
 
-// The demo's first select (at 15 s) and first type (at 18 s), which the cases below replace.
+// The refusal cases below swap steps in this script: its select at 15 s (step 3) and its type at
+// 18 s (step 4), with the next step at 24 s. The shipped demo is a stand-in script, which allows no
+// select, so the cases keep a hibernated script of their own.
+const base: { duration: number; store: unknown; steps: Record<string, unknown>[] } = {
+	duration: 90,
+	store: {
+		seats: [
+			{ name: 'Iris', provider: 'claude', expertise: 'Builder for the task app.' },
+			{ name: 'Otto', provider: 'codex', expertise: 'Builder for the API.' },
+		],
+		room: [],
+		board: [],
+		schedules: [],
+	},
+	steps: [
+		{ at: 0, do: 'open', screen: 'board' },
+		{ at: 10, do: 'close', screen: 'board' },
+		{ at: 12, do: 'open', screen: 'teamRoom' },
+		{ at: 15, do: 'select', seat: 'Iris' },
+		{ at: 18, do: 'type', target: 'composer', text: 'Morning, team.', cps: 16 },
+		{ at: 24, do: 'send' },
+		{ at: 85, do: 'wait' },
+	],
+};
 const SELECT = 3;
 const TYPE = 4;
 
 function withStep(index: number, step: Record<string, unknown>): unknown {
-	const steps = demo.steps.map((entry, at) => (at === index ? step : entry));
-	return { ...demo, steps };
+	const steps = base.steps.map((entry, at) => (at === index ? step : entry));
+	return { ...base, steps };
 }
 
-test('the shipped 90-second demo is a valid script', () => {
+test('the shipped 90-second demo is a valid stand-in script', () => {
 	const script = parseScript(demo);
-	expect(script.duration).toBe(90);
-	expect([demo.steps[SELECT]?.do, demo.steps[TYPE]?.do]).toEqual(['select', 'type']);
-	expect(script.store.seats.map((seat) => seat.name)).toEqual(['Iris', 'Otto', 'Wren', 'Juno']);
+	expect(script.duration).toBe(89);
+	expect(script.sessions).toBe('stand-in');
+	expect(script.steps.some((step) => step.do === 'select')).toBe(false);
+	expect(script.store.seats.map((seat) => seat.name)).toEqual(['Juno', 'Iris', 'Otto', 'Wren']);
+});
+
+test('the refusal cases start from a valid script with its select and type in place', () => {
+	expect(parseScript(base).duration).toBe(90);
+	expect([base.steps[SELECT]?.do, base.steps[TYPE]?.do]).toEqual(['select', 'type']);
 });
 
 test('an unknown action, screen, target or seat stops with the step named', () => {
@@ -46,9 +75,9 @@ test('an unknown action, screen, target or seat stops with the step named', () =
 });
 
 test('duration is required and must come after the last step', () => {
-	const missing = { store: demo.store, steps: demo.steps };
+	const missing = { store: base.store, steps: base.steps };
 	expect(() => parseScript(missing)).toThrow('positive "duration"');
-	expect(() => parseScript({ ...demo, duration: 77 })).toThrow('must be later than the last');
+	expect(() => parseScript({ ...base, duration: 77 })).toThrow('must be later than the last');
 });
 
 test('steps must be in time order and typing must finish before the next step', () => {
@@ -62,7 +91,7 @@ test('steps must be in time order and typing must finish before the next step', 
 });
 
 // The window counts what Input.insertText receives: one code point per insert, so an emoji is one
-// character and a combining accent is its own (Roger #92873). The demo's next step is at 24 s, six
+// character and a combining accent is its own (Roger #92873). The base's next step is at 24 s, six
 // seconds after this one: 60 characters at 10 a second fit exactly, and one more does not.
 test('typing is timed by the characters sent, an emoji or a combining mark included', () => {
 	const typed = (text: string) => ({ at: 18, do: 'type', target: 'composer', text, cps: 10 });

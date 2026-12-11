@@ -1,113 +1,76 @@
 {
-	"duration": 90,
+	"duration": 89,
+	"sessions": "stand-in",
 	"store": {
 		"seats": [
 			{
+				"name": "Juno",
+				"provider": "claude",
+				"expertise": "Project manager: plans the release and keeps the board current.",
+				"domain": "The team board",
+				"status": "Running today's release review"
+			},
+			{
 				"name": "Iris",
 				"provider": "claude",
-				"expertise": "Interface design and release notes for the team.",
-				"domain": "The web app's screens"
+				"expertise": "Builder for the task app's screens.",
+				"domain": "The task app's screens",
+				"status": "Fixing the new-task form"
 			},
 			{
 				"name": "Otto",
 				"provider": "codex",
-				"expertise": "Backend services and the build pipeline.",
-				"domain": "The API"
+				"expertise": "Builder for the API and the build.",
+				"domain": "The API",
+				"status": "Adding rate limits to the API"
 			},
 			{
 				"name": "Wren",
-				"provider": "grok",
-				"expertise": "Testing and accessibility checks.",
-				"domain": "The test suite"
-			},
-			{
-				"name": "Juno",
-				"provider": "claude",
-				"expertise": "Planning, reviews and the board.",
-				"domain": "The roadmap"
+				"provider": "codex",
+				"expertise": "Reviewer: tests and accessibility checks.",
+				"domain": "Reviews",
+				"status": "Reviewing the label fix"
 			}
 		],
 		"room": [
 			{
-				"from": "operator",
-				"text": "Good morning. Today is the release review for the web app.",
+				"from": "Juno",
+				"text": "Morning, all. The task app's release review is at ten. On the board: rate limits in progress, the label fix in review, and the release notes ready.",
 				"replyTo": null,
-				"minutesAgo": 95
+				"minutesAgo": 62
 			},
 			{
-				"from": "Juno",
-				"text": "The board is up to date: one card in review, one in progress and one ready.",
+				"from": "Otto",
+				"text": "Rate limits are on their branch and the build is green. They need another day of testing, so I'd leave them out of this release.",
 				"replyTo": 1,
-				"minutesAgo": 90
-			},
-			{
-				"from": "Otto",
-				"text": "The API change is merged on its branch. The build is green.",
-				"replyTo": null,
-				"minutesAgo": 80
+				"minutesAgo": 51
 			},
 			{
 				"from": "Wren",
-				"text": "Tests pass: 412 of 412. The accessibility pass found two labels to fix.",
+				"text": "The accessibility pass is done. Two fields on the new-task form have no labels, so a screen reader just says \"edit text\". Everything else reads correctly.",
+				"replyTo": null,
+				"minutesAgo": 40
+			},
+			{
+				"from": "Iris",
+				"text": "Those two are mine. I'll label them and put before-and-after screenshots on the card.",
 				"replyTo": 3,
-				"minutesAgo": 72
-			},
-			{
-				"from": "Iris",
-				"text": "I'll fix both labels and post screenshots before noon.",
-				"replyTo": 4,
-				"minutesAgo": 65
+				"minutesAgo": 33
 			},
 			{
 				"from": "Juno",
-				"text": "Thanks. Release notes are drafted; they need one more read.",
+				"text": "Thanks, Iris. The release notes are drafted and need one more read before we ship.",
 				"replyTo": null,
-				"minutesAgo": 50
-			},
-			{
-				"from": "Iris",
-				"text": "Labels are fixed. Screenshots are on the card.",
-				"replyTo": 5,
-				"minutesAgo": 34
-			},
-			{
-				"from": "Wren",
-				"text": "Rechecked the two screens. Both read correctly now.",
-				"replyTo": 7,
-				"minutesAgo": 28
-			},
-			{
-				"from": "Otto",
-				"text": "Nightly backup check is scheduled and quiet.",
-				"replyTo": null,
-				"minutesAgo": 20
-			},
-			{
-				"from": "operator",
-				"text": "Great work. Let's look at the board together.",
-				"replyTo": null,
-				"minutesAgo": 12
-			},
-			{
-				"from": "Juno",
-				"text": "Ready when you are. The labels card is waiting on your review.",
-				"replyTo": 10,
-				"minutesAgo": 10
-			},
-			{
-				"from": "Iris",
-				"text": "Release notes read well. One typo fixed.",
-				"replyTo": 6,
-				"minutesAgo": 4
+				"minutesAgo": 18
 			}
 		],
 		"board": [
 			{
-				"title": "Fix two missing form labels",
-				"project": "Web app",
+				"title": "Label the two fields on the new-task form",
+				"project": "Task app",
 				"owner": "Iris",
 				"state": "review",
-				"description": "The accessibility pass found two inputs without labels."
+				"description": "A screen reader reads the title and due date fields as \"edit text\". Give each a label."
 			},
 			{
 				"title": "Add rate limits to the public API",
@@ -118,10 +81,10 @@
 			},
 			{
 				"title": "Draft the release notes",
-				"project": "Web app",
+				"project": "Task app",
 				"owner": "Juno",
 				"state": "ready",
-				"description": "One page, plain language, for the next release."
+				"description": "One page, plain language, for today's release."
 			}
 		],
 		"schedules": [
@@ -134,41 +97,80 @@
 		]
 	},
 	"steps": [
-		{ "at": 0, "do": "open", "screen": "board" },
-		{ "at": 10, "do": "close", "screen": "board" },
-		{ "at": 12, "do": "open", "screen": "teamRoom" },
-		{ "at": 15, "do": "select", "seat": "Iris" },
+		{ "at": 0, "do": "open", "screen": "teamRoom" },
 		{
-			"at": 18,
+			"at": 2,
 			"do": "type",
 			"target": "composer",
-			"text": "Morning, team. The release review starts at ten.",
-			"cps": 16
+			"text": "Morning, team. Can we ship the task app today? I'd like the label fix in it if it's through review.",
+			"cps": 18
 		},
-		{ "at": 24, "do": "send" },
-		{ "at": 29, "do": "select", "seat": "Otto" },
+		{ "at": 9, "do": "send" },
 		{
-			"at": 32,
+			"at": 15,
+			"do": "post",
+			"from": "Juno",
+			"text": "We can. Iris has fixed both labels and Wren is checking them now. The release notes only need one read, and Otto's rate limits wait for next week.",
+			"replyTo": 6
+		},
+		{
+			"at": 22,
+			"do": "post",
+			"from": "Iris",
+			"text": "Both fields have labels now, so the screen reader says \"Title\" and \"Due date\". The before-and-after screenshots are on the card.",
+			"replyTo": 7
+		},
+		{ "at": 28, "do": "open", "screen": "board" },
+		{
+			"at": 35,
+			"do": "post",
+			"from": "Wren",
+			"text": "Reviewed. I went through the form with a screen reader and both fields read correctly, and nothing else on the page changed. Pass from me.",
+			"replyTo": 8
+		},
+		{
+			"at": 41,
+			"do": "move",
+			"card": "Label the two fields on the new-task form",
+			"state": "done"
+		},
+		{
+			"at": 47,
+			"do": "post",
+			"from": "Juno",
+			"text": "That's in Done. Iris, could you give the release notes their last read? It's one page.",
+			"replyTo": 9
+		},
+		{ "at": 50, "do": "move", "card": "Draft the release notes", "state": "review" },
+		{
+			"at": 57,
+			"do": "post",
+			"from": "Iris",
+			"text": "Read them. They're short and clear. I fixed one typo and added a line about the form labels.",
+			"replyTo": 10
+		},
+		{ "at": 63, "do": "move", "card": "Draft the release notes", "state": "done" },
+		{
+			"at": 69,
+			"do": "post",
+			"from": "Juno",
+			"text": "Both cards are in Done and the build is green. Ship today's task app release?",
+			"replyTo": 11
+		},
+		{
+			"at": 75,
 			"do": "type",
 			"target": "composer",
-			"text": "Board looks good: one card in review, one in progress and one ready.",
-			"cps": 16
+			"text": "Yes, ship it. Nice work, everyone.",
+			"cps": 10
 		},
-		{ "at": 39, "do": "send" },
-		{ "at": 44, "do": "close", "screen": "teamRoom" },
-		{ "at": 46, "do": "open", "screen": "schedules" },
-		{ "at": 54, "do": "close", "screen": "schedules" },
-		{ "at": 56, "do": "select", "seat": "Juno" },
-		{ "at": 59, "do": "open", "screen": "teamRoom" },
+		{ "at": 80, "do": "send" },
 		{
-			"at": 62,
-			"do": "type",
-			"target": "composer",
-			"text": "Juno, please move the release notes card to review once it has its read.",
-			"cps": 16
-		},
-		{ "at": 69, "do": "send" },
-		{ "at": 75, "do": "close", "screen": "teamRoom" },
-		{ "at": 77, "do": "wait" }
+			"at": 85,
+			"do": "post",
+			"from": "Otto",
+			"text": "Shipped as 1.4.0. The release notes are live, and the labelled form is in it.",
+			"replyTo": 13
+		}
 	]
 }
