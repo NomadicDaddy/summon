@@ -25,6 +25,7 @@ export const sessionTransitionInput = z
 			'rest-work',
 			'mention',
 			'recovery',
+			'codex-exit-recovery',
 			'unhibernate',
 			'window-close',
 			'unknown',

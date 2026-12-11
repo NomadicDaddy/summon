@@ -13,6 +13,7 @@ import { claudeDeliveryCommand } from './claude-delivery.ts';
 import { cleanupCommand } from './cleanup-command.ts';
 import { HELP, parseOptions } from './cli-options.ts';
 import { cloneCommand } from './clone.ts';
+import { parseCodexRecoveryBinding } from './codex-recovery-binding.ts';
 import { communicationCommand } from './communication-state.ts';
 import { diaryCommand } from './diary-command.ts';
 import { headDownCommand } from './head-down-command.ts';
@@ -175,12 +176,17 @@ async function main(args: string[]): Promise<void> {
 		args = launch.args;
 		const claudeMailChannel = args.length === 3 && args[2] === '--claude-mail-channel';
 		const claudeCheckpoint = args.length === 3 && args[2] === '--claude-checkpoint';
-		if (!slug || (args.length !== 2 && !claudeMailChannel && !claudeCheckpoint))
+		const recovery =
+			args.length === 4 && args[2] === '--codex-recovery' && args[3] && launch.nonce
+				? parseCodexRecoveryBinding(args[3])
+				: undefined;
+		if (!slug || (args.length !== 2 && !claudeMailChannel && !claudeCheckpoint && !recovery))
 			throw new Error('Invalid internal session command.');
 		process.exitCode = await runSession(
 			slugFor(slug),
 			claudeMailChannel ? 'live' : claudeCheckpoint ? 'checkpoint' : undefined,
 			launch.nonce,
+			recovery,
 		);
 		return;
 	}

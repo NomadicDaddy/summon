@@ -13,7 +13,10 @@ import {
 	type ClaudeDelivery,
 } from './claude-delivery.ts';
 import { startClaudeTurnBridge } from './claude-turn-bridge.ts';
+import { observeCodexChild, prepareCodexChildEvidence } from './codex-child-evidence.ts';
 import { waitForCodexBinding } from './codex-mail-delivery.ts';
+import { claimCodexRecoveryBinding, type CodexRecoveryBinding } from './codex-recovery-binding.ts';
+import { codexPredecessorInput, retainCodexPredecessor } from './codex-recovery-input.ts';
 import { executableCommand } from './executable.ts';
 import { installGrokTurnHooks } from './grok-turn-hooks.ts';
 import { startSessionHeartbeat } from './head-down-lifecycle.ts';
@@ -44,6 +47,7 @@ export async function runSession(
 	slug: string,
 	claudeMode?: ClaudeDelivery,
 	launchNonce?: string,
+	recovery?: CodexRecoveryBinding,
 ): Promise<number> {
 	await assertNonElevated();
 	await assertAwake(slug);
@@ -53,7 +57,7 @@ export async function runSession(
 		return 0;
 	}
 	try {
-		return await runLockedSession(slug, claudeMode, lock, launchNonce);
+		return await runLockedSession(slug, claudeMode, lock, launchNonce, recovery);
 	} finally {
 		await lock.release();
 	}
@@ -97,6 +101,7 @@ async function runLockedSession(
 	claudeMode: ClaudeDelivery | undefined,
 	lock: SessionLock,
 	launchNonce?: string,
+	recovery?: CodexRecoveryBinding,
 ): Promise<number> {
 	const record = await loadAgent(slug);
 	await assertAwake(slug);
@@ -114,6 +119,13 @@ async function runLockedSession(
 
 	const existing = latestSession(record);
 	const nonce = launchNonce ?? randomUUID();
+	const predecessorRead = recovery
+		? await codexPredecessorInput(slug, recovery.fromNonce, recovery.expiresAt)
+		: undefined;
+	if (recovery) {
+		await claimCodexRecoveryBinding(slug, record, nonce, recovery);
+		await retainCodexPredecessor(slug, nonce, recovery.fromNonce);
+	}
 	await initializeActivity(slug, nonce, launchNonce === undefined ? undefined : record.provider);
 	const initialProviderEnv =
 		record.provider === 'kilo'
@@ -201,9 +213,19 @@ async function runLockedSession(
 		stopHeartbeat = await startSessionHeartbeat(slug, nonce);
 		cleanup =
 			record.provider === 'codex'
-				? waitForCodexBinding(slug, nonce, existing?.id)
+				? waitForCodexBinding(slug, nonce, existing?.id, predecessorRead)
 				: undefined;
 		await observeLaunch(providerStarting(slug, nonce, sessionId));
+		const codexBaseline =
+			record.provider === 'codex'
+				? await prepareCodexChildEvidence(record.cwd, providerEnv)
+				: undefined;
+		if (recovery) {
+			const current = await loadAgent(slug);
+			if (!current || current.cwd !== record.cwd)
+				throw new Error('Codex recovery refused because the launch directory changed.');
+			await claimCodexRecoveryBinding(slug, current, nonce, recovery, nonce);
+		}
 		const child = Bun.spawn({
 			cmd: executableCommand(command),
 			cwd: record.cwd,
@@ -234,7 +256,9 @@ async function runLockedSession(
 					'Kilo startup delivery was not confirmed. It was not retried; check the session before sending another message.',
 				);
 		});
-		const exitCode = await child.exited;
+		const exitCode = codexBaseline
+			? await observeCodexChild(slug, nonce, child, codexBaseline)
+			: await child.exited;
 		abortStartup.abort();
 		await started;
 		const ready = await optionalText(resolve(runtimePath(slug), `${nonce}.ready`));

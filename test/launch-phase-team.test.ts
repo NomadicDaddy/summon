@@ -124,7 +124,10 @@ for (const provider of ['claude', 'codex', 'grok', 'kilo'] as const) {
 		expect((await member(h.team))?.status).toBe('running');
 		await h.team.stop('alpha');
 		await h.fault.flush();
-		expect((await readRuntimeFaults({ limit: 10 })).entries).toEqual([]);
+		const faults = (await readRuntimeFaults({ limit: 10 })).entries;
+		if (provider === 'codex')
+			expect(faults).toMatchObject([{ member: 'alpha', source: 'codex.exit' }]);
+		else expect(faults).toEqual([]);
 	});
 }
 

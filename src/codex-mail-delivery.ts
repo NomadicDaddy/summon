@@ -103,12 +103,13 @@ export function waitForCodexBinding(
 	name: string,
 	nonce: string,
 	resumedThread?: string,
+	predecessorRead?: () => Promise<boolean>,
 ): () => Promise<void> {
 	let stopped = false;
 	let cleanup: (() => Promise<void>) | undefined;
 	let pending: Promise<void> | undefined;
 	const observeCompactions = codexCompactionReader(name, nonce);
-	const gate = codexNoticeGate(name, nonce);
+	const gate = codexNoticeGate(name, nonce, predecessorRead);
 	const poll = async (): Promise<void> => {
 		if (stopped) return;
 		if (cleanup) {

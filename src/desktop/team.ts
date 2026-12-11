@@ -20,6 +20,11 @@ import { memberLabel } from '../member-role.ts';
 import { isAgentRunning } from '../session-lock.ts';
 import { sessionStorageArguments, sessionStorageEnvironment } from '../storage-launch.ts';
 import { loadAgent, slugFor } from '../store.ts';
+import {
+	canDispatchCodexRecovery,
+	type CodexRecoveryRequest,
+	recoverCodexExit,
+} from './codex-exit-recovery.ts';
 import { retainEndedLaunch } from './launch-phase-view.ts';
 import { recoverMissedMentionWakes } from './mention-recovery.ts';
 import { captureRoot, requireVerified, stopOwnedSession } from './owned-session-stop.ts';
@@ -44,6 +49,9 @@ interface Session extends SessionStop {
 	previousActivityNonce: string | undefined;
 	terminalNotices: boolean;
 	previousLaunchNonce?: string;
+	codexRecovered?: boolean;
+	cancelCodexRecovery?: boolean;
+	codexInterruptAt?: number;
 }
 export type TerminalProcess = Pick<IPty, 'pid' | 'onData' | 'onExit' | 'write' | 'resize' | 'kill'>;
 
@@ -57,7 +65,7 @@ export class Team {
 	readonly sessions = new Map<string, Session>();
 	selected = '';
 	closing = false;
-	private readonly starting = new Set<string>();
+	private readonly starting = new Map<string, Promise<void>>();
 	private readonly stopping = new Map<string, Promise<StopOutcome>>();
 	private readonly reported = new Set<string>();
 	private readonly dimensions = new Map<string, { cols: number; rows: number }>();
@@ -119,9 +127,19 @@ export class Team {
 		name: string,
 		select = true,
 		reason: SessionTransitionInput['reason'] = 'operator',
+		recovery?: CodexRecoveryRequest,
 	): Promise<void> {
 		if (this.closing) throw new Error('The team is shutting down.');
 		const slug = slugFor(name);
+		const previous = this.sessions.get(slug);
+		if (
+			!recovery &&
+			previous?.agent.provider === 'codex' &&
+			previous.agent.status === 'exited'
+		) {
+			if (reason !== 'operator' && reason !== 'unhibernate') return;
+			previous.cancelCodexRecovery = true;
+		}
 		if (await isHibernated(slug)) {
 			this.emit({
 				type: 'error',
@@ -130,8 +148,10 @@ export class Team {
 			});
 			return;
 		}
+		if (recovery) await this.starting.get(slug);
 		if (this.starting.has(slug)) return;
-		this.starting.add(slug);
+		const reservation = Promise.withResolvers<undefined>();
+		this.starting.set(slug, reservation.promise);
 		try {
 			if (select) await this.select(slug);
 			else if (!(await loadAgent(slug))) throw new Error('Agent no longer exists.');
@@ -155,13 +175,17 @@ export class Team {
 			if (liveClaude) args.push('--claude-mail-channel');
 			else if (record.provider === 'claude') args.push('--claude-checkpoint');
 			this.ensureOpen();
-			this.emit({ type: 'reset', slug });
 			const dimensions = this.dimensions.get(slug) ?? { cols: 100, rows: 30 };
 			const terminalNotices =
 				['grok', 'kilo'].includes(record.provider) ||
 				(record.provider === 'claude' && !liveClaude);
 			const previousActivityNonce = (await readActivity(slug))?.nonce;
+			if (recovery) {
+				if (!(await canDispatchCodexRecovery(this, slug, recovery))) return;
+				args.push('--codex-recovery', JSON.stringify(recovery.binding));
+			}
 			this.ensureOpen();
+			this.emit({ type: 'reset', slug });
 			const pty = this.spawn(this.bun, args, {
 				cwd: record.cwd,
 				env,
@@ -191,6 +215,7 @@ export class Team {
 				launch,
 				rootStartedAt: captureRoot(this, pty.pid, slug, launch),
 				...(previousLaunchNonce ? { previousLaunchNonce } : {}),
+				...(recovery ? { codexRecovered: true } : {}),
 			};
 			this.sessions.set(slug, session);
 			const recorded = this.history.recordSession(session, 'started', reason);
@@ -202,6 +227,7 @@ export class Team {
 			await this.publish();
 		} finally {
 			this.starting.delete(slug);
+			reservation.resolve(undefined);
 		}
 	}
 
@@ -268,6 +294,14 @@ export class Team {
 			void retainEndedLaunch(this, slug, session).catch((error: unknown) =>
 				this.error(error, slug, 'launch'),
 			);
+		if (!session.stopRequested && session.agent.provider === 'codex')
+			void recoverCodexExit(this, slug, session).catch(() =>
+				this.error(
+					'Codex recovery could not verify dispatch.',
+					slug,
+					'codex.exit.recovery',
+				),
+			);
 	}
 
 	resize(slug: string, cols: number, rows: number): void {
@@ -275,6 +309,8 @@ export class Team {
 	}
 
 	stop(slug: string, reason: StopReason = 'operator'): Promise<StopOutcome> {
+		const session = this.sessions.get(slug);
+		if (session?.agent.status === 'exited') session.cancelCodexRecovery = true;
 		const previous = this.stopping.get(slug);
 		if (previous) return previous;
 		const pending = stopOwnedSession(

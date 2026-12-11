@@ -23,6 +23,7 @@ export async function inputToOwnedTerminal(
 				pty: TerminalProcess;
 				terminalNotices: boolean;
 				stopRequested?: boolean;
+				codexInterruptAt?: number;
 		  }
 		| undefined,
 	wakeReceiver?: (name: string, nonce: string) => void,
@@ -81,6 +82,8 @@ export async function inputToOwnedTerminal(
 	}
 	if (session.agent.provider === 'claude') recordClaudeInput(session.pty, data, humanInput);
 	else recordTerminalDraft(session.pty, data, humanInput, session.agent.provider === 'grok');
+	if (humanInput && session.agent.provider === 'codex' && (data === '\x03' || data === '\x04'))
+		session.codexInterruptAt = Date.now();
 	session.pty.write(data);
 	if (draftBefore && !terminalDraft(session.pty).draft) {
 		const nonce = launch ?? (await readActivity(slug))?.nonce;
