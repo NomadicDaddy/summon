@@ -273,7 +273,8 @@ test('an interrupted attempted outcome survives receiver replacement without rep
 		return Promise.resolve();
 	});
 	expect(calls).toBe(1);
-	expect((await wakeDeliveryStatus('alpha', 'replacement-fixture')).total).toBe(1);
+	expect((await wakeDeliveryStatus('alpha', 'outcome-fixture')).total).toBe(1);
+	expect((await wakeDeliveryStatus('alpha', 'replacement-fixture')).total).toBe(0);
 });
 
 test('foreign or corrupt outcome storage prevents input and never leaks its contents', async () => {

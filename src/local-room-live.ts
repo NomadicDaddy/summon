@@ -233,7 +233,7 @@ export async function prepareLocalRoomNotice(
 		needed: async () => !(await acknowledged()),
 		acknowledged,
 		mark: async (state) => {
-			const stamp = state === 'queued' ? { queuedAt: Date.now() } : {};
+			const stamp = state === 'queued' && coalesceQueued ? { queuedAt: Date.now() } : {};
 			await updateNotice(path, (current) => {
 				if (submission && current.submission !== submission) return;
 				return state === 'queued' && submission
