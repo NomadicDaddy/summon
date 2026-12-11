@@ -46,7 +46,12 @@ test('the shipped 90-second demo is a valid stand-in script', () => {
 	expect(script.duration).toBe(89);
 	expect(script.sessions).toBe('stand-in');
 	expect(script.steps.some((step) => step.do === 'select')).toBe(false);
-	expect(script.store.seats.map((seat) => seat.name)).toEqual(['Juno', 'Iris', 'Otto', 'Wren']);
+	expect(script.store.seats.map((seat) => `${seat.name}:${seat.provider}`)).toEqual([
+		'Juno:claude',
+		'Iris:claude',
+		'Otto:codex',
+		'Wren:codex',
+	]);
 });
 
 test('the refusal cases start from a valid script with its select and type in place', () => {
