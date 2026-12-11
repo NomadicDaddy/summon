@@ -3,6 +3,7 @@ import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { TeamEvent } from '../src/desktop/types.ts';
+import type { WakeOutcome } from '../src/wake-delivery-store.ts';
 import type { WakeTarget } from '../src/wake-part.ts';
 
 import { initializeActivity } from '../src/agent-activity.ts';
@@ -13,7 +14,9 @@ import { pendingMessages, sendMessage } from '../src/mailbox.ts';
 import { readRuntimeFaults } from '../src/runtime-faults.ts';
 import { newRecord } from '../src/store.ts';
 import { saveTeamSettings } from '../src/team-settings.ts';
-import { saveWakeOutcome } from '../src/wake-delivery-store.ts';
+import { wakeCompactionInputs } from '../src/wake-compaction-inputs.ts';
+import { unresolvedWakeIndex } from '../src/wake-delivery-index.ts';
+import { outcomePath, saveWakeOutcome, wakeDeliveryRetained } from '../src/wake-delivery-store.ts';
 import { operatorPost, readRoomThrough } from './fixtures/coalesce-receiver.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 import { terminalHarness } from './fixtures/owned-terminal.ts';
@@ -23,6 +26,11 @@ const previousHome = process.env.SUMMON_HOME;
 beforeEach(async () => {
 	fixture = await mailHarness();
 	process.env.SUMMON_HOME = fixture.records;
+});
+afterEach(async () => {
+	if (previousHome === undefined) delete process.env.SUMMON_HOME;
+	else process.env.SUMMON_HOME = previousHome;
+	await fixture.dispose();
 });
 
 test('the same Window episode updates as covering delivery and checkpoint evidence arrive', async () => {
@@ -41,9 +49,9 @@ test('the same Window episode updates as covering delivery and checkpoint eviden
 		if (event.type === 'error') shown.push(event.message);
 	});
 	const load = () => Promise.resolve([seat.agent]);
-	const submit = async (target: WakeTarget) => {
+	const submit = async (target: WakeTarget, interruptBeforePointer = false) => {
 		const at = new Date().toISOString();
-		await saveWakeOutcome({
+		const value: WakeOutcome = {
 			version: 1,
 			id: checkpointHash(['alpha', nonce, [target]]),
 			owner: 'alpha',
@@ -55,7 +63,12 @@ test('the same Window episode updates as covering delivery and checkpoint eviden
 			retryAt: 0,
 			createdAt: at,
 			updatedAt: at,
-		});
+		};
+		if (interruptBeforePointer) {
+			await saveWakeOutcome({ ...value, state: 'attempted' }, false);
+			await atomicWrite(outcomePath('alpha', value.id), JSON.stringify(value));
+		} else await saveWakeOutcome(value);
+		return value.id;
 	};
 	const room = (through: number): WakeTarget => ({
 		source: 'room',
@@ -69,7 +82,7 @@ test('the same Window episode updates as covering delivery and checkpoint eviden
 	await submit(room(previous.id));
 	await scan(load, overdue + 30_000);
 	expect(shown).toHaveLength(1);
-	await submit(room(target.id));
+	const covered = await submit(room(target.id), true);
 	await atomicWrite(
 		join(fixture.records, 'runtime/alpha', `${nonce}-room.notice`),
 		JSON.stringify({ state: 'attempted', through: target.id }),
@@ -78,6 +91,10 @@ test('the same Window episode updates as covering delivery and checkpoint eviden
 	await submit(room(previous.id));
 	await scan(load, overdue + 60_000);
 	expect(shown.at(-1)).toContain('A notice was sent.');
+	expect((await unresolvedWakeIndex('alpha')).map(({ id }) => id)).toEqual([covered]);
+	await wakeDeliveryRetained('alpha', nonce);
+	expect(await unresolvedWakeIndex('alpha')).toEqual([]);
+	expect(await fixture.read(`runtime/alpha/${nonce}.room-wake-delivery`)).toBe(covered);
 	const options = { SUMMON_NONCE: nonce };
 	const first = await fixture.run(['--checkpoint'], 'alpha', options);
 	expect(first.code).toBe(0);
@@ -91,11 +108,10 @@ test('the same Window episode updates as covering delivery and checkpoint eviden
 	await scan(load, overdue + 120_000);
 	expect(shown).toHaveLength(3);
 	expect((await readRuntimeFaults({ member: 'alpha', limit: 10 })).entries).toHaveLength(1);
-});
-afterEach(async () => {
-	if (previousHome === undefined) delete process.env.SUMMON_HOME;
-	else process.env.SUMMON_HOME = previousHome;
-	await fixture.dispose();
+	const retention = await wakeCompactionInputs('alpha', true);
+	expect(
+		retention.entries.find(({ name }) => name === `${covered}.json`)?.retention,
+	).toMatchObject({ resolved: true, references: ['room-submission-pointer'] });
 });
 
 test('the Window alerts for the oldest unread Room target and replays a pending fault copy once', async () => {
@@ -152,6 +168,8 @@ test('the Window alerts for the oldest unread Room target and replays a pending 
 	const [copy] = mail;
 	if (!copy) throw new Error('Durable fault copy was not published.');
 	const text = await fixture.read(`mailboxes/beta/inbox/${copy}`);
+	expect(text).toStartWith('From: beta\nTo: beta\n');
+	expect(text).toContain('Kind: notice\nSummon-Notice: {"purpose":"room-wake-fault"');
 	expect(text).toContain(`Runtime fault ${faults.entries[0]?.id}`);
 	expect(text).not.toContain('PRIVATE');
 	expect((await readRuntimeFaults({ member: 'alpha', limit: 10 })).entries).toHaveLength(1);

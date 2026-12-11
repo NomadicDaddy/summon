@@ -126,28 +126,32 @@ export async function saveWakeOutcome(value: WakeOutcome, latest = true): Promis
 	if (Buffer.byteLength(raw) > 1_500_000)
 		throw new Error('Wake delivery inventory exceeds its storage bound.');
 	await atomicWrite(outcomePath(value.owner, value.id), raw);
-	if (value.state === 'provider-submitted' && roomBound(value) > 0)
-		await retainRoomSubmission(value).catch(() =>
-			retainWakeError(
-				value.owner,
-				'wake decision persistence',
-				new Error('Submitted Room wake evidence could not be indexed.'),
-			).catch(() => undefined),
-		);
+	const indexed = await indexRoomSubmission(value);
 	await updateWakeIndex(
 		value.owner,
 		{ id: value.id, nonce: value.nonce },
-		['attempted', 'not-sent', 'uncertain'].includes(value.state),
+		!indexed || ['attempted', 'not-sent', 'uncertain'].includes(value.state),
 	);
 	if (latest) await atomicWrite(pointerPath(value.owner, value.nonce), value.id);
 }
 
-async function retainRoomSubmission(value: WakeOutcome): Promise<void> {
+async function indexRoomSubmission(value: WakeOutcome): Promise<boolean> {
+	if (value.state !== 'provider-submitted' || roomBound(value) === 0) return true;
 	const path = roomSubmissionPath(value.owner, value.nonce);
-	await locked(`${path}.lock`, async () => {
-		const prior = await pointerOutcome(value.owner, value.nonce, path);
-		if (roomBound(prior) <= roomBound(value)) await atomicWrite(path, value.id);
-	});
+	try {
+		await locked(`${path}.lock`, async () => {
+			const prior = await pointerOutcome(value.owner, value.nonce, path);
+			if (roomBound(prior) <= roomBound(value)) await atomicWrite(path, value.id);
+		});
+		return true;
+	} catch {
+		await retainWakeError(
+			value.owner,
+			'wake decision persistence',
+			new Error('Submitted Room wake evidence could not be indexed.'),
+		).catch(() => undefined);
+		return false;
+	}
 }
 
 async function pointerOutcome(name: string, nonce: string, path: string) {
@@ -174,21 +178,25 @@ export async function coveringRoomWakeOutcome(name: string, nonce: string, targe
 			through: roomBound(delivered),
 			at: Date.parse(delivered.updatedAt),
 		};
+	let uncertain: { state: 'uncertain'; through: number; at: number } | undefined;
 	for (const entry of await unresolvedWakeIndex(name)) {
 		if (entry.nonce !== nonce) continue;
 		const pending = await loadWakeOutcome(name, nonce, entry.id);
-		if (
-			pending &&
-			(pending.state === 'attempted' || pending.state === 'uncertain') &&
-			roomBound(pending) >= target
-		)
+		if (!pending || roomBound(pending) < target) continue;
+		if (pending.state === 'provider-submitted')
 			return {
-				state: 'uncertain' as const,
+				state: 'provider-submitted' as const,
+				through: roomBound(pending),
+				at: Date.parse(pending.updatedAt),
+			};
+		if (!uncertain && (pending.state === 'attempted' || pending.state === 'uncertain'))
+			uncertain = {
+				state: 'uncertain',
 				through: roomBound(pending),
 				at: Date.parse(pending.updatedAt),
 			};
 	}
-	return;
+	return uncertain;
 }
 
 function validIdentity(value: WakeOutcome): boolean {
@@ -252,7 +260,8 @@ async function lockedOutcome(
 				value.recoveredAt = value.updatedAt;
 				await saveWakeOutcome(value, false);
 			} else values.push(value);
-		} else await updateWakeIndex(name, { id, nonce }, false);
+		} else if (await indexRoomSubmission(value))
+			await updateWakeIndex(name, { id, nonce }, false);
 	});
 }
 

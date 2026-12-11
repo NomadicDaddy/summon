@@ -260,5 +260,9 @@ async function publish(
 		recipient === pending.recipient &&
 		recipient === (await readRoomWakeFaultRecipient())
 	)
-		await sendMessage(slug, recipient, pending.body, { id: pending.id, replaySafe: true });
+		await sendMessage(recipient, recipient, pending.body, {
+			id: pending.id,
+			replaySafe: true,
+			system: { purpose: 'room-wake-fault', episode: pending.id },
+		});
 }

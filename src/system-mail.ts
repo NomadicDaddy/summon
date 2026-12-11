@@ -5,6 +5,7 @@ import { readRest } from './rest.ts';
 
 const nonce = z.string().regex(/^[a-zA-Z0-9-]{1,128}$/);
 export const systemMailSchema = z.discriminatedUnion('purpose', [
+	z.object({ purpose: z.literal('room-wake-fault'), episode: z.uuid() }).strict(),
 	z.object({ purpose: z.literal('rest-nudge'), nonce, idleSince: z.iso.datetime() }).strict(),
 	z
 		.object({
@@ -38,6 +39,8 @@ export async function systemMailStatus(
 	name: string,
 	notice: SystemMail,
 ): Promise<SystemMailStatus> {
+	// A Window fault copy follows its recorded episode, independent of the recipient's launch.
+	if (notice.purpose === 'room-wake-fault') return 'current';
 	// Cover readers can inspect a permitted inbox, but not its owner's private runtime.
 	if (process.env.SUMMON_AGENT && process.env.SUMMON_AGENT !== name) return 'unverifiable';
 	const activity = await readActivity(name);

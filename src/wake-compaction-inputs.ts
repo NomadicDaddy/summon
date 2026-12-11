@@ -36,11 +36,15 @@ export async function wakeCompactionInputs(owner: string, writerQuiescent: boole
 		})
 	).sort();
 	let complete = true;
-	for (const file of files.filter((name) => name.endsWith('.wake-delivery'))) {
+	for (const file of files.filter((name) => /\.(?:room-)?wake-delivery$/.test(name))) {
 		const value = await optionalText(join(runtime, file));
 		inventory.update(JSON.stringify([file, value]));
 		if (!value || !hex.test(value)) complete = false;
-		else pin(value, 'launch-pointer');
+		else
+			pin(
+				value,
+				file.endsWith('.room-wake-delivery') ? 'room-submission-pointer' : 'launch-pointer',
+			);
 	}
 	try {
 		for (const entry of await unresolvedWakeIndex(owner)) pin(entry.id, 'unresolved-index');
