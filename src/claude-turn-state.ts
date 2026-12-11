@@ -356,7 +356,11 @@ export async function observeClaudeTurn(
 			next.turn = null;
 			next.attached = false;
 			next.pendingPaneInput = undefined;
-			if (event.kind === 'start' && event.turn) {
+			if (event.kind === 'complete' && event.superseded && state.phase === 'busy') {
+				// The gap withdraws eligibility. This completion says nothing about the newer turn.
+				next.phase = 'busy';
+				next.turn = state.turn;
+			} else if (event.kind === 'start' && event.turn) {
 				// Uncertain ordering can withhold delivery, but never turn an observed start idle.
 				next.phase = 'busy';
 				next.turn = event.turn;

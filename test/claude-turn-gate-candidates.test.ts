@@ -341,6 +341,23 @@ test('a superseded main completion leaves metadata and preserves the newer busy 
 	expect(trace).not.toContain('PRIVATE_SENTINEL');
 });
 
+test('an out-of-order superseded completion keeps the newer busy turn through detachment', async () => {
+	await emit('turn.start', { turnId: 'prior' });
+	await emit('turn.start', { turnId: 'newer' });
+	await gap(() => emit('turn.complete', { turnId: 'prior', reason: 'answer', isAborted: false }));
+	expect(await claudeTurn('alpha', nonce)).toMatchObject({
+		attached: false,
+		phase: 'busy',
+		turn: 'newer',
+	});
+	await idlePrompt();
+	expect(await claudeNoticeAllowed('alpha', nonce)).toBe(false);
+	await emit('turn.complete', { turnId: 'newer', reason: 'answer', isAborted: false });
+	expect(await claudeNoticeAllowed('alpha', nonce)).toBe(false);
+	await idlePrompt();
+	expect(await claudeNoticeAllowed('alpha', nonce)).toBe(true);
+});
+
 test('candidate (a): a native submission with no open turn, then an idle prompt', async () => {
 	await emit('turn.start', { turnId: 'turn-1' });
 	await emit('turn.complete', { turnId: 'turn-1', reason: 'answer', isAborted: false });
