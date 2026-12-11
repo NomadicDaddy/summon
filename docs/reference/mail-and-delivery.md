@@ -338,8 +338,8 @@ arrive later and ask the seat to open its checkpoint.
 
 The running Team Window independently checks the oldest unread addressed Room target for each
 verified idle seat it owns. It warns after 15 minutes of waiting and describes any covering
-checkpoint or stalled submission. Set **Room wake fault recipient** in Team Settings to send
-a durable copy to a registered seat. Leave it blank for Window alerts only. If a notice appears
+checkpoint or stalled submission. Use **Send missed-notice alerts to** in Team Settings to send
+a durable copy to a registered seat. Choose **Nobody** for Window alerts only. If a notice appears
 stalled, contact the seat by mail or ask the operator to inspect its pane.
 
 The Team Window sends Grok mail and room notices through the terminal it owns, using the same

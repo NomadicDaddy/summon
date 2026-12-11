@@ -43,7 +43,11 @@ export function setupMaintenance(
 	const form = get('maint-form') as HTMLFormElement;
 	const error = get('maint-error');
 	const activity = get('maint-activity');
-	const teamSettings = setupTeamSettings(get, (work) => void run(work));
+	const teamSettings = setupTeamSettings(
+		get,
+		(work) => void run(work),
+		() => snapshot.agents,
+	);
 	const telegramSettings = setupTelegramSettings(get);
 	let telegramStatusTimer: number | undefined;
 	// Person saves explicitly; Team settings save as they change.

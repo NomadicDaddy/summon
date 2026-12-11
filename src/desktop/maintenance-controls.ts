@@ -162,13 +162,14 @@ export function setupRemoval(
 export function setupTeamSettings(
 	get: (id: string) => HTMLElement,
 	run: (work: () => Promise<void>) => void,
+	agents: () => readonly { name: string; slug: string }[],
 ): { apply: () => Promise<void>; setBusy: (busy: boolean) => void } {
 	const wakeMentions = get('maint-wake-mentions') as HTMLInputElement;
 	const claudeLive = get('maint-claude-live') as HTMLInputElement;
 	const autoHold = get('maint-auto-hold') as HTMLInputElement;
 	const autoHeadDown = get('maint-auto-head-down') as HTMLInputElement;
 	const holdSeconds = get('maint-hold-seconds') as HTMLInputElement;
-	const faultRecipient = get('maint-room-wake-recipient') as HTMLInputElement;
+	const faultRecipient = get('maint-room-wake-recipient') as HTMLSelectElement;
 	const values = get('maint-team-values');
 	const status = get('maint-team-load-status');
 	const controls = [
@@ -226,7 +227,7 @@ export function setupTeamSettings(
 	let savedRecipient = '';
 	faultRecipient.addEventListener('change', () => {
 		if (faultRecipient.disabled) return;
-		const requested = faultRecipient.value.trim();
+		const requested = faultRecipient.value;
 		run(async () => {
 			try {
 				const settings = await window.team.saveSettings({
@@ -254,6 +255,20 @@ export function setupTeamSettings(
 				savedSeconds = String(settings.holdSeconds);
 				holdSeconds.value = savedSeconds;
 				savedRecipient = settings.roomWakeFaultRecipient ?? '';
+				const roster = agents();
+				const options = [
+					new Option('Nobody (show alerts here only)', ''),
+					...roster.map(({ name, slug }) => new Option(name, slug)),
+				];
+				if (savedRecipient && !roster.some(({ slug }) => slug === savedRecipient)) {
+					const unavailable = new Option(
+						`${savedRecipient} (no longer registered)`,
+						savedRecipient,
+					);
+					unavailable.disabled = true;
+					options.push(unavailable);
+				}
+				faultRecipient.replaceChildren(...options);
 				faultRecipient.value = savedRecipient;
 			} catch (error: unknown) {
 				status.textContent = 'Team settings could not be loaded.';

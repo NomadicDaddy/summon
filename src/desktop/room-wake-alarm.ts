@@ -217,12 +217,15 @@ function display(
 	show: (event: TeamEvent) => void,
 	displayed: Map<string, string>,
 ) {
-	const action =
-		pending.condition === 'checkpoint'
-			? 'Their checkpoint is still open. Check whether they can finish it.'
-			: pending.condition === 'submitted'
-				? 'A notice was sent. Check whether their window is responding.'
-				: 'Their notices may not be arriving. Check whether their window is responding.';
+	let action = 'Their notices may not be arriving. Check whether their window is responding.';
+	switch (pending.condition) {
+		case 'checkpoint':
+			action = 'Their checkpoint is still open. Check whether they can finish it.';
+			break;
+		case 'submitted':
+			action = 'A notice was sent. Check whether their window is responding.';
+			break;
+	}
 	const message = `${pending.name} has Room posts waiting for at least 15 minutes (oldest #${pending.target}). ${action}`;
 	if (displayed.get(pending.id) === message) return;
 	show({

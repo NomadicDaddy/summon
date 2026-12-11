@@ -3,10 +3,12 @@ import { afterEach, expect, test } from 'bun:test';
 import { maintenanceBusy } from '../src/desktop/maintenance-busy.ts';
 import { setupTeamSettings } from '../src/desktop/maintenance-controls.ts';
 
-const runtime = globalThis as { window?: unknown };
+const runtime = globalThis as { window?: unknown; Option?: unknown };
 const originalWindow = runtime.window;
+const originalOption = runtime.Option;
 afterEach(() => {
 	runtime.window = originalWindow;
+	runtime.Option = originalOption;
 });
 
 class Control extends EventTarget {
@@ -15,6 +17,20 @@ class Control extends EventTarget {
 	hidden = false;
 	textContent = '';
 	value = '';
+	options: FixtureOption[] = [];
+	replaceChildren(...options: FixtureOption[]): void {
+		this.options = options;
+	}
+}
+
+class FixtureOption {
+	disabled = false;
+	readonly text: string;
+	readonly value: string;
+	constructor(text: string, value: string) {
+		this.text = text;
+		this.value = value;
+	}
 }
 
 const settings = {
@@ -43,6 +59,7 @@ function setup(read: () => Promise<typeof settings>) {
 		['maint-team-load-status', status],
 	]);
 	const saves: unknown[] = [];
+	runtime.Option = FixtureOption;
 	runtime.window = {
 		team: {
 			settings: read,
@@ -62,6 +79,10 @@ function setup(read: () => Promise<typeof settings>) {
 		(work) => {
 			saving = work();
 		},
+		() => [
+			{ name: 'Alpha', slug: 'alpha' },
+			{ name: 'Beta', slug: 'beta' },
+		],
 	);
 	const busy = maintenanceBusy(
 		new Control() as unknown as HTMLButtonElement,
@@ -106,6 +127,11 @@ test('Team values are hidden and disabled until the saved settings arrive', asyn
 	expect(fixture.boxes.map((box) => box.checked)).toEqual([true, false, true, true]);
 	expect(fixture.countdown.value).toBe('30');
 	expect(fixture.faultRecipient.value).toBe('alpha');
+	expect(fixture.faultRecipient.options.map(({ text, value }) => [text, value])).toEqual([
+		['Nobody (show alerts here only)', ''],
+		['Alpha', 'alpha'],
+		['Beta', 'beta'],
+	]);
 });
 
 test('a failed reload keeps Team settings disabled until a successful retry', async () => {
@@ -140,7 +166,7 @@ test('a failed reload keeps Team settings disabled until a successful retry', as
 		new Error('Save refused'),
 	);
 	expect(fixture.countdown.value).toBe('30');
-	fixture.faultRecipient.value = 'missing';
+	fixture.faultRecipient.value = 'beta';
 	fixture.faultRecipient.dispatchEvent(new Event('change'));
 	expect(await fixture.saving().catch((error: unknown) => error)).toEqual(
 		new Error('Save refused'),
@@ -152,7 +178,7 @@ test('a failed reload keeps Team settings disabled until a successful retry', as
 		{ autoHold: false },
 		{ autoHeadDown: false },
 		{ holdSeconds: 90 },
-		{ roomWakeFaultRecipient: 'missing' },
+		{ roomWakeFaultRecipient: 'beta' },
 	]);
 
 	refuseRead = true;

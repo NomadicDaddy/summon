@@ -15,8 +15,18 @@ test('Team Maintenance Save is off while the dialog is busy, then saves what was
 		{ height: 1309, room: false, width: 2250 },
 	]);
 	// Only what the fixture observed: the window size is the harness's, a pixel off under scaling.
-	const { afterLoad, duringLoad, error, noCli, refused, saved, savesDuringLoad } = measured ?? {};
-	expect({ afterLoad, duringLoad, error, noCli, refused, saved, savesDuringLoad }).toEqual({
+	const { afterLoad, duringLoad, error, noCli, refused, saved, savesDuringLoad, recipients } =
+		measured ?? {};
+	expect({
+		afterLoad,
+		duringLoad,
+		error,
+		noCli,
+		refused,
+		saved,
+		savesDuringLoad,
+		recipients,
+	}).toEqual({
 		afterLoad: { model: 'zai-coding-plan/glm-5.3', saveDisabled: false },
 		duringLoad: { saveDisabled: true },
 		error: undefined,
@@ -28,5 +38,11 @@ test('Team Maintenance Save is off while the dialog is busy, then saves what was
 			saveDisabled: false,
 		},
 		savesDuringLoad: 0,
+		recipients: [
+			{ text: 'Nobody (show alerts here only)', value: '' },
+			{ text: 'Iris', value: 'iris' },
+			{ text: 'Juno', value: 'juno' },
+			{ text: 'Wren', value: 'wren' },
+		],
 	});
 }, 30000);

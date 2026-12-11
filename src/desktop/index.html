@@ -525,17 +525,15 @@
 						</p>
 						<h3 class="maint-group">Interruptions</h3>
 						<label class="maint-setting">
-							Room wake fault recipient
-							<input
+							Send missed-notice alerts to
+							<select
 								id="maint-room-wake-recipient"
-								type="text"
-								maxlength="64"
 								aria-describedby="maint-room-wake-recipient-hint"
-							/>
+							></select>
 						</label>
 						<p class="maint-hint" id="maint-room-wake-recipient-hint">
-							Enter a registered seat name to send it a copy of each Room wake fault.
-							Leave blank to show faults in the Team Window only.
+							When a teammate has Room posts waiting 15 minutes or more, this teammate
+							also gets mail about it. Alerts always show in this window.
 						</p>
 						<label class="maint-setting">
 							<input

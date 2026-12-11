@@ -141,7 +141,22 @@ async function main(): Promise<void> {
 	await new Promise((resolve) => setTimeout(resolve, 200));
 	const noCli = { saveDisabled: save.disabled };
 
-	document.title = `MAINT_BUSY ${JSON.stringify({ afterLoad, duringLoad, noCli, refused, saved, savesDuringLoad })}`;
+	maintenance.update({
+		agents: [
+			{ ...agent, name: 'Iris', slug: 'iris' },
+			{ ...agent, name: 'Juno', slug: 'juno' },
+			{ ...agent, name: 'Wren', slug: 'wren' },
+		],
+		selected: 'iris',
+	});
+	element('maint-tab-team').click();
+	const faultRecipient = element('maint-room-wake-recipient') as HTMLSelectElement;
+	await until(() => !faultRecipient.disabled);
+	const recipients = [...faultRecipient.options].map(({ text, value }) => ({ text, value }));
+	// Draw the select's real options in-page so the offscreen frame includes the expanded list.
+	faultRecipient.size = faultRecipient.options.length;
+	faultRecipient.scrollIntoView({ block: 'center' });
+	document.title = `MAINT_BUSY ${JSON.stringify({ afterLoad, duringLoad, noCli, refused, saved, savesDuringLoad, recipients })}`;
 }
 main().catch((error: unknown) => {
 	document.title = `MAINT_BUSY ${JSON.stringify({ error: String(error) })}`;
