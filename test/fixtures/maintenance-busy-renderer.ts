@@ -154,8 +154,6 @@ async function main(): Promise<void> {
 	const faultRecipient = element('maint-room-wake-recipient') as HTMLSelectElement;
 	await until(() => !faultRecipient.disabled);
 	const recipients = [...faultRecipient.options].map(({ text, value }) => ({ text, value }));
-	// Draw the select's real options in-page so the offscreen frame includes the expanded list.
-	faultRecipient.size = faultRecipient.options.length;
 	faultRecipient.scrollIntoView({ block: 'center' });
 	document.title = `MAINT_BUSY ${JSON.stringify({ afterLoad, duringLoad, noCli, refused, saved, savesDuringLoad, recipients })}`;
 }
