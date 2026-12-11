@@ -141,6 +141,7 @@ async function main(): Promise<void> {
 	await new Promise((resolve) => setTimeout(resolve, 200));
 	const noCli = { saveDisabled: save.disabled };
 
+	(element('maintenance') as HTMLDialogElement).close();
 	maintenance.update({
 		agents: [
 			{ ...agent, name: 'Iris', slug: 'iris' },
@@ -149,7 +150,7 @@ async function main(): Promise<void> {
 		],
 		selected: 'iris',
 	});
-	element('maint-tab-team').click();
+	element('team-settings').click();
 	const faultRecipient = element('maint-room-wake-recipient') as HTMLSelectElement;
 	await until(() => !faultRecipient.disabled);
 	const recipients = [...faultRecipient.options].map(({ text, value }) => ({ text, value }));
