@@ -34,6 +34,18 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   and Wren, each with a status line, working on the same task app. It runs 89 seconds and ends on
   Otto's ship line.
 
+## [1.2.45] - 2026-12-11
+
+### Fixed
+
+- The Team Window reports unexpected Codex child exits and can resume an eligible seat once on
+  its verified thread. Recovery holds new notices until read coverage settles the previous
+  launch's pending inputs. After 15 minutes the Window reports any remaining hold and keeps
+  those inputs protected. A repeat exit before 15 minutes of ready uptime leaves the seat down.
+  Mentions report that a down Codex seat needs an explicit start in the Window.
+- Codex exit diagnostics retain the child exit code and changes in configuration file metadata
+  during the launch.
+
 ## [1.2.44] - 2026-12-11
 
 ### Fixed
