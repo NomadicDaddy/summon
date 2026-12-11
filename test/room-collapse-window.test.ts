@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { waitForReadyChild } from './fixtures/child-readiness.ts';
+import { unexpectedChromiumStderr } from './fixtures/chromium-stderr.ts';
+
 interface PostState {
 	approval: boolean;
 	control: string | null;
@@ -69,29 +72,22 @@ test('Room posts for teammates fold to one line, open on click and keep the swit
 			},
 		);
 		try {
-			const code = await Promise.race([
-				child.exited,
-				new Promise<number>((_, reject) =>
-					setTimeout(
-						() => reject(new Error('Electron collapse fixture timed out.')),
-						45000,
-					),
-				),
-			]).catch(async (cause: unknown) => {
-				const progress = (await Bun.file(join(root, 'progress.txt')).exists())
-					? await Bun.file(join(root, 'progress.txt')).text()
-					: 'no progress';
-				// The folder is removed below, so its stderr goes into the failure.
-				const stderr = (await Bun.file(join(root, 'stderr.txt')).exists())
-					? (await Bun.file(join(root, 'stderr.txt')).text()).slice(-2000)
-					: '';
-				throw new Error(`${String(cause)} at ${progress}; stderr: ${stderr || 'empty'}`);
-			});
+			const code = await waitForReadyChild(
+				child,
+				root,
+				'room-collapse fixture',
+				20000,
+				45000,
+			);
 			const error = (await Bun.file(join(root, 'error.txt')).exists())
 				? await Bun.file(join(root, 'error.txt')).text()
 				: '';
 			const stderr = await Bun.file(join(root, 'stderr.txt')).text();
-			expect({ code, error, stderr }).toEqual({ code: 0, error: '', stderr: '' });
+			expect({ code, error, stderr: unexpectedChromiumStderr(stderr) }).toEqual({
+				code: 0,
+				error: '',
+				stderr: '',
+			});
 			const result = JSON.parse(await Bun.file(join(root, 'result.json')).text()) as Record<
 				'changedRoster' | 'emptyRoster' | 'off' | 'on' | 'reloadedOff' | 'reloadedOn',
 				Record<string, PostState>

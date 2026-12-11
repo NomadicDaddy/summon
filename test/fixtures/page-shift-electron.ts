@@ -1,5 +1,6 @@
 import { app, BrowserWindow } from 'electron';
 import { appendFileSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const root = process.argv[2];
@@ -35,6 +36,7 @@ void app.whenReady().then(async () => {
 	});
 	try {
 		await window.loadFile(join(root, 'page-shift.html'));
+		await writeFile(join(root, 'ready'), 'renderer loaded');
 		trace('loaded');
 		// The renderer fixture awaits its scroll cases, so poll for its verdict.
 		let title: unknown = '';

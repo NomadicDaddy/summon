@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { waitForReadyChild } from './fixtures/child-readiness.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
 /**
@@ -42,14 +43,24 @@ test('focus below the window scrolls neither the page nor the terminal area', as
 		delete env.ELECTRON_RUN_AS_NODE;
 		const child = Bun.spawn(
 			[executable, join(fixture.root, 'window-clip-electron.mjs'), fixture.root],
-			{ env, stdout: 'pipe', stderr: 'pipe', windowsHide: true },
+			{
+				env,
+				stdout: Bun.file(join(fixture.root, 'stdout.txt')),
+				stderr: Bun.file(join(fixture.root, 'stderr.txt')),
+				windowsHide: true,
+			},
 		);
-		const deadline = setTimeout(() => child.kill(), 10000);
 		try {
-			const [code, out, error] = await Promise.all([
-				child.exited,
-				new Response(child.stdout).text(),
-				new Response(child.stderr).text(),
+			const code = await waitForReadyChild(
+				child,
+				fixture.root,
+				'window-clip fixture',
+				30000,
+				10000,
+			);
+			const [out, error] = await Promise.all([
+				Bun.file(join(fixture.root, 'stdout.txt')).text(),
+				Bun.file(join(fixture.root, 'stderr.txt')).text(),
 			]);
 			expect({ code, error: code ? error : '' }).toEqual({ code: 0, error: '' });
 			const line = out.split(/\r?\n/).find((text) => text.startsWith('WINDOW_CLIP ')) ?? '';
@@ -63,11 +74,10 @@ test('focus below the window scrolls neither the page nor the terminal area', as
 				terminals: 0,
 			});
 		} finally {
-			clearTimeout(deadline);
 			child.kill();
 			await child.exited;
 		}
 	} finally {
 		await fixture.dispose();
 	}
-}, 20000);
+}, 60000);

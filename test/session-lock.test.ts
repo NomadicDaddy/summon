@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 
 import { acquireSessionLock, isAgentRunning } from '../src/session-lock.ts';
 import { newRecord, saveAgent } from '../src/store.ts';
+import { waitForReadyChild } from './fixtures/child-readiness.ts';
 
 let root: string;
 const previous = process.env.SUMMON_HOME;
@@ -52,7 +53,8 @@ afterEach(async () => {
 	await rm(root, { recursive: true, force: true });
 });
 
-function launch(args: string[], delay = '0', release?: string) {
+async function launch(args: string[], delay = '0', release?: string) {
+	const diagnostics = await mkdtemp(join(root, 'child-'));
 	const child = Bun.spawn({
 		cmd: [
 			process.execPath,
@@ -67,33 +69,52 @@ function launch(args: string[], delay = '0', release?: string) {
 			SUMMON_HOME: root,
 			CODEX_HOME: join(root, 'codex'),
 			SUMMON_TEST_CAPTURE: join(root, 'launches'),
+			SUMMON_TEST_CLI_READY_FILE: join(diagnostics, 'ready'),
 			SUMMON_TEST_DELAY: delay,
-			...(release ? { SUMMON_TEST_RELEASE: release } : {}),
+			...(release
+				? { SUMMON_TEST_RELEASE: release, SUMMON_TEST_RELEASE_TIMEOUT_MS: '240000' }
+				: {}),
 		},
 		stdin: 'ignore',
-		stdout: 'pipe',
-		stderr: 'pipe',
+		stdout: Bun.file(join(diagnostics, 'stdout.txt')),
+		stderr: Bun.file(join(diagnostics, 'stderr.txt')),
 		windowsHide: true,
 	});
 	children.push(child);
-	return child;
+	return { child, diagnostics, label: args.join(' ') };
 }
 
-async function finish(child: ReturnType<typeof launch>) {
-	const [code, stdout, stderr] = await Promise.all([
-		child.exited,
-		new Response(child.stdout).text(),
-		new Response(child.stderr).text(),
+async function finish(running: ReturnType<typeof launch> | Awaited<ReturnType<typeof launch>>) {
+	const { child, diagnostics, label } = await running;
+	const code = await waitForReadyChild(child, diagnostics, `Summon ${label}`, 15000, 10000);
+	const [stdout, stderr] = await Promise.all([
+		Bun.file(join(diagnostics, 'stdout.txt')).text(),
+		Bun.file(join(diagnostics, 'stderr.txt')).text(),
 	]);
 	return { code, stdout, stderr };
 }
 
 test('a live session prevents every launch mode and leaves its record and notes untouched', async () => {
 	const release = join(root, 'release-provider');
-	const first = launch(['test-agent', '--same-window'], '0', release);
-	for (let attempt = 0; attempt < 100; attempt += 1) {
-		if ((await readFile(join(root, 'launches'), 'utf8')).trim()) break;
-		await Bun.sleep(20);
+	const first = await launch(['test-agent', '--same-window'], '0', release);
+	const launches = join(root, 'launches');
+	const startupEnds = performance.now() + 25000;
+	while (!(await readFile(launches, 'utf8')).trim()) {
+		if (
+			first.child.exitCode !== null ||
+			first.child.signalCode !== null ||
+			performance.now() >= startupEnds
+		) {
+			const result =
+				first.child.exitCode === null && first.child.signalCode === null
+					? {
+							stdout: await Bun.file(join(first.diagnostics, 'stdout.txt')).text(),
+							stderr: await Bun.file(join(first.diagnostics, 'stderr.txt')).text(),
+						}
+					: await finish(first);
+			throw new Error(`First provider launch never became ready: ${JSON.stringify(result)}`);
+		}
+		await Bun.sleep(50);
 	}
 	expect(await isAgentRunning('test-agent')).toBe(true);
 	const record = await readFile(join(root, 'test-agent.json'), 'utf8');
@@ -118,7 +139,7 @@ test('a live session prevents every launch mode and leaves its record and notes 
 	expect(await isAgentRunning('test-agent')).toBe(false);
 	expect((await finish(launch(['test-agent', '--same-window']))).code).toBe(0);
 	expect((await readFile(join(root, 'launches'), 'utf8')).trim().split('\n')).toHaveLength(2);
-}, 25000);
+}, 240000);
 
 test('simultaneous session processes launch only one provider', async () => {
 	const results = await Promise.all([

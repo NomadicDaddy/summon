@@ -75,6 +75,7 @@ void app.whenReady().then(async () => {
 	};
 	const load = async (): Promise<void> => {
 		await window.loadFile(join(root, 'index.html'));
+		await writeFile(join(root, 'ready'), 'room renderer loaded');
 		await step('page loaded');
 		await until("document.title === 'ROOM_COLLAPSE_READY'");
 		await until(`document.querySelectorAll('#room-messages article').length === ${ALL.length}`);

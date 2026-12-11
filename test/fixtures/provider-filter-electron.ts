@@ -1,11 +1,15 @@
 import { app, BrowserWindow } from 'electron';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-app.setPath('userData', join(process.argv[2] ?? '', 'profile'));
+const root = process.argv[2];
+if (!root) throw new Error('Missing disposable fixture root');
+app.setPath('userData', join(root, 'profile'));
 void app.whenReady().then(async () => {
 	const window = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
 	try {
-		await window.loadFile(join(process.argv[2] ?? '', 'index.html'));
+		await window.loadFile(join(root, 'index.html'));
+		await writeFile(join(root, 'ready'), 'provider-filter renderer loaded');
 		const result: unknown = await window.webContents.executeJavaScript('window.filterTest');
 		console.log(JSON.stringify(result));
 		app.exit(0);

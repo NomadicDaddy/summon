@@ -202,7 +202,7 @@ createInterface({input:process.stdin}).on('line',line=>{
 				: '') +
 				(process.env.SUMMON_TEST_RELEASE
 					? 'const release = process.env.SUMMON_TEST_RELEASE; ' +
-						'const timeout = setTimeout(() => process.exit(1), 60000); ' +
+						'const timeout = setTimeout(() => process.exit(1), Number(process.env.SUMMON_TEST_RELEASE_TIMEOUT_MS ?? 60000)); ' +
 						'while (!(await Bun.file(release).exists())) await Bun.sleep(20); ' +
 						'clearTimeout(timeout);'
 					: 'setTimeout(() => process.exit(' +
@@ -224,3 +224,6 @@ createInterface({input:process.stdin}).on('line',line=>{
 
 // The fixture implements the object-form overload used by summon.
 Bun.spawn = captureLaunch as typeof Bun.spawn;
+
+const readyFile = process.env.SUMMON_TEST_CLI_READY_FILE;
+if (readyFile) writeFileSync(readyFile, 'launch preloader ready');

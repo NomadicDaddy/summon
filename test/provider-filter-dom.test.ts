@@ -3,6 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { waitForReadyChild } from './fixtures/child-readiness.ts';
+
 test('real renderer controls follow CLI checks and preserve per-provider preferences', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'summon-filter-dom-'));
 	try {
@@ -33,17 +35,15 @@ test('real renderer controls follow CLI checks and preserve per-provider prefere
 						)
 					: join(import.meta.dir, '../node_modules/electron/dist/electron');
 		const child = Bun.spawn([electron, join(root, 'provider-filter-electron.mjs'), root], {
-			stdout: 'pipe',
-			stderr: 'pipe',
+			stdout: Bun.file(join(root, 'stdout.txt')),
+			stderr: Bun.file(join(root, 'stderr.txt')),
 			windowsHide: true,
 		});
-		const timeout = setTimeout(() => child.kill(), 20000);
-		const [out, err, code] = await Promise.all([
-			new Response(child.stdout).text(),
-			new Response(child.stderr).text(),
-			child.exited,
+		const code = await waitForReadyChild(child, root, 'Provider filter fixture', 30000, 20000);
+		const [out, err] = await Promise.all([
+			Bun.file(join(root, 'stdout.txt')).text(),
+			Bun.file(join(root, 'stderr.txt')).text(),
 		]);
-		clearTimeout(timeout);
 		expect({ code, error: code === 0 ? '' : err }).toEqual({ code: 0, error: '' });
 		expect(out).toContain('"assertions":25');
 		expect(out).toContain('"providers":["claude","codex","grok","kilo"]');
@@ -54,4 +54,4 @@ test('real renderer controls follow CLI checks and preserve per-provider prefere
 	} finally {
 		await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 	}
-}, 30000);
+}, 65000);

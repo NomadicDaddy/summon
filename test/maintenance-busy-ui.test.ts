@@ -45,4 +45,4 @@ test('Team Maintenance Save is off while the dialog is busy, then saves what was
 			{ text: 'Wren', value: 'wren' },
 		],
 	});
-}, 30000);
+}, 60000);

@@ -97,6 +97,7 @@ void app.whenReady().then(async () => {
 		webPreferences: { offscreen: true, sandbox: true },
 	});
 	try {
+		await writeFile(join(root, 'ready'), 'board window created');
 		for (const { height, room, width } of cases) {
 			await fitViewport(window, width, height);
 			await window.loadFile(join(root, 'index.html'), { search: room ? 'room' : '' });

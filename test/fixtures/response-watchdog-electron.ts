@@ -1,4 +1,5 @@
 import { app, BrowserWindow } from 'electron';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const root = process.argv[2];
@@ -14,6 +15,7 @@ void app.whenReady().then(async () => {
 	});
 	try {
 		await window.loadFile(join(root, 'watchdog.html'));
+		await writeFile(join(root, 'ready'), 'watchdog renderer loaded');
 		// The renderer fixture awaits its copy checks, so poll for its verdict rather than read once.
 		let title: unknown = '';
 		for (let waited = 0; waited < 6000; waited += 100) {

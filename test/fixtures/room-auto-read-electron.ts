@@ -51,6 +51,7 @@ void app.whenReady().then(async () => {
 		await window.loadFile(join(root, 'index.html'));
 		await until("document.title === 'ROOM_PLACE_READY'", 'renderer ready');
 		await until("document.querySelectorAll('#room-messages article').length === 300", 'posts');
+		await writeFile(join(root, 'ready'), 'room renderer loaded');
 
 		// 1. Room closed, Window attending: nothing is read.
 		await run('window.roomAttend = true');

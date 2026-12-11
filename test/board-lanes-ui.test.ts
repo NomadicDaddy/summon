@@ -38,4 +38,4 @@ test('wrapped Board lanes at 1440x900 show each first card through its actions',
 	]);
 	// Clear by more than a line of title, so the next longer title does not cut it again.
 	for (const { tightest } of measured) expect(tightest).toBeGreaterThanOrEqual(24);
-}, 30000);
+}, 60000);

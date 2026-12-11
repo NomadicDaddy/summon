@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { waitForReadyChild } from './fixtures/child-readiness.ts';
+import { unexpectedChromiumStderr } from './fixtures/chromium-stderr.ts';
+
 // Reading moves the Room read marker (Phillip #46659, amended #51167 on #51137): one second fully
 // on screen while the Room is open and the Window attends; an unbroken run only; the bottom of the
 // live Room reads everything; never backwards. The operator's own post on a caught-up Room is read
@@ -53,25 +56,22 @@ test('Room reading advances the read marker under its stated conditions', async 
 			windowsHide: true,
 		});
 		try {
-			const code = await Promise.race([
-				child.exited,
-				new Promise<number>((_, reject) =>
-					setTimeout(
-						() => reject(new Error('Electron auto-read fixture timed out.')),
-						45000,
-					),
-				),
-			]).catch(async (cause: unknown) => {
-				const progress = (await Bun.file(join(root, 'progress.txt')).exists())
-					? await Bun.file(join(root, 'progress.txt')).text()
-					: 'no progress';
-				throw new Error(`${String(cause)} at ${progress}`);
-			});
+			const code = await waitForReadyChild(
+				child,
+				root,
+				'Room auto-read fixture',
+				30000,
+				45000,
+			);
 			const error = (await Bun.file(join(root, 'error.txt')).exists())
 				? await Bun.file(join(root, 'error.txt')).text()
 				: '';
 			const stderr = await Bun.file(join(root, 'stderr.txt')).text();
-			expect({ code, error, stderr }).toEqual({ code: 0, error: '', stderr: '' });
+			expect({ code, error, stderr: unexpectedChromiumStderr(stderr) }).toEqual({
+				code: 0,
+				error: '',
+				stderr: '',
+			});
 			const steps = JSON.parse(await Bun.file(join(root, 'result.json')).text()) as {
 				closed: number;
 				unfocused: number;

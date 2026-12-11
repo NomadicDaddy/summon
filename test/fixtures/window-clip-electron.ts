@@ -1,4 +1,5 @@
 import { app, BrowserWindow } from 'electron';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const root = process.argv[2];
@@ -14,6 +15,7 @@ void app.whenReady().then(async () => {
 	});
 	try {
 		await window.loadFile(join(root, 'clip.html'));
+		await writeFile(join(root, 'ready'), 'renderer loaded');
 		// Focus a box planted well below the window, as a terminal's cursor-following input can be,
 		// then report whether anything scrolled the page.
 		const result = (await window.webContents.executeJavaScript(`(() => {

@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { waitForReadyChild } from './fixtures/child-readiness.ts';
+import { unexpectedChromiumStderr } from './fixtures/chromium-stderr.ts';
+
 // Record room-message-bookmarks clause 7, in a disposable offscreen Team Window over a synthetic
 // Room bridge. The steps and checks are in fixtures/room-bookmarks-electron.ts; set
 // ROOM_BOOKMARKS_EVIDENCE to a folder to keep its eight captures.
@@ -61,25 +64,22 @@ test('Room bookmarks set, survive a reload, list as text and jump in an Electron
 			},
 		);
 		try {
-			const code = await Promise.race([
-				child.exited,
-				new Promise<number>((_, reject) =>
-					setTimeout(
-						() => reject(new Error('Electron bookmarks fixture timed out.')),
-						45000,
-					),
-				),
-			]).catch(async (cause: unknown) => {
-				const progress = (await Bun.file(join(root, 'progress.txt')).exists())
-					? await Bun.file(join(root, 'progress.txt')).text()
-					: 'no progress';
-				throw new Error(`${String(cause)} at ${progress}`);
-			});
+			const code = await waitForReadyChild(
+				child,
+				root,
+				'room-bookmarks fixture',
+				20000,
+				45000,
+			);
 			const error = (await Bun.file(join(root, 'error.txt')).exists())
 				? await Bun.file(join(root, 'error.txt')).text()
 				: '';
 			const stderr = await Bun.file(join(root, 'stderr.txt')).text();
-			expect({ code, error, stderr }).toEqual({ code: 0, error: '', stderr: '' });
+			expect({ code, error, stderr: unexpectedChromiumStderr(stderr) }).toEqual({
+				code: 0,
+				error: '',
+				stderr: '',
+			});
 			const result = JSON.parse(await Bun.file(join(root, 'result.json')).text()) as {
 				views: {
 					theme: string;

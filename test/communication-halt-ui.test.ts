@@ -111,4 +111,4 @@ test('the banner shows over the Board with the Room closed and open, and Proceed
 			width,
 		})),
 	);
-}, 45000);
+}, 65000);

@@ -48,6 +48,7 @@ void app.whenReady().then(async () => {
 	try {
 		await writeFile(join(root, 'progress.txt'), 'window created');
 		await window.loadFile(join(root, 'index.html'));
+		await writeFile(join(root, 'ready'), 'room renderer loaded');
 		await writeFile(join(root, 'progress.txt'), 'html loaded');
 		await until(window, "document.title === 'ROOM_PLACE_READY'");
 		await writeFile(join(root, 'progress.txt'), 'renderer ready');

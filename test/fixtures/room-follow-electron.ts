@@ -38,6 +38,7 @@ void app.whenReady().then(async () => {
 	});
 	try {
 		await window.loadFile(join(root, 'index.html'));
+		await writeFile(join(root, 'ready'), 'room renderer loaded');
 		await until(window, "document.title === 'ROOM_FOLLOW_READY'");
 		await until(window, "document.querySelectorAll('#room-messages article').length === 60");
 		await window.webContents.executeJavaScript(

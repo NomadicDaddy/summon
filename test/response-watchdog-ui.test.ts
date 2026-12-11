@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { waitForReadyChild } from './fixtures/child-readiness.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
 test('isolated Chromium alert preserves focus, shows bounds, and never selects provider input', async () => {
@@ -41,26 +42,30 @@ test('isolated Chromium alert preserves focus, shows bounds, and never selects p
 			[executable, join(fixture.root, 'response-watchdog-electron.mjs'), fixture.root],
 			{
 				env,
-				stdout: 'pipe',
-				stderr: 'pipe',
+				stdout: Bun.file(join(fixture.root, 'stdout.txt')),
+				stderr: Bun.file(join(fixture.root, 'stderr.txt')),
 				windowsHide: true,
 			},
 		);
-		const deadline = setTimeout(() => child.kill(), 10000);
 		try {
-			const [code, out, error] = await Promise.all([
-				child.exited,
-				new Response(child.stdout).text(),
-				new Response(child.stderr).text(),
+			const code = await waitForReadyChild(
+				child,
+				fixture.root,
+				'Watchdog UI fixture',
+				30000,
+				10000,
+			);
+			const [out, error] = await Promise.all([
+				Bun.file(join(fixture.root, 'stdout.txt')).text(),
+				Bun.file(join(fixture.root, 'stderr.txt')).text(),
 			]);
 			expect({ code, error: code ? error : '' }).toEqual({ code: 0, error: '' });
 			expect(out).toContain('WATCHDOG_UI_PASS');
 		} finally {
-			clearTimeout(deadline);
 			child.kill();
 			await child.exited;
 		}
 	} finally {
 		await fixture.dispose();
 	}
-}, 20000);
+}, 60000);

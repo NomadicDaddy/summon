@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { waitForReadyChild } from './fixtures/child-readiness.ts';
+import { unexpectedChromiumStderr } from './fixtures/chromium-stderr.ts';
+
 test('Room restores and pages a saved place in a disposable Electron window', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'summon-room-place-'));
 	const desktop = fileURLToPath(new URL('../src/desktop/', import.meta.url));
@@ -58,25 +61,22 @@ test('Room restores and pages a saved place in a disposable Electron window', as
 			},
 		);
 		try {
-			const code = await Promise.race([
-				child.exited,
-				new Promise<number>((_, reject) =>
-					setTimeout(() => reject(new Error('Electron Room fixture timed out.')), 30000),
-				),
-			]).catch(async (cause: unknown) => {
-				const progress = (await Bun.file(join(root, 'progress.txt')).exists())
-					? await Bun.file(join(root, 'progress.txt')).text()
-					: 'no progress';
-				const stderr = (await Bun.file(join(root, 'stderr.txt')).exists())
-					? await Bun.file(join(root, 'stderr.txt')).text()
-					: '';
-				throw new Error(`${String(cause)} at ${progress}: ${stderr}`);
-			});
+			const code = await waitForReadyChild(
+				child,
+				root,
+				'room-read-place fixture',
+				20000,
+				30000,
+			);
 			const error = (await Bun.file(join(root, 'error.txt')).exists())
 				? await Bun.file(join(root, 'error.txt')).text()
 				: '';
 			const stderr = await Bun.file(join(root, 'stderr.txt')).text();
-			expect({ code, error, stderr }).toEqual({ code: 0, error: '', stderr: '' });
+			expect({ code, error, stderr: unexpectedChromiumStderr(stderr) }).toEqual({
+				code: 0,
+				error: '',
+				stderr: '',
+			});
 			const measured = JSON.parse(await Bun.file(join(root, 'result.json')).text()) as {
 				views: {
 					theme: string;

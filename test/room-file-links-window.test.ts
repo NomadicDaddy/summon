@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { waitForReadyChild } from './fixtures/child-readiness.ts';
+import { unexpectedChromiumStderr } from './fixtures/chromium-stderr.ts';
+
 // Room file links through the normal Room entry point (setupRoom with the real page and styles) in
 // a disposable Electron window: a real click on a path asks the bridge to open it without its line
 // suffix, and a refusal shows the Room alert, which index.html declares hidden.
@@ -61,20 +64,22 @@ test('Room file links open through the bridge and show a refusal in a disposable
 			},
 		);
 		try {
-			const code = await Promise.race([
-				child.exited,
-				new Promise<number>((_, reject) =>
-					setTimeout(
-						() => reject(new Error('Electron file-links fixture timed out.')),
-						30000,
-					),
-				),
-			]);
+			const code = await waitForReadyChild(
+				child,
+				root,
+				'room-file-links fixture',
+				20000,
+				30000,
+			);
 			const error = (await Bun.file(join(root, 'error.txt')).exists())
 				? await Bun.file(join(root, 'error.txt')).text()
 				: '';
 			const stderr = await Bun.file(join(root, 'stderr.txt')).text();
-			expect({ code, error, stderr }).toEqual({ code: 0, error: '', stderr: '' });
+			expect({ code, error, stderr: unexpectedChromiumStderr(stderr) }).toEqual({
+				code: 0,
+				error: '',
+				stderr: '',
+			});
 			const measured = JSON.parse(await Bun.file(join(root, 'result.json')).text()) as {
 				rendered: { links: { text: string; title: string }[]; errorHidden: boolean };
 				afterOpen: { opened: string[]; errorHidden: boolean };

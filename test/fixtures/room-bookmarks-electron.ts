@@ -72,6 +72,7 @@ void app.whenReady().then(async () => {
 		);
 	try {
 		await window.loadFile(join(root, 'index.html'));
+		await writeFile(join(root, 'ready'), 'room renderer loaded');
 		await until("document.title === 'ROOM_BOOKMARKS_READY'");
 		await until("document.querySelectorAll('#room-messages article').length === 300");
 		await click('#room-toggle');

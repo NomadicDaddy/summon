@@ -49,6 +49,7 @@ void app.whenReady().then(async () => {
 	});
 	try {
 		await window.loadFile(join(root, 'index.html'));
+		await writeFile(join(root, 'ready'), 'room renderer loaded');
 		await until(window, "document.title === 'ROOM_FILE_LINKS_READY'");
 		await window.webContents.executeJavaScript(
 			"document.getElementById('room-toggle').click()",

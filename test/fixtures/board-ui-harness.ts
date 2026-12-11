@@ -3,6 +3,7 @@ import { copyFile, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { waitForReadyChild } from './child-readiness.ts';
 import { mailHarness } from './mail-harness.ts';
 
 /** One window size to measure the Board at, with the Room closed or open beside it. */
@@ -68,14 +69,24 @@ export async function measureBoardUi(
 				marker,
 				JSON.stringify(cases),
 			],
-			{ env, stdout: 'pipe', stderr: 'pipe', windowsHide: true },
+			{
+				env,
+				stdout: Bun.file(join(fixture.root, 'stdout.txt')),
+				stderr: Bun.file(join(fixture.root, 'stderr.txt')),
+				windowsHide: true,
+			},
 		);
-		const deadline = setTimeout(() => child.kill(), 15000 + cases.length * 5000);
 		try {
-			const [code, out, error] = await Promise.all([
-				child.exited,
-				new Response(child.stdout).text(),
-				new Response(child.stderr).text(),
+			const code = await waitForReadyChild(
+				child,
+				fixture.root,
+				marker,
+				20000,
+				15000 + cases.length * 5000,
+			);
+			const [out, error] = await Promise.all([
+				Bun.file(join(fixture.root, 'stdout.txt')).text(),
+				Bun.file(join(fixture.root, 'stderr.txt')).text(),
 			]);
 			expect({ code, error: code ? error : '' }).toEqual({ code: 0, error: '' });
 			const measured = out
@@ -89,7 +100,6 @@ export async function measureBoardUi(
 			if (record) await writeFile(join(record, `${marker}.json`), JSON.stringify(measured));
 			return measured;
 		} finally {
-			clearTimeout(deadline);
 			child.kill();
 			await child.exited;
 		}

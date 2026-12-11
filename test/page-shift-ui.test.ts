@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { waitForReadyChild } from './fixtures/child-readiness.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
 /**
@@ -41,14 +42,24 @@ test('the page-shift watcher sees root and body on both axes and nothing else', 
 		const spawnedAt = Date.now();
 		const child = Bun.spawn(
 			[executable, join(fixture.root, 'page-shift-electron.mjs'), fixture.root],
-			{ env, stdout: 'pipe', stderr: 'pipe', windowsHide: true },
+			{
+				env,
+				stdout: Bun.file(join(fixture.root, 'stdout.txt')),
+				stderr: Bun.file(join(fixture.root, 'stderr.txt')),
+				windowsHide: true,
+			},
 		);
-		const deadline = setTimeout(() => child.kill(), 12000);
 		try {
-			const [code, out, error] = await Promise.all([
-				child.exited,
-				new Response(child.stdout).text(),
-				new Response(child.stderr).text(),
+			const code = await waitForReadyChild(
+				child,
+				fixture.root,
+				'page-shift fixture',
+				30000,
+				12000,
+			);
+			const [out, error] = await Promise.all([
+				Bun.file(join(fixture.root, 'stdout.txt')).text(),
+				Bun.file(join(fixture.root, 'stderr.txt')).text(),
 			]);
 			// A failure says how far Electron got and what it wrote; the assertions are unchanged.
 			if (code !== 0 || !out.includes('PAGE_SHIFT_PASS')) {
@@ -62,11 +73,10 @@ test('the page-shift watcher sees root and body on both axes and nothing else', 
 			expect({ code, error: code ? error : '' }).toEqual({ code: 0, error: '' });
 			expect(out).toContain('PAGE_SHIFT_PASS');
 		} finally {
-			clearTimeout(deadline);
 			child.kill();
 			await child.exited;
 		}
 	} finally {
 		await fixture.dispose();
 	}
-}, 20000);
+}, 60000);

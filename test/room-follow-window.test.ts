@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { waitForReadyChild } from './fixtures/child-readiness.ts';
+
 // Phillip #44366: scrolled up a little in Team Room, a new post jumped him to the bottom. Only a
 // reader actually at the bottom follows new posts; any reader scrolled up keeps the post they were
 // reading at the top of the view, measured in a disposable Electron window.
@@ -51,15 +53,7 @@ test('a new Room post moves only a reader who is at the bottom', async () => {
 			stderr: Bun.file(join(root, 'stderr.txt')),
 			windowsHide: true,
 		});
-		const code = await Promise.race([
-			child.exited,
-			new Promise<number>((_, reject) =>
-				setTimeout(
-					() => reject(new Error('Electron Room follow fixture timed out.')),
-					30000,
-				),
-			),
-		]);
+		const code = await waitForReadyChild(child, root, 'room-follow fixture', 20000, 30000);
 		const error = (await Bun.file(join(root, 'error.txt')).exists())
 			? await Bun.file(join(root, 'error.txt')).text()
 			: '';
