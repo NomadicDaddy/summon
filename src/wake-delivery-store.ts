@@ -139,11 +139,12 @@ function validIdentity(value: WakeOutcome): boolean {
 
 async function unresolvedWakeDeliveries(
 	name: string,
+	nonce: string,
 	submitted?: WakeOutcome,
 ): Promise<WakeOutcome[]> {
 	const values: WakeOutcome[] = [];
 	for (const entry of await unresolvedWakeIndex(name)) {
-		await lockedOutcome(name, entry.nonce, entry.id, values, submitted);
+		if (entry.nonce === nonce) await lockedOutcome(name, nonce, entry.id, values, submitted);
 	}
 	return values;
 }
@@ -250,7 +251,7 @@ async function retainedOutcomes<T>(
 	if (id !== undefined && !hash.safeParse(id).success)
 		throw new Error('Invalid wake delivery pointer.');
 	const value = id === undefined ? undefined : await loadWakeOutcome(name, nonce, id);
-	const unresolved = await unresolvedWakeDeliveries(name, value);
+	const unresolved = await unresolvedWakeDeliveries(name, nonce, value);
 	if (id !== undefined && !value) throw new Error('Wake delivery outcome is missing.');
 	return {
 		latest: value ? await project(value) : null,

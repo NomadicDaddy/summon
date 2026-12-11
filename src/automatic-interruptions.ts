@@ -6,7 +6,13 @@ import { operatorViewing } from './operator-view.ts';
 
 /** Neither pause consumes unread messages; senders retain them for catch-up. */
 export async function automaticInterruptionsPaused(name: string): Promise<boolean> {
-	return (await operatorViewing(name)) || (await headDownActive(name));
+	return (await automaticInterruptionReason(name)) !== undefined;
+}
+
+export async function automaticInterruptionReason(name: string) {
+	if (await operatorViewing(name)) return 'operator viewing';
+	if (await headDownActive(name)) return 'head-down';
+	return undefined;
 }
 
 /** A peer mention is not steering authority; only the durable authorized action qualifies. */

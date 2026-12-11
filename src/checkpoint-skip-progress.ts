@@ -12,6 +12,10 @@ const schema = z
 		id: z.uuid(),
 		sha256: z.string().regex(/^[a-f0-9]{64}$/),
 		phase: z.enum(['applying', 'applied']),
+		roomNoticeNonce: z
+			.string()
+			.regex(/^[a-z0-9-]+$/i)
+			.optional(),
 		telegramSkipped: z.literal(true).optional(),
 		telegramHistoryUnverified: z.literal(true).optional(),
 	})

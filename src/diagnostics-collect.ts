@@ -14,6 +14,7 @@ import { presenceRows } from './presence-command.ts';
 import { readRuntimeFaults } from './runtime-faults.ts';
 import { probeRuntimePrerequisites } from './runtime-prerequisite-probe.ts';
 import { readSessionHistory } from './session-history.ts';
+import { latestWakeDecision } from './wake-decision.ts';
 import { wakeDeliverySnapshot } from './wake-delivery-store.ts';
 import { wakeErrors } from './wake-errors.ts';
 import { workView } from './work-view.ts';
@@ -72,6 +73,7 @@ const defaults: Omit<DiagnosticSources, 'build'> = {
 			reason: delivery.reason,
 			wakeErrors: await wakeErrors(member),
 			wakeDelivery: await wakeDeliverySnapshot(member, delivery.nonce),
+			wakeDecision: await latestWakeDecision(member, delivery.nonce).catch(() => undefined),
 		};
 	},
 	work: workView,

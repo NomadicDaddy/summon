@@ -1,6 +1,6 @@
 import type { RestScanCache } from './rest.ts';
 
-import { automaticInterruptionsPaused } from './automatic-interruptions.ts';
+import { automaticInterruptionReason } from './automatic-interruptions.ts';
 import { communicationState } from './communication-state.ts';
 import { isHibernated } from './hibernation.ts';
 import { assertNotificationOpen, NotificationNotSentError } from './notification-delivery.ts';
@@ -11,12 +11,16 @@ export async function automaticNoticeSuppressed(
 	name: string,
 	cache?: RestScanCache,
 ): Promise<boolean> {
-	return (
-		(await communicationState()).paused ||
-		(await isHibernated(name)) ||
-		(await automaticInterruptionsPaused(name)) ||
-		(await restSuppressed(name, cache))
-	);
+	return (await automaticNoticeSuppression(name, cache)) !== undefined;
+}
+
+export async function automaticNoticeSuppression(name: string, cache?: RestScanCache) {
+	if ((await communicationState()).paused) return 'communications halted';
+	if (await isHibernated(name)) return 'hibernated';
+	const interruption = await automaticInterruptionReason(name);
+	if (interruption) return interruption;
+	if (await restSuppressed(name, cache)) return 'rest';
+	return undefined;
 }
 
 /** Recheck immediately before input; a blocked ordinary wake is definitely unsent. */

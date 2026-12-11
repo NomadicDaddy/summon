@@ -34,6 +34,7 @@ export interface RoomNoticeTiming extends RoomNoticeCauses {
 
 export interface WakePart {
 	target: WakeTarget;
+	admit?: (submission: string) => Promise<boolean>;
 	roomCauses?: RoomNoticeCauses;
 	text: string;
 	needed: () => Promise<boolean>;

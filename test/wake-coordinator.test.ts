@@ -2,11 +2,12 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { join } from 'node:path';
 
 import { initializeActivity } from '../src/agent-activity.ts';
+import { checkpointHash } from '../src/checkpoint-package-model.ts';
 import { sendHuman } from '../src/local-room-access.ts';
 import { deliveryStatus, markReady } from '../src/mail-session.ts';
 import { startMailWatcher } from '../src/mail-watcher.ts';
 import { pendingMessages, sendMessage } from '../src/mailbox.ts';
-import { wakeDeliveryStatus } from '../src/wake-delivery-store.ts';
+import { saveWakeOutcome, wakeDeliveryStatus } from '../src/wake-delivery-store.ts';
 import { wakeErrors } from '../src/wake-errors.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
@@ -195,6 +196,53 @@ test('empty scans and newer successful notices cannot make old uncertain work he
 	expect(calls).toBe(2);
 	expect((await wakeDeliveryStatus('beta', nonce)).total).toBe(1);
 	expect((await deliveryStatus('beta', nonce)).state).toBe('queued-only');
+}, 15000);
+
+test('historical unresolved rows cannot hide the current launch outcome or hold a healthy scan', async () => {
+	const nonce = 'current-wake-launch';
+	await seed(nonce);
+	const past = new Date().toISOString();
+	for (let index = 1; index <= 21; index++) {
+		const historical = `historic-${index}`;
+		const targets = [{ source: 'room' as const, key: 'local', through: index, ids: [] }];
+		await saveWakeOutcome({
+			version: 1,
+			id: checkpointHash(['beta', historical, targets]),
+			owner: 'beta',
+			nonce: historical,
+			targets,
+			state: 'uncertain',
+			stage: 'notification delivery',
+			attempts: 1,
+			retryAt: 0,
+			createdAt: past,
+			updatedAt: past,
+		});
+	}
+	expect(await wakeDeliveryStatus('beta', nonce)).toMatchObject({
+		unresolved: [],
+		total: 0,
+		more: false,
+	});
+	let calls = 0;
+	stop = await startMailWatcher('beta', nonce, () => {
+		if (++calls > 1) throw new Error('Current attempt may have started.');
+		return Promise.resolve();
+	});
+	await eventually(
+		async () =>
+			(await wakeDeliveryStatus('beta', nonce)).latest?.state === 'provider-submitted',
+	);
+	await markReady('beta', nonce);
+	await eventually(async () => (await deliveryStatus('beta', nonce)).state === 'live');
+	await sendMessage('beta', 'beta', 'Current uncertainty control.');
+	await eventually(async () => (await wakeDeliveryStatus('beta', nonce)).total === 1);
+	expect(await wakeDeliveryStatus('beta', nonce)).toMatchObject({
+		unresolved: [{ nonce, state: 'uncertain' }],
+		total: 1,
+		more: false,
+	});
+	expect((await wakeDeliveryStatus('beta', 'historic-21')).total).toBe(1);
 }, 15000);
 
 test('a retained receiver-cycle error changes live status until a healthy unpaused scan', async () => {

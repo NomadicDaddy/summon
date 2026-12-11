@@ -98,7 +98,7 @@ async function codexRoomAlert(
 		return;
 	const held = await codexRoomRecovery(name, nonce, receiverStartedAt).catch(() => undefined);
 	if (!held) return;
-	const diagnosis = `Codex Room notices are coalesced behind queued watermark #${held.queuedThrough}. Addressed work from #${held.waitingFrom} is waiting. In the affected seat, run summon --checkpoint and follow its receipts. If its frozen package ends before the watermark, start another checkpoint after committing the final receipt.`;
+	const diagnosis = `Codex Room notices are coalesced behind queued watermark #${held.queuedThrough}. Addressed work from #${held.waitingFrom} is waiting. Contact the seat by mail, or ask the operator to inspect its pane.`;
 	return { text: base.replace(ordinaryDiagnosis, diagnosis) };
 }
 

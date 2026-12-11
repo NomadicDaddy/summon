@@ -15,6 +15,7 @@ const stageSchema = z.enum([
 	'hibernation control',
 	'receiver initialization',
 	'receiver cycle',
+	'wake decision persistence',
 	'unsubmitted notice',
 	'mail inventory',
 	'room inventory',

@@ -163,13 +163,18 @@ native idle or polling the daemon during an empty receiver cycle. New work check
 Missing support, denied trust, a competing receiver or failed delivery leave mail queued.
 Startup and checkpoint mailbox checks remain necessary in all cases.
 
-Its `wakeDelivery` field shows the latest outcome and up to 20 unresolved outcomes across launches,
-with their total and a `more` flag. Each retains its source bounds before input. An attempted or
+Its `wakeDelivery` field shows the current launch's latest outcome and up to 20 unresolved
+outcomes, with their total and a `more` flag. Each retains its source bounds before input. An attempted or
 uncertain write is not automatically repeated for the same launch and bounds; newer work can still
 notify without hiding that uncertainty. Complete read markers, hold fingerprints and room cursors
 can settle exact retained targets. A newer submitted notice can cover a definitely unsent target,
 with the replacement's ID retained; it cannot clear an uncertain attempt. Submission and reading
 remain separate. Inspection never advances cursors, handles requests or releases holds.
+
+The `wakeDecision` field shows the current launch's latest receiver check. It records the check
+time, deciding stage, available checkpoint and source bounds, and the retained submission ID when
+input was accepted. Use the time to distinguish a repeated decision from a receiver that stopped
+checking. Support bundles include the same metadata.
 
 A failed outcome may also carry `failure`, naming the step where delivery stopped:
 `watchdog-retention`, `mark-attempted`, `ownership-boundary`, `notice-paused`, `send-refused`,
@@ -320,21 +325,21 @@ queue input; accepted input cannot be withdrawn. The Codex receiver runs in the 
 An operator-controlled relaunch of the affected Codex seat loads updated receiver source; this
 change does not require a Team Window restart.
 
-An accepted Codex Room notice normally absorbs later Room notices until the seat covers its cursor.
-If that cursor remains uncovered for 10 minutes and a later post addresses the seat, the next
-receiver scan records the blocking cursor and the first waiting post in `summon --mail status`
-under `codexRoomCoalescing`. Routine peer chatter does not trigger this diagnostic. A confirmed
-queue submission records provider acceptance, and a native idle observation describes the current
-turn. Neither proves that Codex presented the queued input. Checkpoint receipts record source
-read progress, including when the seat opened the checkpoint manually.
+An accepted Codex Room notice coalesces later notices while its Room hold is active. If a
+checkpoint is frozen when the notice is submitted, its reachable Room cursor sets the hold
+bound. Committing that cursor releases the hold even when the notice advertised a later cursor.
+Explicit catch-up can also release a hold tied to the package it supersedes, and records the
+skipped range separately. Later addressed posts can then be notified under the usual guards.
 
-In the affected seat, run `summon --checkpoint` or continue its existing receipt. Read the
-returned pages and pass each receipt in order. A valid frozen checkpoint covers the bounds it
-contains for a receiver that accepts it. A replacement receiver can ignore an older package, so
-mail status keeps the retained warning visible before the final receipt records the Room read
-cursor. The checkpoint brings waiting work into the current turn without retrying the earlier
-provider input. Later addressed posts outside the package can then be notified under the usual
-delivery guards.
+If a Room hold lasts 10 minutes and a later post addresses the seat, the receiver can show the
+queued notice and first waiting post under `codexRoomCoalescing`. Provider acceptance, native
+idle and committed Room progress are separate observations. Accepted provider input can still
+arrive later and ask the seat to open its checkpoint.
+
+The running Team Window independently checks the oldest unread addressed Room target for each
+verified idle seat it owns. It warns after 15 minutes of waiting and describes any covering
+checkpoint or stalled submission. The Window sends a durable fault copy to Jeb. If a notice
+appears stalled, contact the seat by mail or ask the operator to inspect its pane.
 
 The Team Window sends Grok mail and room notices through the terminal it owns, using the same
 watcher and reading acknowledgments as the other live receivers. One wake may be outstanding

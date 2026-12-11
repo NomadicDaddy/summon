@@ -19,6 +19,7 @@ import { acknowledgeMessage, operatorMailCommand, sendMessage } from './mailbox.
 import { messageBodyArgs } from './message-body-file.ts';
 import { responseStatusView } from './response-watchdog-store.ts';
 import { loadAgent } from './store.ts';
+import { latestWakeDecision } from './wake-decision.ts';
 import { wakeDeliveryStatus } from './wake-delivery-store.ts';
 import { wakeErrors } from './wake-errors.ts';
 
@@ -65,6 +66,7 @@ export type ScopedMailResult =
 			Awaited<ReturnType<typeof responseStatusView>> & {
 				wakeErrors: Awaited<ReturnType<typeof wakeErrors>>;
 				wakeDelivery: Awaited<ReturnType<typeof wakeDeliveryStatus>>;
+				wakeDecision: Awaited<ReturnType<typeof latestWakeDecision>> | null;
 				codexQueueFailures: Awaited<ReturnType<typeof queueFailureView>> | null;
 				codexRoomCoalescing: Awaited<ReturnType<typeof codexRoomCoalescing>>;
 				codexRoomCoalescingError?: string;
@@ -151,6 +153,8 @@ export async function scopedMail(args: string[]): Promise<ScopedMailResult> {
 			wakeErrors: await wakeErrors(name),
 			...(await responseStatusView(name, status.nonce)),
 			wakeDelivery: await wakeDeliveryStatus(name, status.nonce),
+			wakeDecision:
+				(await latestWakeDecision(name, status.nonce).catch(() => undefined)) ?? null,
 			codexQueueFailures: codex ? await queueFailureView(name, status.nonce) : null,
 			...coalescing,
 		};

@@ -25,6 +25,7 @@ export async function deliverWakeParts(
 	send: WakeSend,
 	allowed: () => Promise<boolean>,
 	onRoomNoticeSubmitted?: (timing: RoomNoticeTiming) => void,
+	onSubmission?: (id: string) => void,
 ): Promise<'none' | 'submitted' | 'uncertain'> {
 	ownMailbox(name);
 	const selected: WakePart[] = [];
@@ -91,6 +92,8 @@ export async function deliverWakeParts(
 				for (const part of selected)
 					if (!(await part.needed()) || (await part.acknowledged())) return false;
 				await assertAutomaticNoticeAllowed(name);
+				for (const part of selected)
+					if (part.admit && !(await part.admit(id))) return false;
 				return true;
 			});
 			boundary = 'after-send';
@@ -99,6 +102,7 @@ export async function deliverWakeParts(
 			if (value.failedAt) value.recoveredAt = value.updatedAt;
 			await saveWakeOutcome(value);
 			for (const part of selected) await part.mark('queued');
+			onSubmission?.(id);
 			await track('awaiting-read');
 			const roomCauses = selected.find((part) => part.target.source === 'room')?.roomCauses;
 			if (roomCauses && onRoomNoticeSubmitted) {

@@ -3,10 +3,11 @@ import { join } from 'node:path';
 import type { CheckpointPackage } from './checkpoint-package-model.ts';
 import type { DeliveryState } from './mail-session.ts';
 import type { WakeReceiverOptions } from './mail-watcher.ts';
+import type { WakeDecision } from './wake-decision.ts';
 import type { WakeStage } from './wake-errors.ts';
 import type { WakePart, WakeSend } from './wake-part.ts';
 
-import { automaticNoticeSuppressed } from './automatic-notice.ts';
+import { automaticNoticeSuppression } from './automatic-notice.ts';
 import { communicationState } from './communication-state.ts';
 import { deliverHeadDownResponse } from './head-down-response.ts';
 import { deliverHibernationControl } from './hibernation.ts';
@@ -26,6 +27,7 @@ import { evaluateResponseWatchdog } from './response-watchdog.ts';
 import { roomWakePolicy } from './room-wake-policy.ts';
 import { processSlotGrant } from './slot-grant-notice.ts';
 import { pollWakeTelegram, prepareTelegramNotice } from './telegram-live.ts';
+import { saveWakeDecision } from './wake-decision.ts';
 import { wakeDeliveryRetained } from './wake-delivery-store.ts';
 import { deliverWakeParts } from './wake-delivery.ts';
 import { recoverWakeError, retainWakeError, wakeErrors } from './wake-errors.ts';
@@ -145,8 +147,11 @@ export function createWakeCoordinator(
 					: await settledDelivery(false, false)),
 			});
 	};
-	return async () => {
-		if (!active() || !(await owns())) return;
+	const check = async (decision: WakeDecision) => {
+		const settle = (stage: string, result: string): void => {
+			decision.stage = stage;
+			decision.result = result;
+		};
 		await trackResponseSafely(
 			name,
 			() =>
@@ -169,8 +174,9 @@ export function createWakeCoordinator(
 			await report('telegram inventory', error);
 		}
 		telegramFailed ||= telegramPollState?.failed ?? false;
-		if ((await communicationState()).paused) return;
-		if (await deliverHibernationControl(name, nonce, options.controlSend ?? send)) return;
+		if ((await communicationState()).paused) return settle('communications', 'halted');
+		if (await deliverHibernationControl(name, nonce, options.controlSend ?? send))
+			return settle('control', 'hibernation');
 		if (
 			await deliverHeadDownResponse(
 				name,
@@ -182,7 +188,7 @@ export function createWakeCoordinator(
 					(!options.noticeAllowed || (await options.noticeAllowed())),
 			)
 		)
-			return;
+			return settle('control', 'head-down response');
 		if (
 			await processSlotGrant(
 				name,
@@ -192,8 +198,9 @@ export function createWakeCoordinator(
 				options.noticeAllowed,
 			)
 		)
-			return;
-		if (await automaticNoticeSuppressed(name)) return;
+			return settle('control', 'slot grant');
+		const suppressed = await automaticNoticeSuppression(name);
+		if (suppressed) return settle('control', suppressed);
 		// A pane draft is a local input hold even without queued work. Claude's native turn check
 		// still waits for inventory, so this early probe accepts only a plain draft reason.
 		if (
@@ -201,7 +208,7 @@ export function createWakeCoordinator(
 			typeof (await options.noticeHold?.(false)) === 'string'
 		) {
 			await recordNoticeHold(telegramFailed);
-			return;
+			return settle('provider', 'draft held');
 		}
 		if (
 			!options.noticeCheckWhenPending &&
@@ -209,7 +216,7 @@ export function createWakeCoordinator(
 			!(await options.noticeAllowed())
 		) {
 			await recordNoticeHold(telegramFailed);
-			return;
+			return settle('provider', 'held before inventory');
 		}
 		// Addressed traffic bypasses routine selection, so validate its policy independently.
 		// A successful addressed collector must not falsely recover a still-invalid policy.
@@ -231,8 +238,10 @@ export function createWakeCoordinator(
 				reason: 'Active checkpoint inventory is invalid; inspect own wake errors.',
 				noticeHold: undefined,
 			});
-			return;
+			return settle('checkpoint inventory', 'failed');
 		}
+		if (packet)
+			decision.checkpoint = { id: packet.id, roomThrough: packet.sources.room.through };
 		const sources: { stage: WakeStage; collect: () => Promise<WakePart | undefined> }[] = [
 			{ stage: 'mail inventory', collect: () => prepareReadiness(name, nonce) },
 			{
@@ -244,7 +253,16 @@ export function createWakeCoordinator(
 			{
 				stage: 'room inventory',
 				collect: () =>
-					prepareLocalRoomNotice(name, nonce, packet, options.coalesceQueuedNotices),
+					prepareLocalRoomNotice(
+						name,
+						nonce,
+						packet,
+						options.coalesceQueuedNotices,
+						() => activeWakeReadBoundary(name, startedAt),
+						(room) => {
+							decision.room = room;
+						},
+					),
 			},
 			{
 				stage: 'telegram inventory',
@@ -277,7 +295,10 @@ export function createWakeCoordinator(
 			} else if (result.value) parts.push(result.value);
 		}
 		const inventoryFailed = failed;
-		if (!active() || (await automaticNoticeSuppressed(name))) return;
+		decision.sources = parts.map(({ target: { source, through } }) => ({ source, through }));
+		if (!active()) return settle('ownership', 'receiver stopped');
+		const afterInventory = await automaticNoticeSuppression(name);
+		if (afterInventory) return settle('control after inventory', afterInventory);
 		// Recover a stage only when every collector for that stage succeeded, including readiness.
 		for (const stage of new Set(sources.map((source) => source.stage))) {
 			if (
@@ -298,7 +319,7 @@ export function createWakeCoordinator(
 			!(await options.noticeAllowed())
 		) {
 			await recordNoticeHold(inventoryFailed);
-			return;
+			return settle('provider', 'held after inventory');
 		}
 		let result: 'none' | 'submitted' | 'uncertain' = 'none';
 		try {
@@ -318,11 +339,26 @@ export function createWakeCoordinator(
 					return !current || !parts.some((part) => wakePartCovered(part, current));
 				},
 				options.onRoomNoticeSubmitted,
+				(id) => {
+					decision.submission = id;
+				},
 			);
 		} catch (error: unknown) {
 			if (!(error instanceof NotificationNotSentError)) throw error;
 			failed = true;
 		}
+		settle(
+			'delivery',
+			result !== 'none'
+				? result
+				: inventoryFailed
+					? 'inventory failed'
+					: failed
+						? 'not sent'
+						: parts.length
+							? 'revalidation or retained outcome'
+							: 'no eligible input',
+		);
 		const retained = retainedOutcome(await wakeDeliveryRetained(name, nonce));
 		const uncertain = result === 'uncertain' || retained.uncertain;
 		failed ||= retained.failed;
@@ -347,5 +383,18 @@ export function createWakeCoordinator(
 					? inventoryReason
 					: settled.reason,
 		});
+	};
+	return async () => {
+		if (!active() || !(await owns())) return;
+		const decision: WakeDecision = { stage: 'receiver cycle', result: 'failed' };
+		try {
+			await check(decision);
+		} catch (error: unknown) {
+			decision.result = 'receiver cycle failed';
+			throw error;
+		} finally {
+			if (active() && (await owns().catch(() => false)))
+				await saveWakeDecision(name, nonce, decision);
+		}
 	};
 }

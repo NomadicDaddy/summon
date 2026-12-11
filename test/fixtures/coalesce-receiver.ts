@@ -5,6 +5,7 @@ import { initializeActivity } from '../../src/agent-activity.ts';
 import { appendLocalEvent } from '../../src/local-room.ts';
 import { atomicWrite } from '../../src/mail-files.ts';
 import { acquireReceiver, markReady, saveDelivery } from '../../src/mail-session.ts';
+import { NotificationNotSentError } from '../../src/notification-delivery.ts';
 import { localCursorPath } from '../../src/room-cursor.ts';
 import { createWakeCoordinator } from '../../src/wake-coordinator.ts';
 
@@ -26,7 +27,15 @@ export async function releaseFixtureReceiver(): Promise<void> {
 export async function coalesceReceiver(
 	nonce: string,
 	options: WakeReceiverOptions,
-	{ ready = true, fail }: { ready?: boolean; fail?: () => Error | undefined } = {},
+	{
+		ready = true,
+		fail,
+		afterAdmission,
+	}: {
+		ready?: boolean;
+		fail?: () => Error | undefined;
+		afterAdmission?: () => Promise<void>;
+	} = {},
 ) {
 	await releaseFixtureReceiver();
 	await initializeActivity('alpha', nonce);
@@ -45,11 +54,13 @@ export async function coalesceReceiver(
 	const cycle = createWakeCoordinator(
 		'alpha',
 		nonce,
-		(text) => {
+		async (text, revalidate) => {
+			if (revalidate && !(await revalidate()))
+				throw new NotificationNotSentError('Fixture input is no longer eligible.');
+			await afterAdmission?.();
 			const error = fail?.();
-			if (error) return Promise.reject(error);
+			if (error) throw error;
 			sent.push(text);
-			return Promise.resolve();
 		},
 		() => true,
 		current.owns,

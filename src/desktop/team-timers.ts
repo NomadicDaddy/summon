@@ -10,6 +10,7 @@ import { cachedLocalEvents } from '../local-room.ts';
 import { saveMentionCursor } from '../team-mentions.ts';
 import { readWakeOnMention } from '../team-settings.ts';
 import { tickRest } from './rest.ts';
+import { createRoomWakeAlarm } from './room-wake-alarm.ts';
 import { tickSchedules } from './schedules.ts';
 import { syncTerminalReceivers } from './terminal-receivers.ts';
 
@@ -32,6 +33,7 @@ export function createTeamTimers(deps: TimerDependencies): {
 	stop: () => Promise<void>;
 } {
 	const { team } = deps;
+	const roomWakeAlarm = createRoomWakeAlarm(team, deps.send);
 	let mentionCursor = deps.initialCursor;
 	let recoveredMentions = false;
 	let lastRoster = '';
@@ -171,6 +173,10 @@ export function createTeamTimers(deps: TimerDependencies): {
 			lastRevision = revision;
 			deps.send({ type: 'board' });
 		});
+	const checkRoomWakes = (): Promise<void> =>
+		run('room-wake-alarm', async () => {
+			if (deps.canSend()) await roomWakeAlarm(async () => (await team.snapshot()).agents);
+		});
 	return {
 		scanMentions,
 		checkRoster,
@@ -178,7 +184,7 @@ export function createTeamTimers(deps: TimerDependencies): {
 		start: () => {
 			if (intervals.length) return;
 			stopped = false;
-			intervals = [scanMentions, checkRoster, checkBoard].map((poll) =>
+			intervals = [scanMentions, checkRoster, checkBoard, checkRoomWakes].map((poll) =>
 				setInterval(() => void poll(), 2000),
 			);
 		},

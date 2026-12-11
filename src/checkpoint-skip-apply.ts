@@ -17,6 +17,7 @@ import { cachedLocalEvents } from './local-room.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { runtimePath } from './mail-session.ts';
 import { localCursorPath, roomCursor } from './room-cursor.ts';
+import { reconcileSkippedRoomNotice } from './room-notice-state.ts';
 import { withCurrentTelegram } from './telegram-api.ts';
 import { roomCursorPath } from './telegram-live.ts';
 import { roomEvents } from './telegram-room.ts';
@@ -120,11 +121,17 @@ export async function applyCatchUp(name: string, id: string) {
 				...(telegramSkipped ? { telegramSkipped: true as const } : {}),
 				...(telegramHistoryUnverified ? { telegramHistoryUnverified: true as const } : {}),
 			};
+			const roomNoticeNonce = resuming
+				? progress.roomNoticeNonce
+				: plan.state.current && plan.room.count > 0
+					? process.env.SUMMON_NONCE
+					: undefined;
 			const intent: SkipProgress = {
 				version: 1,
 				id,
 				sha256: digest,
 				phase: 'applying',
+				...(roomNoticeNonce ? { roomNoticeNonce } : {}),
 				...recovery,
 			};
 			// Never pass an unshown page receipt or call recordRead here. Direct mail/holds are untouched.
@@ -138,6 +145,13 @@ export async function applyCatchUp(name: string, id: string) {
 			} else await atomicWrite(skipPath(name), JSON.stringify(intent));
 			await ackLocalRoom(String(plan.room.through));
 			await saveCheckpointState(name, next);
+			if (intent.roomNoticeNonce && plan.state.current && plan.room.count > 0)
+				await reconcileSkippedRoomNotice(
+					name,
+					intent.roomNoticeNonce,
+					plan.state.current.id,
+					plan.room.through,
+				);
 			await atomicWrite(
 				skipAppliedPath(name, id),
 				JSON.stringify({

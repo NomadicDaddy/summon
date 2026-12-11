@@ -117,6 +117,34 @@ for (const provider of providers) {
 		expect(shown.code).toBe(0);
 		expect(shown.out).toContain('Question with exact context');
 		const arrival = await post('@alpha arrived after preview');
+		const notice = 'runtime/alpha/test-launch-room.notice';
+		if (provider === 'codex') {
+			await writeFile(
+				join(fixture.records, notice),
+				JSON.stringify({
+					through: arrival.id,
+					holdThrough: arrival.id - 1,
+					state: 'queued',
+					packageId: frozen.id,
+					submission: 'fixture-submission',
+				}),
+			);
+			const noticeLock = join(fixture.records, `${notice}.lock`);
+			await writeFile(noticeLock, JSON.stringify({ pid: process.pid, nonce: randomUUID() }));
+			const interrupted = await fixture.run(
+				['--checkpoint', 'catch-up', 'apply', id],
+				'alpha',
+			);
+			expect(interrupted.code).toBe(1);
+			expect(interrupted.error).toContain('Mailbox operation is locked');
+			expect(await fixture.read('runtime/alpha/room.cursor')).toBe(
+				String(skipped.room.through),
+			);
+			expect(JSON.parse(await fixture.read(notice))).toMatchObject({
+				holdThrough: arrival.id - 1,
+			});
+			await unlink(noticeLock);
+		}
 		const applied = await run(['apply', id]);
 		expect(applied.catchUp.applied).toBe(true);
 		const state = JSON.parse(await fixture.read('runtime/alpha/checkpoint.json')) as {
@@ -132,6 +160,14 @@ for (const provider of providers) {
 			(JSON.parse(snapshot.out) as { checkpoint: { phase: string } }).checkpoint.phase,
 		).toBe('no-active-package');
 		expect(await fixture.read('runtime/alpha/room.cursor')).toBe(String(skipped.room.through));
+		if (provider === 'codex') {
+			expect(JSON.parse(await fixture.read(notice))).toMatchObject({
+				through: arrival.id,
+				holdThrough: skipped.room.through,
+				state: 'queued',
+				submission: 'fixture-submission',
+			});
+		}
 		expect(await Bun.file(readMarker).exists()).toBe(false);
 		expect(
 			await Bun.file(join(fixture.records, 'mailboxes/alpha/inbox', `${mail}.md`)).exists(),

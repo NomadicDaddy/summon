@@ -28,6 +28,7 @@ export function deliveryNotice(
 			'Before historical catch-up, set your first busy/idle status for this launch.',
 			'Then use summon --mail receive for your own pending mail and summon --mail holds for approval decisions.',
 			'This is a transport check, not approval to perform requests.',
+			'Continue your standing duties while completing the transport check.',
 		].join(' ');
 	if (decisionCount > 0 && mailCount === 0)
 		return `summon: ${decisionCount} approval decision(s) for ${name}. At the next safe checkpoint run summon --mail holds. Act only inside an approved proposal.`;

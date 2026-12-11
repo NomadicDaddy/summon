@@ -13,7 +13,10 @@ import { scopedMail } from '../src/mailbox-commands.ts';
 import { NotificationNotSentError } from '../src/notification-delivery.ts';
 import { relayResponseWatchdog } from '../src/response-watchdog-relay.ts';
 import { localCursorPath } from '../src/room-cursor.ts';
+import { reconcileSkippedRoomNotice } from '../src/room-notice-state.ts';
 import { newRecord } from '../src/store.ts';
+import { latestWakeDecision } from '../src/wake-decision.ts';
+import { activeWakeReadBoundary } from '../src/wake-read-boundary.ts';
 import {
 	coalesceReceiver,
 	operatorPost,
@@ -54,7 +57,7 @@ afterEach(async () => {
 const on = { coalesceQueuedNotices: true };
 const cursor = () => optionalText(localCursorPath('alpha'));
 
-test('a checkpoint below the queued Room watermark leaves later addressed work waiting', async () => {
+test('a frozen Room package holds later work until its reachable cursor commits', async () => {
 	await atomicWrite(
 		join(fixture.records, 'alpha.json'),
 		JSON.stringify(newRecord('alpha', fixture.root, 'codex')),
@@ -112,8 +115,8 @@ test('a checkpoint below the queued Room watermark leaves later addressed work w
 		const [alert] = await alerts();
 		if (!alert) throw new Error('Missing PM recovery alert.');
 		expect(alert).toContain(`queued watermark #${first.id}`);
-		expect(alert).toContain(`Addressed work from #${later.id} is waiting.`);
-		expect(alert).toContain('run summon --checkpoint and follow its receipts');
+		expect(alert).toContain(`Addressed work from #${older.id} is waiting.`);
+		expect(alert).toContain('Contact the seat by mail');
 		expect(alert).not.toContain(later.text);
 		expect(later.id).toBeGreaterThan(routine.id);
 		const more = await operatorPost('Still later work.');
@@ -136,8 +139,9 @@ test('a checkpoint below the queued Room watermark leaves later addressed work w
 		await checkpoint(String(olderFinal.receipt), true);
 		expect(await cursor()).toBe(String(older.id));
 		await cycle();
-		expect(await marker()).toBe(stall);
-		expect(sent).toHaveLength(1);
+		expect(await marker()).not.toBe(stall);
+		expect(sent).toHaveLength(2);
+		expect(sent[1]).toContain(`summon room through ${more.id}`);
 
 		const page = await checkpoint();
 		const room = page.room as { events: unknown[] };
@@ -148,7 +152,7 @@ test('a checkpoint below the queued Room watermark leaves later addressed work w
 		const next = await operatorPost('New work outside the frozen checkpoint.');
 		await replacement.cycle();
 		expect(replacement.sent).toHaveLength(0);
-		expect(await status()).toMatchObject({ codexRoomCoalescing: { waitingFrom: later.id } });
+		expect(await status()).toMatchObject({ codexRoomCoalescing: null });
 		expect(await cursor()).toBe(String(older.id));
 		const final = await checkpoint(String(page.receipt));
 		expect(final.package).toMatchObject({ phase: 'final' });
@@ -215,13 +219,13 @@ test('the active checkpoint package releases the hold without writing a read cur
 	const { cycle, sent } = await coalesceReceiver('room-launch', on);
 	const first = await operatorPost('First.');
 	await cycle();
-	const later = await operatorPost('Inside the package.');
+	await operatorPost('Inside the package.');
 	// Held first, so the release below is the package's doing, not the absence of a hold.
 	await cycle();
 	expect(sent).toHaveLength(1);
 	expect(await codexRoomRecovery('alpha', 'room-launch', startedAt)).toEqual({
 		queuedThrough: first.id,
-		waitingFrom: later.id,
+		waitingFrom: first.id,
 	});
 	await checkpoint();
 	expect(await codexRoomRecovery('alpha', 'room-launch', startedAt)).toBeUndefined();
@@ -233,6 +237,96 @@ test('the active checkpoint package releases the hold without writing a read cur
 	await cycle();
 	expect(sent).toHaveLength(2);
 	expect(sent[1]).toStartWith(`summon room through ${outside.id} (read cursor)`);
+});
+
+test('a gap-only post stays unread after hold release and is never automatically replayed', async () => {
+	const { cycle, sent } = await coalesceReceiver('room-launch', on);
+	const reachable = await operatorPost('Within the frozen package.');
+	const frozen = await checkpoint();
+	const gap = await operatorPost('Addressed after the package froze.');
+	await cycle();
+	expect(sent).toHaveLength(1);
+	const firstDecision = await latestWakeDecision('alpha', 'room-launch');
+	expect(firstDecision?.check).toMatchObject({
+		checkpoint: { roomThrough: reachable.id },
+		result: 'submitted',
+	});
+	expect(firstDecision?.check.submission).toMatch(/^[a-f0-9]{64}$/);
+	const final = await checkpoint(String(frozen.receipt));
+	await checkpoint(String(final.receipt), true);
+	await cycle();
+	expect(await cursor()).toBe(String(reachable.id));
+	expect(sent).toHaveLength(1);
+	const later = await operatorPost('Fresh addressed work.');
+	await cycle();
+	expect(sent).toHaveLength(2);
+	expect(sent[1]).toContain(`#${later.id}`);
+	const page = await checkpoint();
+	expect(page.room).toMatchObject({ events: [gap, later] });
+	const pageFinal = await checkpoint(String(page.receipt));
+	await checkpoint(String(pageFinal.receipt), true);
+	const stalePrompt = await checkpoint();
+	expect(stalePrompt.room).toBeUndefined();
+});
+
+test('skip reconciliation lowers only the current notice admitted for the superseded package', async () => {
+	await coalesceReceiver('room-launch', on);
+	const path = join(fixture.records, 'runtime/alpha/room-launch-room.notice');
+	const queued = {
+		state: 'queued',
+		through: 77,
+		holdThrough: 66,
+		packageId: 'frozen',
+		submission: 'admitted',
+		waitingFrom: 81,
+	};
+	await atomicWrite(path, JSON.stringify(queued));
+	await reconcileSkippedRoomNotice('alpha', 'room-launch', 'wrong-package', 47);
+	expect(JSON.parse(await fixture.read('runtime/alpha/room-launch-room.notice'))).toEqual(queued);
+	await reconcileSkippedRoomNotice('alpha', 'room-launch', 'frozen', 47);
+	await reconcileSkippedRoomNotice('alpha', 'room-launch', 'frozen', 47);
+	const result = JSON.parse(
+		await fixture.read('runtime/alpha/room-launch-room.notice'),
+	) as object;
+	expect(result).toMatchObject({
+		state: 'queued',
+		through: 77,
+		holdThrough: 47,
+		submission: 'admitted',
+	});
+	expect(result).not.toHaveProperty('waitingFrom');
+	process.env.SUMMON_NONCE = 'replacement';
+	await coalesceReceiver('replacement', on);
+	await reconcileSkippedRoomNotice('alpha', 'room-launch', 'frozen', 36);
+	expect(JSON.parse(await fixture.read('runtime/alpha/room-launch-room.notice'))).toEqual(result);
+});
+
+test('a catch-up adjustment at admission survives the later queued mark', async () => {
+	const admitted = { packageId: '', committed: 0 };
+	const { cycle, sent } = await coalesceReceiver('room-launch', on, {
+		afterAdmission: async () => {
+			if (!admitted.packageId) throw new Error('Fixture checkpoint did not freeze.');
+			await readRoomThrough(admitted.committed);
+			await reconcileSkippedRoomNotice(
+				'alpha',
+				'room-launch',
+				admitted.packageId,
+				admitted.committed,
+			);
+		},
+	});
+	admitted.committed = (await operatorPost('First event, retained by catch-up.')).id;
+	await operatorPost('Second event, inside the frozen package.');
+	await checkpoint();
+	admitted.packageId = (await activeWakeReadBoundary('alpha', 0))?.id ?? '';
+	const addressed = await operatorPost('Admitted beyond the frozen package.');
+	await cycle();
+	expect(sent).toHaveLength(1);
+	expect(JSON.parse(await fixture.read('runtime/alpha/room-launch-room.notice'))).toMatchObject({
+		state: 'queued',
+		holdThrough: admitted.committed,
+		through: addressed.id,
+	});
 });
 
 test('without the option every new Room batch is submitted, as today', async () => {
