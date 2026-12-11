@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import type { WakeTarget } from './wake-part.ts';
 
+import { atomicWrite, optionalText } from './mail-files.ts';
 import { runtimePath } from './mail-session.ts';
 import { retainedFileNames } from './retained-files.ts';
 import { inspectWakeOutcome } from './wake-delivery-store.ts';
@@ -33,11 +34,7 @@ async function predecessors(name: string, firstNonce: string, expiresAt: number)
  * Submission evidence is launch-local. A resumed thread keeps the old targets pending
  * until their actual read markers settle them, including older submissions behind the tip.
  */
-export async function codexPredecessorInput(
-	name: string,
-	nonce: string,
-	expiresAt: number,
-): Promise<() => Promise<boolean>> {
+export async function codexPredecessorInput(name: string, nonce: string, expiresAt: number) {
 	const chain = await predecessors(name, nonce, expiresAt);
 	const directory = join(runtimePath(name), 'wake-deliveries');
 	const ids = (await retainedFileNames(directory)).flatMap((file) => {
@@ -59,7 +56,7 @@ export async function codexPredecessorInput(
 		}
 	}
 	let pending = targets;
-	return async () => {
+	const covered = async () => {
 		const stillUnread: WakeTarget[] = [];
 		for (const target of pending) {
 			if (!(await wakeTargetRead(name, nonce, target))) stillUnread.push(target);
@@ -67,5 +64,15 @@ export async function codexPredecessorInput(
 		pending = stillUnread;
 		return pending.length === 0;
 	};
+	return Object.assign(covered, {
+		describe: () =>
+			pending
+				.slice(0, 8)
+				.map((target) =>
+					target.ids.length
+						? `${target.source} (${target.ids.length} items)`
+						: `${target.source} through ${target.through}`,
+				)
+				.join(', '),
+	});
 }
-import { atomicWrite, optionalText } from './mail-files.ts';

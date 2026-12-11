@@ -11,6 +11,7 @@ import {
 	codexLaunchBinding,
 	codexRecoveryWindowMs,
 } from '../codex-recovery-binding.ts';
+import { codexPredecessorInput } from '../codex-recovery-input.ts';
 import { isHibernated } from '../hibernation.ts';
 import { optionalText } from '../mail-files.ts';
 import { runtimePath } from '../mail-session.ts';
@@ -24,6 +25,42 @@ const interruptWindowMs = 5000;
 export interface CodexRecoveryRequest {
 	binding: CodexRecoveryBinding;
 	previous: Session;
+}
+
+/** Expiry escalates uncertain input to the operator without permitting replay. */
+export function watchCodexRecoveryHold(
+	team: Team,
+	slug: string,
+	session: Session,
+	fromNonce: string,
+	delayMs = codexHealthyWindowMs,
+): () => void {
+	const active = () =>
+		!team.closing && team.sessions.get(slug) === session && session.agent.status === 'running';
+	const check = async () => {
+		if (!active()) return;
+		let detail: string;
+		try {
+			const covered = await codexPredecessorInput(
+				slug,
+				fromNonce,
+				Date.now() + codexRecoveryWindowMs,
+			);
+			if (await covered()) return;
+			detail = covered.describe();
+		} catch {
+			detail = 'unavailable read evidence';
+		}
+		if (active())
+			team.error(
+				`Codex recovery still awaits previous launch read coverage for ${detail}. Use an explicit checkpoint to check pending inputs.`,
+				slug,
+				'codex.exit.input-hold',
+			);
+	};
+	const timer = setTimeout(() => void check(), delayMs);
+	timer.unref();
+	return () => clearTimeout(timer);
 }
 
 function sameExitedSession(

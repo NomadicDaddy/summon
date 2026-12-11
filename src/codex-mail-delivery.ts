@@ -110,6 +110,7 @@ export function waitForCodexBinding(
 	let pending: Promise<void> | undefined;
 	const observeCompactions = codexCompactionReader(name, nonce);
 	const gate = codexNoticeGate(name, nonce, predecessorRead);
+	const fallback = predecessorRead ? undefined : resumedThread;
 	const poll = async (): Promise<void> => {
 		if (stopped) return;
 		if (cleanup) {
@@ -117,7 +118,7 @@ export function waitForCodexBinding(
 			return;
 		}
 		const thread =
-			(await optionalText(join(runtimePath(name), `${nonce}.binding`))) ?? resumedThread;
+			(await optionalText(join(runtimePath(name), `${nonce}.binding`))) ?? fallback;
 		if (!thread) return;
 		await saveDelivery(name, { ...(await deliveryStatus(name, nonce)), thread });
 		cleanup = await startMailWatcher(
@@ -125,8 +126,7 @@ export function waitForCodexBinding(
 			nonce,
 			async (text, revalidate) => {
 				const current =
-					(await optionalText(join(runtimePath(name), `${nonce}.binding`))) ??
-					resumedThread;
+					(await optionalText(join(runtimePath(name), `${nonce}.binding`))) ?? fallback;
 				if (!current)
 					throw new NotificationNotSentError('Codex thread binding is unavailable.');
 				const status = await deliveryStatus(name, nonce);
@@ -144,7 +144,7 @@ export function waitForCodexBinding(
 								(await revalidate()) &&
 								((await optionalText(
 									join(runtimePath(name), `${nonce}.binding`),
-								)) ?? resumedThread) === current
+								)) ?? fallback) === current
 						: undefined,
 				);
 			},

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -7,14 +7,20 @@ import type { WakeOutcome } from '../src/wake-delivery-store.ts';
 
 import { initializeActivity } from '../src/agent-activity.ts';
 import { checkpointHash } from '../src/checkpoint-package-model.ts';
+import * as codexMail from '../src/codex-mail-delivery.ts';
 import { codexNoticeGate } from '../src/codex-notice-gate.ts';
 import { parseCodexRecoveryBinding } from '../src/codex-recovery-binding.ts';
 import { codexPredecessorInput, retainCodexPredecessor } from '../src/codex-recovery-input.ts';
+import { watchCodexRecoveryHold } from '../src/desktop/codex-exit-recovery.ts';
 import { Team, type TerminalProcess } from '../src/desktop/team.ts';
 import { setHibernation } from '../src/hibernation.ts';
+import * as launchPhase from '../src/launch-phase.ts';
 import { runtimePath } from '../src/mail-session.ts';
 import { pendingMessages } from '../src/mailbox.ts';
+import * as providers from '../src/providers.ts';
+import * as rest from '../src/rest.ts';
 import { localCursorPath } from '../src/room-cursor.ts';
+import { runSession } from '../src/session.ts';
 import { newRecord, rememberSession, saveAgent } from '../src/store.ts';
 import { saveWakeOutcome } from '../src/wake-delivery-store.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
@@ -204,7 +210,7 @@ for (const outcome of [
 					}),
 				);
 			if (outcome === 'interrupted') {
-				await team.input('alpha', '\x03');
+				await team.input('alpha', '\x03\x03');
 				await observeExit(team, 'alpha');
 			}
 			launches[0]?.exit(outcome === 'clean code' ? 0 : 17);
@@ -271,6 +277,25 @@ test('recovered input waits for real coverage of earlier submitted and uncertain
 	expect(await gate.noticeAllowed()).toBe(false);
 	expect(await gate.noticeHold(true)).toContain('previous launch read coverage');
 	expect(await Bun.file(localCursorPath(owner)).exists()).toBe(false);
+	const { team, events } = harness();
+	await team.start(owner, false);
+	const session = team.sessions.get(owner);
+	if (!session) throw new Error('Missing owned launch.');
+	const stopAlarm = watchCodexRecoveryHold(team, owner, session, predecessor, 0);
+	try {
+		await waitFor(() =>
+			events.some(
+				(event) =>
+					event.type === 'error' &&
+					event.source === 'codex.exit.input-hold' &&
+					event.message.includes('room through 7'),
+			),
+		);
+		expect(await covered()).toBe(false);
+	} finally {
+		stopAlarm();
+		await team.shutdown();
+	}
 	await writeFile(localCursorPath(owner), '5');
 	expect(await covered()).toBe(false);
 	await writeFile(localCursorPath(owner), '7');
@@ -319,3 +344,67 @@ test('the reserved wrapper resumes the exact native binding and refuses a replac
 		await team.shutdown();
 	}
 }, 12000);
+
+test('an operator Start waits for the automatic reservation it cancels', async () => {
+	const { team, launches } = harness();
+	await team.start('alpha', false);
+	const fromNonce = await observeExit(team, 'alpha');
+	const previous = team.sessions.get('alpha');
+	if (!previous) throw new Error('Missing starting session.');
+	previous.agent.status = 'exited';
+	const reserved = Promise.withResolvers<undefined>();
+	const release = Promise.withResolvers<undefined>();
+	const held = spyOn(rest, 'readRest').mockImplementation(async () => {
+		reserved.resolve(undefined);
+		await release.promise;
+		return undefined;
+	});
+	try {
+		const recovery = team.start('alpha', false, 'codex-exit-recovery', {
+			previous,
+			binding: { fromNonce, thread, expiresAt: Date.now() + 60000 },
+		});
+		await reserved.promise;
+		const manual = team.start('alpha', false);
+		release.resolve(undefined);
+		await Promise.all([recovery, manual]);
+		expect(launches).toHaveLength(2);
+		expect(launches[1]?.args).not.toContain('--codex-recovery');
+	} finally {
+		release.resolve(undefined);
+		held.mockRestore();
+		await team.shutdown();
+	}
+}, 10000);
+
+test('refusing the final recovery binding check does not arm notices to the old thread', async () => {
+	const { team } = harness();
+	await team.start('alpha', false);
+	const fromNonce = await observeExit(team, 'alpha');
+	const prior = JSON.parse(await fixture.read(`runtime/alpha/${fromNonce}.codex-child.json`)) as {
+		exit: { at: string };
+	};
+	const provider = spyOn(providers, 'providerCommand').mockReturnValue(['unused-codex-fixture']);
+	const watcher = spyOn(codexMail, 'waitForCodexBinding').mockReturnValue(() =>
+		Promise.resolve(),
+	);
+	const phase = spyOn(launchPhase, 'observeLaunch').mockImplementation(async () => {
+		await writeFile(join(runtimePath('alpha'), `${fromNonce}.binding`), 'other-codex-thread');
+		await Bun.sleep(550);
+	});
+	try {
+		const result: unknown = await runSession('alpha', undefined, crypto.randomUUID(), {
+			fromNonce,
+			thread,
+			expiresAt: Date.parse(prior.exit.at) + 60000,
+		}).catch((error: unknown) => error);
+		expect(result).toBeInstanceOf(Error);
+		expect(String(result)).toContain('previous launch binding changed');
+		expect(watcher).not.toHaveBeenCalled();
+	} finally {
+		provider.mockRestore();
+		watcher.mockRestore();
+		phase.mockRestore();
+		await team.shutdown();
+	}
+}, 10000);

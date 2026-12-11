@@ -82,7 +82,11 @@ export async function inputToOwnedTerminal(
 	}
 	if (session.agent.provider === 'claude') recordClaudeInput(session.pty, data, humanInput);
 	else recordTerminalDraft(session.pty, data, humanInput, session.agent.provider === 'grok');
-	if (humanInput && session.agent.provider === 'codex' && (data === '\x03' || data === '\x04'))
+	if (
+		humanInput &&
+		session.agent.provider === 'codex' &&
+		(data.includes('\x03') || data.includes('\x04'))
+	)
 		session.codexInterruptAt = Date.now();
 	session.pty.write(data);
 	if (draftBefore && !terminalDraft(session.pty).draft) {

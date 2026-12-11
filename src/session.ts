@@ -212,8 +212,8 @@ async function runLockedSession(
 		if (enableClaudeChannel) console.log(CLAUDE_CHANNEL_NOTICE);
 		stopHeartbeat = await startSessionHeartbeat(slug, nonce);
 		cleanup =
-			record.provider === 'codex'
-				? waitForCodexBinding(slug, nonce, existing?.id, predecessorRead)
+			record.provider === 'codex' && !recovery
+				? waitForCodexBinding(slug, nonce, existing?.id)
 				: undefined;
 		await observeLaunch(providerStarting(slug, nonce, sessionId));
 		const codexBaseline =
@@ -249,6 +249,7 @@ async function runLockedSession(
 			await child.exited;
 			throw error;
 		}
+		if (recovery) cleanup = waitForCodexBinding(slug, nonce, undefined, predecessorRead);
 		const abortStartup = new AbortController();
 		const started = startup?.start(abortStartup.signal).catch(() => {
 			if (!abortStartup.signal.aborted)

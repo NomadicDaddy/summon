@@ -24,6 +24,7 @@ import {
 	canDispatchCodexRecovery,
 	type CodexRecoveryRequest,
 	recoverCodexExit,
+	watchCodexRecoveryHold,
 } from './codex-exit-recovery.ts';
 import { retainEndedLaunch } from './launch-phase-view.ts';
 import { recoverMissedMentionWakes } from './mention-recovery.ts';
@@ -52,6 +53,7 @@ interface Session extends SessionStop {
 	codexRecovered?: boolean;
 	cancelCodexRecovery?: boolean;
 	codexInterruptAt?: number;
+	stopCodexRecoveryHoldAlarm?: () => void;
 }
 export type TerminalProcess = Pick<IPty, 'pid' | 'onData' | 'onExit' | 'write' | 'resize' | 'kill'>;
 
@@ -132,13 +134,22 @@ export class Team {
 		if (this.closing) throw new Error('The team is shutting down.');
 		const slug = slugFor(name);
 		const previous = this.sessions.get(slug);
+		let waitForRecoveryReservation = false;
 		if (
 			!recovery &&
 			previous?.agent.provider === 'codex' &&
 			previous.agent.status === 'exited'
 		) {
-			if (reason !== 'operator' && reason !== 'unhibernate') return;
+			if (reason !== 'operator' && reason !== 'unhibernate') {
+				this.error(
+					`${slug} was not woken: Codex exited. Start it explicitly in the Window.`,
+					slug,
+					'codex.exit.start-held',
+				);
+				return;
+			}
 			previous.cancelCodexRecovery = true;
+			waitForRecoveryReservation = true;
 		}
 		if (await isHibernated(slug)) {
 			this.emit({
@@ -148,7 +159,7 @@ export class Team {
 			});
 			return;
 		}
-		if (recovery) await this.starting.get(slug);
+		if (recovery || waitForRecoveryReservation) await this.starting.get(slug);
 		if (this.starting.has(slug)) return;
 		const reservation = Promise.withResolvers<undefined>();
 		this.starting.set(slug, reservation.promise);
@@ -207,7 +218,7 @@ export class Team {
 				status: 'running',
 			};
 			const previousLaunchNonce = this.sessions.get(slug)?.launch.nonce;
-			const session = {
+			const session: Session = {
 				pty,
 				agent,
 				previousActivityNonce,
@@ -218,6 +229,13 @@ export class Team {
 				...(recovery ? { codexRecovered: true } : {}),
 			};
 			this.sessions.set(slug, session);
+			if (recovery)
+				session.stopCodexRecoveryHoldAlarm = watchCodexRecoveryHold(
+					this,
+					slug,
+					session,
+					recovery.binding.fromNonce,
+				);
 			const recorded = this.history.recordSession(session, 'started', reason);
 			pty.onData((data) => this.emit({ type: 'output', slug, data }));
 			pty.onExit(({ exitCode }) => {
@@ -281,6 +299,7 @@ export class Team {
 
 	private ended(slug: string, session: Session, exitCode?: number): void {
 		if (this.sessions.get(slug) !== session || session.agent.status !== 'running') return;
+		session.stopCodexRecoveryHoldAlarm?.();
 		void this.history.ended(session, exitCode);
 		this.emit({
 			type: 'output',
