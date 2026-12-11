@@ -49,6 +49,7 @@ test('Room file links open through the bridge and show a refusal in a disposable
 		const record = process.env['ROOM_FILE_LINKS_RECORD'];
 		const env = { ...process.env };
 		delete env.ELECTRON_RUN_AS_NODE;
+		const spawnedAt = performance.now();
 		const child = Bun.spawn(
 			[
 				executable,
@@ -70,6 +71,7 @@ test('Room file links open through the bridge and show a refusal in a disposable
 				'room-file-links fixture',
 				20000,
 				30000,
+				spawnedAt,
 			);
 			const error = (await Bun.file(join(root, 'error.txt')).exists())
 				? await Bun.file(join(root, 'error.txt')).text()

@@ -38,6 +38,7 @@ test('isolated Chromium alert preserves focus, shows bounds, and never selects p
 		);
 		const env: NodeJS.ProcessEnv = { ...process.env, SUMMON_HOME: fixture.records };
 		delete env.ELECTRON_RUN_AS_NODE;
+		const spawnedAt = performance.now();
 		const child = Bun.spawn(
 			[executable, join(fixture.root, 'response-watchdog-electron.mjs'), fixture.root],
 			{
@@ -54,6 +55,7 @@ test('isolated Chromium alert preserves focus, shows bounds, and never selects p
 				'Watchdog UI fixture',
 				30000,
 				10000,
+				spawnedAt,
 			);
 			const [out, error] = await Promise.all([
 				Bun.file(join(fixture.root, 'stdout.txt')).text(),

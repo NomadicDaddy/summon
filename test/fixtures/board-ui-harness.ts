@@ -61,6 +61,7 @@ export async function measureBoardUi(
 		);
 		const env: NodeJS.ProcessEnv = { ...process.env, SUMMON_HOME: fixture.records };
 		delete env.ELECTRON_RUN_AS_NODE;
+		const spawnedAt = performance.now();
 		const child = Bun.spawn(
 			[
 				executable,
@@ -83,6 +84,7 @@ export async function measureBoardUi(
 				marker,
 				20000,
 				15000 + cases.length * 5000,
+				spawnedAt,
 			);
 			const [out, error] = await Promise.all([
 				Bun.file(join(fixture.root, 'stdout.txt')).text(),

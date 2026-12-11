@@ -10,8 +10,16 @@ test('allows only the observed Chromium WidgetHost diagnostic', () => {
 		'',
 	);
 	const otherDiagnostic = widgetHostDiagnostic.replace('WidgetHost', 'OtherHost');
+	const otherOrdinal = widgetHostDiagnostic.replace('Message 5', 'Message 6');
+	const otherSourceLine = widgetHostDiagnostic.replace('.cc:652', '.cc:653');
 	const fixtureFailure = 'Error: renderer fixture failed';
 	const similarLine = `${widgetHostDiagnostic} with unexpected details`;
-	const unexpected = `${otherDiagnostic}\r\n${fixtureFailure}\n${similarLine}`;
+	const unexpected = [
+		otherDiagnostic,
+		otherOrdinal,
+		otherSourceLine,
+		fixtureFailure,
+		similarLine,
+	].join('\r\n');
 	expect(unexpectedChromiumStderr(`${widgetHostDiagnostic}\n${unexpected}`)).toBe(unexpected);
 });

@@ -49,6 +49,7 @@ test('Room reading advances the read marker under its stated conditions', async 
 		);
 		const env = { ...process.env };
 		delete env.ELECTRON_RUN_AS_NODE;
+		const spawnedAt = performance.now();
 		const child = Bun.spawn([executable, join(root, 'room-auto-read-electron.mjs'), root], {
 			env,
 			stdout: Bun.file(join(root, 'stdout.txt')),
@@ -62,6 +63,7 @@ test('Room reading advances the read marker under its stated conditions', async 
 				'Room auto-read fixture',
 				30000,
 				45000,
+				spawnedAt,
 			);
 			const error = (await Bun.file(join(root, 'error.txt')).exists())
 				? await Bun.file(join(root, 'error.txt')).text()

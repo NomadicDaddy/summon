@@ -47,13 +47,21 @@ test('a new Room post moves only a reader who is at the bottom', async () => {
 		);
 		const env = { ...process.env };
 		delete env.ELECTRON_RUN_AS_NODE;
+		const spawnedAt = performance.now();
 		const child = Bun.spawn([executable, join(root, 'room-follow-electron.mjs'), root], {
 			env,
 			stdout: Bun.file(join(root, 'stdout.txt')),
 			stderr: Bun.file(join(root, 'stderr.txt')),
 			windowsHide: true,
 		});
-		const code = await waitForReadyChild(child, root, 'room-follow fixture', 20000, 30000);
+		const code = await waitForReadyChild(
+			child,
+			root,
+			'room-follow fixture',
+			20000,
+			30000,
+			spawnedAt,
+		);
 		const error = (await Bun.file(join(root, 'error.txt')).exists())
 			? await Bun.file(join(root, 'error.txt')).text()
 			: '';

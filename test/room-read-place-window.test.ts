@@ -46,6 +46,7 @@ test('Room restores and pages a saved place in a disposable Electron window', as
 		const record = process.env['ROOM_PLACE_RECORD'];
 		const env = { ...process.env };
 		delete env.ELECTRON_RUN_AS_NODE;
+		const spawnedAt = performance.now();
 		const child = Bun.spawn(
 			[
 				executable,
@@ -67,6 +68,7 @@ test('Room restores and pages a saved place in a disposable Electron window', as
 				'room-read-place fixture',
 				20000,
 				30000,
+				spawnedAt,
 			);
 			const error = (await Bun.file(join(root, 'error.txt')).exists())
 				? await Bun.file(join(root, 'error.txt')).text()

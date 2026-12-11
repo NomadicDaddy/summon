@@ -5,7 +5,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 
 import { acquireSessionLock, isAgentRunning } from '../src/session-lock.ts';
 import { newRecord, saveAgent } from '../src/store.ts';
-import { waitForReadyChild } from './fixtures/child-readiness.ts';
+import { lastOutput, recordChildStartup, waitForReadyChild } from './fixtures/child-readiness.ts';
 
 let root: string;
 const previous = process.env.SUMMON_HOME;
@@ -55,6 +55,7 @@ afterEach(async () => {
 
 async function launch(args: string[], delay = '0', release?: string) {
 	const diagnostics = await mkdtemp(join(root, 'child-'));
+	const spawnedAt = performance.now();
 	const child = Bun.spawn({
 		cmd: [
 			process.execPath,
@@ -81,12 +82,22 @@ async function launch(args: string[], delay = '0', release?: string) {
 		windowsHide: true,
 	});
 	children.push(child);
-	return { child, diagnostics, label: args.join(' ') };
+	return { child, diagnostics, label: args.join(' '), spawnedAt };
 }
 
-async function finish(running: ReturnType<typeof launch> | Awaited<ReturnType<typeof launch>>) {
-	const { child, diagnostics, label } = await running;
-	const code = await waitForReadyChild(child, diagnostics, `Summon ${label}`, 15000, 10000);
+async function finish(
+	running: ReturnType<typeof launch> | Awaited<ReturnType<typeof launch>>,
+	ownerAlreadyReady = false,
+) {
+	const { child, diagnostics, label, spawnedAt } = await running;
+	const code = await waitForReadyChild(
+		child,
+		diagnostics,
+		`Summon ${label}`,
+		15000,
+		10000,
+		ownerAlreadyReady ? undefined : spawnedAt,
+	);
 	const [stdout, stderr] = await Promise.all([
 		Bun.file(join(diagnostics, 'stdout.txt')).text(),
 		Bun.file(join(diagnostics, 'stderr.txt')).text(),
@@ -94,28 +105,43 @@ async function finish(running: ReturnType<typeof launch> | Awaited<ReturnType<ty
 	return { code, stdout, stderr };
 }
 
+/** An owner is deliberately held open until the test verifies the lock. */
+async function waitForOwner(
+	child: ReturnType<typeof Bun.spawn>,
+	diagnostics: string,
+	marker: string,
+	label: string,
+	spawnedAt: number,
+) {
+	const startupMs = 25000;
+	const deadline = spawnedAt + startupMs;
+	while (!(await readFile(marker, 'utf8')).trim()) {
+		if (child.exitCode !== null || child.signalCode !== null || performance.now() >= deadline) {
+			if (child.exitCode === null && child.signalCode === null) child.kill();
+			const code = await child.exited;
+			const [stdout, stderr] = await Promise.all(
+				['stdout.txt', 'stderr.txt'].map((name) => lastOutput(join(diagnostics, name))),
+			);
+			throw new Error(
+				`${label} did not become ready within ${startupMs} ms (exit ${code}). Last stdout: ${stdout}; stderr: ${stderr}.`,
+			);
+		}
+		await Bun.sleep(50);
+	}
+	recordChildStartup(label, spawnedAt, performance.now(), startupMs);
+}
+
 test('a live session prevents every launch mode and leaves its record and notes untouched', async () => {
 	const release = join(root, 'release-provider');
 	const first = await launch(['test-agent', '--same-window'], '0', release);
 	const launches = join(root, 'launches');
-	const startupEnds = performance.now() + 25000;
-	while (!(await readFile(launches, 'utf8')).trim()) {
-		if (
-			first.child.exitCode !== null ||
-			first.child.signalCode !== null ||
-			performance.now() >= startupEnds
-		) {
-			const result =
-				first.child.exitCode === null && first.child.signalCode === null
-					? {
-							stdout: await Bun.file(join(first.diagnostics, 'stdout.txt')).text(),
-							stderr: await Bun.file(join(first.diagnostics, 'stderr.txt')).text(),
-						}
-					: await finish(first);
-			throw new Error(`First provider launch never became ready: ${JSON.stringify(result)}`);
-		}
-		await Bun.sleep(50);
-	}
+	await waitForOwner(
+		first.child,
+		first.diagnostics,
+		launches,
+		'First provider launch',
+		first.spawnedAt,
+	);
 	expect(await isAgentRunning('test-agent')).toBe(true);
 	const record = await readFile(join(root, 'test-agent.json'), 'utf8');
 	for (const args of [
@@ -135,7 +161,7 @@ test('a live session prevents every launch mode and leaves its record and notes 
 	expect(await Bun.file(join(root, 'test-agent.md')).exists()).toBe(false);
 	expect((await readFile(join(root, 'launches'), 'utf8')).trim().split('\n')).toHaveLength(1);
 	await writeFile(release, 'release');
-	expect((await finish(first)).code).toBe(0);
+	expect((await finish(first, true)).code).toBe(0);
 	expect(await isAgentRunning('test-agent')).toBe(false);
 	expect((await finish(launch(['test-agent', '--same-window']))).code).toBe(0);
 	expect((await readFile(join(root, 'launches'), 'utf8')).trim().split('\n')).toHaveLength(2);
@@ -149,26 +175,28 @@ test('simultaneous session processes launch only one provider', async () => {
 	expect(results.every((result) => result.code === 0)).toBe(true);
 	expect(results.filter((result) => result.stdout.includes('already running'))).toHaveLength(1);
 	expect((await readFile(join(root, 'launches'), 'utf8')).trim().split('\n')).toHaveLength(1);
-});
+}, 45000);
 
 test('a crashed owner is recovered, including competing recovery attempts', async () => {
 	const module = resolve(import.meta.dir, '../src/session-lock.ts');
+	const diagnostics = await mkdtemp(join(root, 'crash-owner-'));
+	const marker = join(diagnostics, 'ready');
+	await writeFile(marker, '');
+	const spawnedAt = performance.now();
 	const child = Bun.spawn({
 		cmd: [
 			process.execPath,
 			'-e',
-			`const { acquireSessionLock } = await import(${JSON.stringify(module)}); await acquireSessionLock('test-agent'); console.log('ready'); setInterval(() => {}, 1000);`,
+			`const { acquireSessionLock } = await import(${JSON.stringify(module)}); await acquireSessionLock('test-agent'); await Bun.write(${JSON.stringify(marker)}, 'ready'); setInterval(() => {}, 1000);`,
 		],
 		env: { ...process.env, SUMMON_HOME: root },
 		stdin: 'ignore',
-		stdout: 'pipe',
-		stderr: 'pipe',
+		stdout: Bun.file(join(diagnostics, 'stdout.txt')),
+		stderr: Bun.file(join(diagnostics, 'stderr.txt')),
 		windowsHide: true,
 	});
 	children.push(child);
-	const reader = child.stdout.getReader();
-	await reader.read();
-	reader.releaseLock();
+	await waitForOwner(child, diagnostics, marker, 'Crash owner', spawnedAt);
 	expect(await isAgentRunning('test-agent')).toBe(true);
 	child.kill();
 	await child.exited;
@@ -179,7 +207,7 @@ test('a crashed owner is recovered, including competing recovery attempts', asyn
 	]);
 	expect(results.every((result) => result.code === 0)).toBe(true);
 	expect((await readFile(join(root, 'launches'), 'utf8')).trim().split('\n')).toHaveLength(1);
-});
+}, 75000);
 
 test('spawn failure releases the session lock', async () => {
 	const original = process.env.SUMMON_TEST_SPAWN_ERROR;
@@ -194,7 +222,7 @@ test('spawn failure releases the session lock', async () => {
 		if (original === undefined) delete process.env.SUMMON_TEST_SPAWN_ERROR;
 		else process.env.SUMMON_TEST_SPAWN_ERROR = original;
 	}
-});
+}, 45000);
 
 test('a surviving provider keeps the lock after its runner exits', async () => {
 	const module = resolve(import.meta.dir, '../src/session-lock.ts');

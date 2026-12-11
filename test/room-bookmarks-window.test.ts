@@ -49,6 +49,7 @@ test('Room bookmarks set, survive a reload, list as text and jump in an Electron
 		const evidence = process.env['ROOM_BOOKMARKS_EVIDENCE'];
 		const env = { ...process.env };
 		delete env.ELECTRON_RUN_AS_NODE;
+		const spawnedAt = performance.now();
 		const child = Bun.spawn(
 			[
 				executable,
@@ -70,6 +71,7 @@ test('Room bookmarks set, survive a reload, list as text and jump in an Electron
 				'room-bookmarks fixture',
 				20000,
 				45000,
+				spawnedAt,
 			);
 			const error = (await Bun.file(join(root, 'error.txt')).exists())
 				? await Bun.file(join(root, 'error.txt')).text()

@@ -40,6 +40,7 @@ test('the page-shift watcher sees root and body on both axes and nothing else', 
 		const env: NodeJS.ProcessEnv = { ...process.env, SUMMON_HOME: fixture.records };
 		delete env.ELECTRON_RUN_AS_NODE;
 		const spawnedAt = Date.now();
+		const startupStartedAt = performance.now();
 		const child = Bun.spawn(
 			[executable, join(fixture.root, 'page-shift-electron.mjs'), fixture.root],
 			{
@@ -56,6 +57,7 @@ test('the page-shift watcher sees root and body on both axes and nothing else', 
 				'page-shift fixture',
 				30000,
 				12000,
+				startupStartedAt,
 			);
 			const [out, error] = await Promise.all([
 				Bun.file(join(fixture.root, 'stdout.txt')).text(),

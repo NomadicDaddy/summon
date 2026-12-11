@@ -57,6 +57,7 @@ test('Room posts for teammates fold to one line, open on click and keep the swit
 		const evidence = process.env['ROOM_COLLAPSE_EVIDENCE'];
 		const env = { ...process.env };
 		delete env.ELECTRON_RUN_AS_NODE;
+		const spawnedAt = performance.now();
 		const child = Bun.spawn(
 			[
 				executable,
@@ -78,6 +79,7 @@ test('Room posts for teammates fold to one line, open on click and keep the swit
 				'room-collapse fixture',
 				20000,
 				45000,
+				spawnedAt,
 			);
 			const error = (await Bun.file(join(root, 'error.txt')).exists())
 				? await Bun.file(join(root, 'error.txt')).text()

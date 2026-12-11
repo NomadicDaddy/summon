@@ -34,12 +34,20 @@ test('real renderer controls follow CLI checks and preserve per-provider prefere
 							'../node_modules/electron/dist/Electron.app/Contents/MacOS/Electron',
 						)
 					: join(import.meta.dir, '../node_modules/electron/dist/electron');
+		const spawnedAt = performance.now();
 		const child = Bun.spawn([electron, join(root, 'provider-filter-electron.mjs'), root], {
 			stdout: Bun.file(join(root, 'stdout.txt')),
 			stderr: Bun.file(join(root, 'stderr.txt')),
 			windowsHide: true,
 		});
-		const code = await waitForReadyChild(child, root, 'Provider filter fixture', 30000, 20000);
+		const code = await waitForReadyChild(
+			child,
+			root,
+			'Provider filter fixture',
+			30000,
+			20000,
+			spawnedAt,
+		);
 		const [out, err] = await Promise.all([
 			Bun.file(join(root, 'stdout.txt')).text(),
 			Bun.file(join(root, 'stderr.txt')).text(),
