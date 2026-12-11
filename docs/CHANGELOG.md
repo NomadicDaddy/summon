@@ -34,6 +34,14 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   and Wren, each with a status line, working on the same task app. It runs 89 seconds and ends on
   Otto's ship line.
 
+## [1.2.44] - 2026-12-11
+
+### Fixed
+
+- A Claude seat can receive waiting notices again in the same launch after a missed observation
+  or incomplete session end. Delivery resumes when Claude confirms it is idle. Diagnostics retain
+  completions from superseded turns while the newer turn stays busy.
+
 ## [1.2.43] - 2026-12-10
 
 ### Added
