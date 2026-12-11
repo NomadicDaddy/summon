@@ -26,6 +26,18 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   recording. It fails the take if a row stops reading Ready, if the window shows a private path,
   or if any stand-in outlives the window. `ryan-2min.json` now uses this, and keeps the Team Room
   open beside the Board for the whole video.
+- Typed steps in Summon Radio scripts now type with a person's uneven rhythm, pausing a little
+  longer at spaces and punctuation, and still finish at the time the script gives. In
+  `ryan-2min.json` the seats give fuller replies, the team is `task-mackerel`, and Dex confirms
+  the ship a few seconds before the take ends.
+
+## [1.2.42] - 2026-12-10
+
+### Fixed
+
+- The Team Room keeps following new posts when it draws the First unread divider or the You left
+  off here marker. Before, a reader at the bottom could be left a few lines short as a post
+  arrived, and every later post then landed out of view until they scrolled down.
 
 ## [1.2.41] - 2026-12-09
 
