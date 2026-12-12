@@ -3,8 +3,9 @@
 Summon Radio turns a short JSON script into a video of the real Team Window. The player drives a
 built Team Window through its own renderer, records what the renderer paints, and writes a
 1920x1080, 24 frames a second mp4. When Summon changes, run the same script again to get an
-up-to-date video, with no hand recording. It is a development tool that runs from a checkout and
-is not part of the installed package.
+up-to-date video, with no hand recording. Run this development tool from a Git checkout. The
+Windows installer includes the Radio source files, and the player reads the checkout's Git
+revision when it records a take.
 
 ## Prerequisites
 
@@ -13,7 +14,8 @@ is not part of the installed package.
 - `ffmpeg` and `ffprobe` on `PATH`. They are a local prerequisite, installed from
   <https://ffmpeg.org/download.html>, and are never bundled.
 
-The player checks all three before it creates anything.
+Before creating output, the player checks for `ffmpeg`, `ffprobe`, the built Team Window and
+the Electron executable. Prepare the checkout with the frozen install above.
 
 ## Running the player
 
@@ -151,7 +153,12 @@ status line, through a real session the window starts, and no provider runs. Eve
 ```json
 {
 	"duration": 90,
-	"store": { "seats": [], "room": [], "board": [], "schedules": [] },
+	"store": {
+		"seats": [{ "name": "juno", "provider": "claude", "expertise": "Release notes" }],
+		"room": [],
+		"board": [],
+		"schedules": []
+	},
 	"steps": [{ "at": 0, "do": "open", "screen": "teamRoom" }]
 }
 ```

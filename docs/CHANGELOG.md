@@ -10,7 +10,7 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   24 fps video of the Team Window driving a fabricated, hibernated team, with no hand recording.
   Each run gives its child processes a temporary home, and fails if anything appears under that
   home's `.summon` or if the names of the registered team folders or their record files change.
-  It's a development tool and ships nothing in the app; see
+  Run this development tool from a Git checkout. See
   [the Summon Radio engine](reference/summon-radio-engine.md).
 - Summon Radio scripts can now make things happen during the take. A `post` step makes a
   fictional seat's message appear in the Team Room, and a `move` step moves a board card to another
