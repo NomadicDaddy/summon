@@ -155,20 +155,30 @@ removal so messages sent to the team stay in the team conversation.
 The command uses Telegram's [Bot API](https://core.telegram.org/bots/api#getupdates).
 It sends plain text, disables link previews, and does not automatically retry uncertain deliveries.
 
+### Claude notice recovery
+
+If the native observer loses its place, Summon waits for an authenticated observation from the
+same launch to reattach it. Waiting notices become eligible again after a fresh idle observation
+with no draft. Typing, clearing a draft, or starting a turn by hand cannot reattach the observer.
+The normal notice holds still apply.
+
+Reattachment does not replay a notice that may already have reached Claude. An uncertain
+submission stays pending while Summon checks what the seat has read. A physical Enter during a
+turn can also leave a pending-input hold after that turn finishes. The watchdog reports the hold
+and how long addressed work has been waiting. The operator still decides whether to intervene
+when the hold persists.
+
+Summon can release a terminal notice’s reservation when it proves it withheld Enter after
+pasting because readiness or the pane input changed. A draft stays held unless Summon observed
+the pasted text and then an empty draft in order, with no newer human input. Summon leaves the
+terminal text as it is and sends no retry as part of this release.
+
 ### Claude wake limitation in 1.0
 
-Summon releases a Claude terminal notice's own reservation when it proves that it refused to write
-Enter after pasting, because readiness or the pane-input version changed. This is a narrow release,
-not a retry: the original delivery outcome stays uncertain. A current native draft keeps its hold.
-Summon's own paste mark clears only when that reservation received ordered native text-then-empty
-reports and no newer human input changed the pane version. No terminal text is erased or resent.
-
-A reservation can still remain without a subsequent native start when an Enter write throws,
-submission is interrupted or uncertain, the notice used the live channel, or the required native
-observations are missing. Those cases have no automatic recovery in this build; addressed work can
-remain delayed until the operator intervenes. Native wake acceptance remains open, and the earlier
-run-3 evidence remains inconclusive. The remaining limitation does not excuse a newly demonstrated
-safe fix: the operator's acceptance is conditional on that boundary.
+In 1.0, a notice could remain pending without a subsequent native start when writing Enter
+failed, submission was interrupted or uncertain, the notice used the live channel, or required
+native observations were missing. Those cases could delay addressed work until the operator
+intervened. The earlier run-3 native acceptance evidence was inconclusive.
 
 If a seat appears stuck with work waiting, record the local time, exact pane-header or status text,
 and the loaded Window build before anyone types, pastes or clicks into that pane. Ask the operator

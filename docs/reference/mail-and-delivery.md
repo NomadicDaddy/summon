@@ -325,6 +325,15 @@ queue input; accepted input cannot be withdrawn. The Codex receiver runs in the 
 An operator-controlled relaunch of the affected Codex seat loads updated receiver source; this
 change does not require a Team Window restart.
 
+If a Codex process owned by the Team Window exits unexpectedly, the Window reports the exit.
+It can resume an eligible seat once on its verified thread. An ambiguous exit or a repeat exit
+before 15 minutes of ready uptime leaves the seat down. Review the fault before using **Start**
+in the Window.
+
+After automatic recovery, new notices wait until committed read coverage settles input that may
+have reached the previous launch. If the hold persists for 15 minutes, the Window reports it and
+keeps the input protected. An explicit checkpoint lets you check the pending work.
+
 An accepted Codex Room notice coalesces later notices while its Room hold is active. If a
 checkpoint is frozen when the notice is submitted, its reachable Room cursor sets the hold
 bound. Committing that cursor releases the hold even when the notice advertised a later cursor.
