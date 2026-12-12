@@ -22,7 +22,9 @@ function digest(data: Uint8Array): string {
 
 async function plainDirectory(directory: string): Promise<void> {
 	if (!isAbsolute(directory) || resolve(directory) !== (await realpath(directory)))
-		throw new Error('Retention directory must be an exact path with no linked ancestors.');
+		throw new Error(
+			'Retention directory must be an exact path with no linked ancestors. On Windows, use the full long path.',
+		);
 	if (!(await lstat(directory)).isDirectory()) throw new Error('Invalid retention directory.');
 }
 

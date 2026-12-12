@@ -1,11 +1,10 @@
 // Shared set-up for the stand-in tests (stand-in plan r4/r5): real run roots in the OS temp folder,
 // each with a stand-in store, a canary home and the stand-ins in its bin, and a seat launch's env.
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { canaryChildEnv, makeCanaryHome } from '../scripts/radio/canary.ts';
-import { setupStore } from '../scripts/radio/engine-setup.ts';
+import { makeRadioTempFolder, setupStore } from '../scripts/radio/engine-setup.ts';
 import { parseScript, seatStatuses } from '../scripts/radio/script.ts';
 import { buildStandIns, type StandIns } from '../scripts/radio/stand-in-env.ts';
 import { slugFor } from '../src/store.ts';
@@ -28,7 +27,7 @@ export async function cleanUp(): Promise<void> {
 }
 
 export async function temp(prefix: string): Promise<string> {
-	const path = await mkdtemp(join(tmpdir(), prefix));
+	const path = await makeRadioTempFolder(prefix);
 	folders.push(path);
 	return path;
 }

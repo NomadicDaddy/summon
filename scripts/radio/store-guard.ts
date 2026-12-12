@@ -139,11 +139,11 @@ export function unexpectedChanges(
 }
 
 /** The real path of `path`, or of its nearest existing parent with the rest appended. */
-async function nearestReal(path: string): Promise<string> {
+export async function nearestReal(path: string): Promise<string> {
 	const missing: string[] = [];
 	let current = path;
 	for (;;) {
-		const real = await realpath(current).catch(() => undefined);
+		const real = await unlessGone(realpath(current));
 		if (real) return join(real, ...missing.reverse());
 		const parent = dirname(current);
 		if (parent === current) return path;

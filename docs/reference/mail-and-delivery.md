@@ -83,7 +83,8 @@ Message kinds and parents remain unclassified. The combined reference graph, ext
 coverage, operator header resolution and writer-admission protocol are still open retention work.
 
 An operator can run `summon --store-retention rehearse --copy <directory> --owner <slug>` on a
-detached snapshot with the owner's mailbox or runtime directory. Summon prepares a private second copy
+detached snapshot with the owner's mailbox or runtime directory. On Windows, pass the snapshot's
+canonical long path, including its parent directories. Summon prepares a private second copy
 and measures files and bytes for eligible wake outcomes, mailbox bookkeeping and retired lock
 aliases. It verifies the restored bytes and lock link counts before removing the second copy.
 The report includes SQLite storage overhead, coverage for each family and reasons for keeping

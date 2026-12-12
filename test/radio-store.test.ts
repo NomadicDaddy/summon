@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -72,6 +72,20 @@ test('the store must be a new team-task-mackerel folder in temp, outside every b
 	).toContain('may not be inside');
 	const home = join(homedir(), '.summon', 'team-task-mackerel');
 	expect(await rejection(assertFabricatedStore(home, [base]))).toContain('OS temp folder');
+});
+
+test('a teams base alias does not let a fabricated store sit inside the real base', async () => {
+	const base = await customBase('river');
+	const alias = join(await folder('summon-radio-alias-'), 'base');
+	await symlink(base, alias, 'junction');
+	try {
+		const store = join(base, 'team-task-mackerel');
+		expect(await rejection(assertFabricatedStore(store, [alias]))).toContain(
+			'may not be inside',
+		);
+	} finally {
+		await unlink(alias);
+	}
 });
 
 test('a seat name registered only in a custom teams base is refused', async () => {

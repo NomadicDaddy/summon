@@ -174,7 +174,7 @@ export async function rehearseStoreCompaction(sourcePath: string, owner: string)
 		nested(source, selected)
 	)
 		throw new Error(
-			'Supply a detached store copy outside the selected and registered team stores.',
+			'Supply a detached store copy outside the selected and registered team stores. On Windows, use the full long path.',
 		);
 	if (!(await hasOwnerState(source, owner)))
 		throw new Error(

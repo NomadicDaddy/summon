@@ -34,6 +34,15 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   and Wren, each with a status line, working on the same task app. It runs 89 seconds and ends on
   Otto's ship line.
 
+## [1.2.47] - 2026-12-11
+
+### Fixed
+
+- Summon Radio resolves the Windows temporary directory before creating its recording store.
+  A short-name TEMP path now leads to the same run directory as the full path.
+- Windows retention rehearsal refusals now tell operators to use the full long path for
+  their detached snapshot.
+
 ## [1.2.46] - 2026-12-11
 
 ### Security

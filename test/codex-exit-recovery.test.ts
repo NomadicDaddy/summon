@@ -23,6 +23,7 @@ import { localCursorPath } from '../src/room-cursor.ts';
 import { runSession } from '../src/session.ts';
 import { newRecord, rememberSession, saveAgent } from '../src/store.ts';
 import { saveWakeOutcome } from '../src/wake-delivery-store.ts';
+import * as windowsIntegrity from '../src/windows-integrity.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
 const thread = 'codex-thread-under-test';
@@ -384,6 +385,7 @@ test('refusing the final recovery binding check does not arm notices to the old 
 	const prior = JSON.parse(await fixture.read(`runtime/alpha/${fromNonce}.codex-child.json`)) as {
 		exit: { at: string };
 	};
+	const integrity = spyOn(windowsIntegrity, 'assertNonElevated').mockResolvedValue(undefined);
 	const provider = spyOn(providers, 'providerCommand').mockReturnValue(['unused-codex-fixture']);
 	const watcher = spyOn(codexMail, 'waitForCodexBinding').mockReturnValue(() =>
 		Promise.resolve(),
@@ -402,6 +404,7 @@ test('refusing the final recovery binding check does not arm notices to the old 
 		expect(String(result)).toContain('previous launch binding changed');
 		expect(watcher).not.toHaveBeenCalled();
 	} finally {
+		integrity.mockRestore();
 		provider.mockRestore();
 		watcher.mockRestore();
 		phase.mockRestore();

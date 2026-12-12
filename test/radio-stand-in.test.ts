@@ -2,11 +2,13 @@
 // control reports the seat's status through Summon's own --status and clears the launch phase;
 // every refusal exits 2 and leaves the store exactly as it was.
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { cp, readFile, rm, symlink } from 'node:fs/promises';
-import { join } from 'node:path';
+import { cp, readFile, realpath, rm, symlink } from 'node:fs/promises';
+import { basename, dirname, join, resolve } from 'node:path';
 
 import type { StandIns } from '../scripts/radio/stand-in-env.ts';
 
+import { makeRadioTempFolder } from '../scripts/radio/engine-setup.ts';
+import { pathForms } from '../scripts/radio/sessions.ts';
 import { walkStore } from '../scripts/radio/store-guard.ts';
 import {
 	cleanUp,
@@ -44,35 +46,91 @@ async function refused(
 	expect(await walkStore(run.store)).toEqual(before);
 }
 
+async function expectMaraRunning(run: Run): Promise<void> {
+	const nonce = crypto.randomUUID();
+	const activity = await launchActivity(run, 'mara', nonce);
+	const child = Bun.spawn([join(run.bin, 'claude.exe'), ...CLAUDE_LAUNCH], {
+		env: seatEnv(run, 'mara', nonce),
+		stdin: 'pipe',
+		stdout: 'pipe',
+		stderr: 'pipe',
+	});
+	try {
+		let read: { launch?: unknown; workingOn?: string; state?: string } = {};
+		for (let tries = 0; tries < 200; tries++) {
+			if (child.exitCode !== null)
+				throw new Error(
+					`Mara's stand-in exited: ${await new Response(child.stderr).text()}`,
+				);
+			read = JSON.parse(await readFile(activity, 'utf8')) as typeof read;
+			if (read.launch === undefined) break;
+			await Bun.sleep(100);
+		}
+		expect(read).toMatchObject({ state: 'idle', workingOn: STATUSES.mara });
+		expect(read.launch).toBeUndefined();
+		expect(child.exitCode).toBeNull();
+	} finally {
+		child.kill();
+		await child.exited;
+	}
+}
+
 test(
 	"the control: a claude launch reports Mara's status, clears Connecting and stays running",
+	async () => expectMaraRunning(await makeRun(first.standIns)),
+	SLOW,
+);
+
+const realTempParent = process.platform === 'win32' ? await temp('summon-radio-alias-') : '';
+const shortTempParent = realTempParent
+	? pathForms([realTempParent]).find(
+			(path) => resolve(path).toLowerCase() !== realTempParent.toLowerCase(),
+		)
+	: undefined;
+
+async function withWindowsTemp<T>(path: string, run: () => Promise<T>): Promise<T> {
+	const { TEMP, TMP } = process.env;
+	process.env.TEMP = path;
+	process.env.TMP = path;
+	try {
+		return await run();
+	} finally {
+		if (TEMP === undefined) delete process.env.TEMP;
+		else process.env.TEMP = TEMP;
+		if (TMP === undefined) delete process.env.TMP;
+		else process.env.TMP = TMP;
+	}
+}
+
+test.skipIf(!shortTempParent)(
+	'Radio allocates a canonical run under an 8.3 TEMP and starts its fabricated stand-in',
 	async () => {
-		const run = await makeRun(first.standIns);
-		const nonce = crypto.randomUUID();
-		const activity = await launchActivity(run, 'mara', nonce);
-		const child = Bun.spawn([join(run.bin, 'claude.exe'), ...CLAUDE_LAUNCH], {
-			env: seatEnv(run, 'mara', nonce),
-			stdin: 'pipe',
-			stdout: 'pipe',
-			stderr: 'pipe',
+		if (!shortTempParent) throw new Error('The Windows short-name fixture is missing.');
+		expect(await realpath(shortTempParent)).toBe(realTempParent);
+		await withWindowsTemp(shortTempParent, async () => {
+			const run = await makeRun(first.standIns);
+			expect(dirname(run.root)).toBe(realTempParent);
+			await expectMaraRunning(run);
 		});
-		try {
-			let read: { launch?: unknown; workingOn?: string; state?: string } = {};
-			for (let tries = 0; tries < 200; tries++) {
-				read = JSON.parse(await readFile(activity, 'utf8')) as typeof read;
-				if (read.launch === undefined) break;
-				await Bun.sleep(100);
-			}
-			expect(read).toMatchObject({ state: 'idle', workingOn: STATUSES.mara });
-			expect(read.launch).toBeUndefined();
-			expect(child.exitCode).toBeNull();
-		} finally {
-			child.kill();
-			await child.exited;
-		}
 	},
 	SLOW,
 );
+
+test.skipIf(process.platform !== 'win32')('Radio refuses a junctioned TEMP ancestor', async () => {
+	const link = join(realTempParent, 'temp-link');
+	const target = await temp('summon-radio-junction-target-');
+	await symlink(dirname(target), link, 'junction');
+	try {
+		const result: unknown = await withWindowsTemp(join(link, basename(target)), () =>
+			makeRadioTempFolder('summon-radio-'),
+		).catch((error: unknown) => error);
+		expect(result).toMatchObject({
+			message: 'The Windows temporary directory may not use a junction or symbolic link.',
+		});
+	} finally {
+		await rm(link);
+	}
+});
 
 test('--version answers as the stand-in, with no SUMMON_* variable set', async () => {
 	const run = await makeRun(first.standIns);

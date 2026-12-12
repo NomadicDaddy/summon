@@ -1,11 +1,12 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
 import { newRecord } from '../../src/store.ts';
 
 export async function mailHarness() {
-	const root = await mkdtemp(join(tmpdir(), 'summon-workflow-'));
+	const fixtureParent = await realpath(tmpdir());
+	const root = await mkdtemp(join(fixtureParent, 'summon-workflow-'));
 	const records = join(root, 'agents with spaces');
 	await mkdir(records);
 	const capture = join(root, 'capture.jsonl');
@@ -67,7 +68,7 @@ export async function mailHarness() {
 		read: (path: string) => readFile(join(records, path), 'utf8'),
 		async dispose() {
 			if (
-				dirname(resolve(root)) !== resolve(tmpdir()) ||
+				dirname(resolve(root)) !== fixtureParent ||
 				!basename(root).startsWith('summon-workflow-')
 			)
 				throw new Error('Invalid test cleanup path.');

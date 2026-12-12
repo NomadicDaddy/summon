@@ -2,7 +2,7 @@
 // process's environment and never calls an identity-checked writer: the store is written as
 // fixture files, only under a new folder in the OS temp folder, and every name is checked against
 // the registered teams first. Real team folders are only listed, never opened.
-import { mkdir, readdir, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, realpath, stat, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
@@ -11,9 +11,21 @@ import type { Sessions, StoreSpec } from './script.ts';
 import { sameStoragePath, teamsBaseRoot } from '../../src/storage-root.ts';
 import { slugFor } from '../../src/store.ts';
 import { buildStoreFiles, type StoreFiles } from './fixtures.ts';
-import { inside, STORE_FOLDER } from './store-guard.ts';
+import { inside, nearestReal, STORE_FOLDER } from './store-guard.ts';
 
 export { STORE_FOLDER };
+
+export async function makeRadioTempFolder(prefix: string): Promise<string> {
+	const temp = resolve(tmpdir());
+	if (process.platform === 'win32') {
+		for (let path = temp; dirname(path) !== path; path = dirname(path))
+			if ((await lstat(path)).isSymbolicLink())
+				throw new Error(
+					'The Windows temporary directory may not use a junction or symbolic link.',
+				);
+	}
+	return mkdtemp(join(await realpath(temp), prefix));
+}
 // Shown in the seat header and Maintenance, so it is fictional: the real temp path carries the
 // local user name. A hibernated seat never starts, so the folder is never used.
 const SEAT_FOLDER = '/projects/task-app';
@@ -106,10 +118,13 @@ export async function assertFabricatedStore(
 	const path = resolve(store);
 	if (basename(path) !== STORE_FOLDER)
 		throw new Error(`The fabricated store must be a folder named ${STORE_FOLDER}.`);
-	if (!inside(tmpdir(), dirname(path)) || sameStoragePath(tmpdir(), path))
+	const tempRoot = await realpath(tmpdir());
+	const realStore = await nearestReal(path);
+	if (!inside(tempRoot, dirname(realStore)) || sameStoragePath(tempRoot, realStore))
 		throw new Error('The fabricated store must be inside the OS temp folder.');
 	for (const base of bases) {
-		if (inside(base, path) || inside(path, base))
+		const realBase = await nearestReal(base);
+		if (inside(realBase, realStore) || inside(realStore, realBase))
 			throw new Error(`The fabricated store may not be inside or contain ${base}.`);
 		for (const team of await entries(base, 'base'))
 			if (team.directory && sameStoragePath(join(base, team.name), path))

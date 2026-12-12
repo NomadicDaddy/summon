@@ -3,8 +3,8 @@
 //   bun run radio:play <script.json> <new output folder>
 // Every run uses a new fabricated team in the OS temp folder, removed afterwards. This process's
 // environment is never changed. Any failure stops the run with the step named.
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 
 import type { Frame } from './cdp.ts';
@@ -14,6 +14,7 @@ import { concatList, encode, preflightTools, probeProblems, type TimedFrame } fr
 import {
 	baseNames,
 	captureBases,
+	makeRadioTempFolder,
 	setupStore,
 	standInSeatFolder,
 	STORE_FOLDER,
@@ -78,7 +79,7 @@ await mkdir(join(out, 'frames'), { recursive: true });
 
 const bases = captureBases();
 const before = await baseNames(bases);
-const temp = await mkdtemp(join(tmpdir(), 'summon-radio-'));
+const temp = await makeRadioTempFolder('summon-radio-');
 // results.json holds no form of the run root or home (r5.3). The long forms need nothing to run;
 // the 8.3 forms are added first thing inside the try, so a pwsh failure still removes the run
 // root (Roger #92423).
