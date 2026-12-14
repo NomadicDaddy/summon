@@ -77,6 +77,9 @@ Team window and local conversation:
   summon --slot-grant issue <name> <request-id> <A|B|C> [--override <reason>]
   summon --slot-grant withdraw <name> <request-id>
   summon --slot status | acquire <A|B|C> <run-id> <source-pin>
+  summon --slot run <A|B|C> <lease-id> --local-process-tree -- <executable> [args...]
+    Windows only. Use for work contained in the Windows child tree. Work delegated to WSL,
+    Docker, services, scheduled tasks or other outside processes requires manual settlement.
   summon --slot release <A|B|C> <lease-id> <settlement-evidence>
   summon --slot override <A|B|C> <lease-id> <settlement-evidence>  Operator only.
   summon --rest candidates         Operator or delegated teammate: list rest confirmations.

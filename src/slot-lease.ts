@@ -5,6 +5,12 @@ import { z } from 'zod';
 import { withActiveSeatWrite } from './agent-activity.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { currentAgent, operatorOnly } from './mail-identity.ts';
+import {
+	exitProofProblem,
+	exitProofSchema,
+	processIdentity,
+	supervisionSchema,
+} from './slot-exit-proof.ts';
 import { wyrdSlot } from './slot-grant.ts';
 import { storageRoot } from './storage-root.ts';
 
@@ -23,6 +29,7 @@ const leaseSchema = z.strictObject({
 	run: runId,
 	source: gitPin,
 	acquiredAt: z.iso.datetime(),
+	supervision: supervisionSchema.optional(),
 });
 const settlementSchema = z.strictObject({
 	lease: leaseSchema,
@@ -128,6 +135,10 @@ export async function settleSlotLease(slot: Slot, id: string, evidence: string, 
 			if (actor.kind === 'seat' && !sameOwner(active.owner, actor)) {
 				throw new Error('Only the owning launch may release a slot lease.');
 			}
+			if (actor.kind === 'seat' && active.supervision)
+				throw new Error(
+					'The supervisor must verify exit, or the operator must settle the lease.',
+				);
 			const settlement = {
 				lease: active,
 				actor,
@@ -139,6 +150,86 @@ export async function settleSlotLease(slot: Slot, id: string, evidence: string, 
 			return settlement;
 		}),
 	);
+}
+
+/** Hold the active-seat and lease locks through each durable supervision transition. */
+async function updateSupervisedLease<T>(
+	slot: Slot,
+	id: string,
+	update: (active: z.infer<typeof leaseSchema>, record: z.infer<typeof slotSchema>) => T,
+	afterWrite?: () => Promise<void>,
+): Promise<T> {
+	const caller = seatOwner();
+	const leaseId = z.uuid().parse(id);
+	const path = leasePath();
+	return withActiveSeatWrite(() =>
+		locked(`${path}.lock`, async () => {
+			const state = await readState(path);
+			const record = state.slots[slot];
+			const active = record?.active;
+			if (!active || active.id !== leaseId)
+				throw new Error(`Slot ${slot} has no matching lease.`);
+			if (!sameOwner(active.owner, caller))
+				throw new Error('Only the owning launch may supervise the lease.');
+			const result = update(active, record);
+			await atomicWrite(path, JSON.stringify(state));
+			await afterWrite?.();
+			return result;
+		}),
+	);
+}
+
+export function reserveSlotSupervisor(slot: Slot, id: string): Promise<string> {
+	return updateSupervisedLease(slot, id, (active) => {
+		if (active.supervision) throw new Error('This lease already has a supervisor attempt.');
+		const attemptId = randomUUID();
+		active.supervision = { attemptId, reservedAt: new Date().toISOString() };
+		return attemptId;
+	});
+}
+
+export function recordSlotSupervisorRoot(
+	slot: Slot,
+	id: string,
+	attemptId: string,
+	supervisorPid: number,
+	value: unknown,
+	resume: () => Promise<void>,
+) {
+	const root = processIdentity.parse(value);
+	return updateSupervisedLease(
+		slot,
+		id,
+		(active) => {
+			const attempt = active.supervision;
+			if (!attempt || attempt.attemptId !== attemptId || attempt.root)
+				throw new Error('No matching unstarted slot supervisor attempt.');
+			attempt.supervisorPid = supervisorPid;
+			attempt.root = root;
+		},
+		resume,
+	);
+}
+
+export function completeSlotSupervisor(slot: Slot, id: string, attemptId: string, value: unknown) {
+	const proof = exitProofSchema.parse(value);
+	return updateSupervisedLease(slot, id, (active, record) => {
+		const attempt = active.supervision;
+		if (!attempt?.root || attempt.attemptId !== attemptId || attempt.proof)
+			throw new Error('No matching unfinished slot supervisor attempt.');
+		attempt.proof = proof;
+		const problem = exitProofProblem(attempt.root, proof);
+		if (problem) return { problem };
+		const settlement: Settlement = {
+			lease: active,
+			actor: { kind: 'seat', ...active.owner },
+			evidence: `Windows job supervisor ${attemptId} verified ${proof.lifetimeCount} process exits.`,
+			settledAt: new Date().toISOString(),
+		};
+		record.settlements.push(settlement);
+		delete record.active;
+		return { settlement, exitCode: proof.rootExitCode };
+	});
 }
 
 export async function slotLeaseStatus() {

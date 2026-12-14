@@ -1,0 +1,239 @@
+import { expect, test } from 'bun:test';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { requireExecutable } from '../src/executable.ts';
+import { processIdentity } from '../src/slot-exit-proof.ts';
+import { mailHarness } from './fixtures/mail-harness.ts';
+
+const pin = '14cc644c61196b6b60898850d4ae5ce461267c97';
+type Harness = Awaited<ReturnType<typeof mailHarness>>;
+
+function runNative(fixture: Harness, id: string, workload: string, marker: string) {
+	return Bun.spawn(
+		[
+			process.execPath,
+			join(import.meta.dir, '../src/cli.ts'),
+			'--slot',
+			'run',
+			'A',
+			id,
+			'--local-process-tree',
+			'--',
+			requireExecutable('pwsh'),
+			'-NoLogo',
+			'-NoProfile',
+			'-File',
+			workload,
+			marker,
+		],
+		{
+			cwd: fixture.root,
+			env: {
+				...process.env,
+				SUMMON_HOME: fixture.records,
+				SUMMON_AGENT: 'alpha',
+				SUMMON_NONCE: 'test-launch',
+			},
+			stdin: 'ignore',
+			stdout: 'pipe',
+			stderr: 'pipe',
+		},
+	);
+}
+
+test.skipIf(process.platform !== 'win32')(
+	'CLI supervises a local burst and retains the exit of a descendant',
+	async () => {
+		const fixture = await mailHarness();
+		try {
+			const launch = await fixture.run(['--slot', 'acquire', 'A', 'burst', pin], 'alpha');
+			expect(launch.code).toBe(0);
+			const { id } = JSON.parse(launch.out) as { id: string };
+			const workload = join(fixture.root, 'root with spaces.ps1');
+			const marker = join(fixture.root, 'child marker.txt');
+			await writeFile(
+				join(fixture.root, 'child.ps1'),
+				`
+param([string] $Marker)
+Start-Sleep -Milliseconds 1800
+Set-Content -LiteralPath $Marker -Value 'child completed'
+`,
+			);
+			await writeFile(
+				workload,
+				`
+param([string] $Marker)
+if ($env:SUMMON_AGENT -or $env:SUMMON_HOME -or $env:SUMMON_SLOT_PIPE_KEY) { exit 11 }
+$exe = Join-Path ([Environment]::SystemDirectory) 'cmd.exe'
+foreach ($index in 1..24) {
+    $process = [Diagnostics.Process]::Start($exe, '/d /c exit 0')
+    $process.WaitForExit()
+    if ($process.ExitCode -ne 0) { exit 12 }
+    $process.Dispose()
+}
+$arguments = '-NoLogo -NoProfile -File "' + (Join-Path $PSScriptRoot 'child.ps1') + '" "' + $Marker + '"'
+Start-Process -FilePath ([Environment]::ProcessPath) -ArgumentList $arguments -WindowStyle Hidden
+exit 7
+`,
+			);
+			const supervisor = runNative(fixture, id, workload, marker);
+			const [code, error] = await Promise.all([
+				supervisor.exited,
+				new Response(supervisor.stderr).text(),
+			]);
+			expect(code, error).toBe(7);
+			expect(await Bun.file(marker).text()).toContain('child completed');
+			const snapshot = await fixture.run(['--slot', 'status']);
+			const [slot] = JSON.parse(snapshot.out) as unknown[];
+			expect(slot).toMatchObject({
+				state: 'free',
+				lastSettlement: { lease: { id, run: 'burst', source: pin } },
+			});
+		} finally {
+			await fixture.dispose();
+		}
+	},
+	30_000,
+);
+
+test.skipIf(process.platform !== 'win32')(
+	'supervisor termination leaves a running workload and an unverified held lease',
+	async () => {
+		const fixture = await mailHarness();
+		try {
+			const launch = await fixture.run(['--slot', 'acquire', 'A', 'crash', pin], 'alpha');
+			expect(launch.code).toBe(0);
+			const { id } = JSON.parse(launch.out) as { id: string };
+			const workload = join(fixture.root, 'crash.ps1');
+			const marker = join(fixture.root, 'survived.txt');
+			await writeFile(
+				workload,
+				`
+param([string] $Marker)
+$ErrorActionPreference = 'Stop'
+Set-Content -LiteralPath "$Marker.ready" -Value 'Workload is running.'
+$clock = [Diagnostics.Stopwatch]::StartNew()
+while (-not (Test-Path -LiteralPath "$Marker.release")) {
+    if ($clock.Elapsed.TotalSeconds -gt 15) { throw 'Fixture release marker did not arrive.' }
+    Start-Sleep -Milliseconds 50
+}
+Set-Content -LiteralPath $Marker -Value 'Workload survived supervisor loss.'
+`,
+			);
+			const runner = runNative(fixture, id, workload, marker);
+			const result = Promise.all([runner.exited, new Response(runner.stderr).text()]);
+			try {
+				const ready = Bun.file(`${marker}.ready`);
+				const limit = Date.now() + 8000;
+				while (!(await ready.exists()) && runner.exitCode === null && Date.now() < limit)
+					await Bun.sleep(50);
+				expect(await ready.exists()).toBe(true);
+				const status = await fixture.run(['--slot', 'status']);
+				const [slot] = JSON.parse(status.out) as {
+					lease?: {
+						id?: string;
+						supervision?: { root?: unknown; supervisorPid?: number };
+					};
+				}[];
+				const nativePid = slot?.lease?.supervision?.supervisorPid;
+				if (slot?.lease?.id !== id || !nativePid || runner.exitCode !== null)
+					throw new Error('Fixture supervisor identity is unavailable.');
+				process.kill(nativePid, 'SIGKILL');
+				await runner.exited;
+				await writeFile(`${marker}.release`, '');
+				const [code, error] = await result;
+				expect(code, error).toBe(1);
+				expect(error).toContain('control channel early');
+				const markerLimit = Date.now() + 5000;
+				while (!(await Bun.file(marker).exists()) && Date.now() < markerLimit)
+					await Bun.sleep(50);
+				expect(await Bun.file(marker).text()).toContain(
+					'Workload survived supervisor loss.',
+				);
+				const after = await fixture.run(['--slot', 'status']);
+				const [held] = JSON.parse(after.out) as (typeof slot)[];
+				expect(held).toMatchObject({ state: 'held', exit: 'unverified', lease: { id } });
+				expect(processIdentity.safeParse(held?.lease?.supervision?.root).success).toBe(
+					true,
+				);
+			} finally {
+				await writeFile(`${marker}.release`, '');
+				await result;
+			}
+		} finally {
+			await fixture.dispose();
+		}
+	},
+	30_000,
+);
+
+test.skipIf(process.platform !== 'win32')(
+	'a verified exit from a superseded attempt cannot settle its replacement lease',
+	async () => {
+		const fixture = await mailHarness();
+		try {
+			const launch = await fixture.run(['--slot', 'acquire', 'A', 'old', pin], 'alpha');
+			expect(launch.code).toBe(0);
+			const { id } = JSON.parse(launch.out) as { id: string };
+			const workload = join(fixture.root, 'superseded.ps1');
+			const marker = join(fixture.root, 'started.txt');
+			await writeFile(
+				workload,
+				`
+param([string] $Marker)
+$ErrorActionPreference = 'Stop'
+Set-Content -LiteralPath $Marker -Value 'Root started'
+$clock = [Diagnostics.Stopwatch]::StartNew()
+while (-not (Test-Path -LiteralPath "$Marker.release")) {
+    if ($clock.Elapsed.TotalSeconds -gt 15) { throw 'Fixture release marker did not arrive.' }
+    Start-Sleep -Milliseconds 50
+}
+`,
+			);
+			const runner = runNative(fixture, id, workload, marker);
+			const result = Promise.all([runner.exited, new Response(runner.stderr).text()]);
+			try {
+				const limit = Date.now() + 7000;
+				while (
+					!(await Bun.file(marker).exists()) &&
+					runner.exitCode === null &&
+					Date.now() < limit
+				) {
+					await Bun.sleep(50);
+				}
+				expect(await Bun.file(marker).exists()).toBe(true);
+				const before = await fixture.run(['--slot', 'status']);
+				const [active] = JSON.parse(before.out) as unknown[];
+				expect(active).toMatchObject({ state: 'held', exit: 'unverified', lease: { id } });
+				const override = await fixture.run([
+					'--slot',
+					'override',
+					'A',
+					id,
+					'Disposable supersession fixture',
+				]);
+				expect(override.code).toBe(0);
+				const replacement = await fixture.run(
+					['--slot', 'acquire', 'A', 'replacement', pin],
+					'alpha',
+				);
+				expect(replacement.code).toBe(0);
+				const next = JSON.parse(replacement.out) as { id: string };
+				await writeFile(`${marker}.release`, '');
+				const [code, error] = await result;
+				expect(code).toBe(1);
+				expect(error).toContain('no matching lease');
+				const after = await fixture.run(['--slot', 'status']);
+				const [held] = JSON.parse(after.out) as unknown[];
+				expect(held).toMatchObject({ state: 'held', lease: { id: next.id } });
+			} finally {
+				await writeFile(`${marker}.release`, '');
+				await result;
+			}
+		} finally {
+			await fixture.dispose();
+		}
+	},
+	30_000,
+);

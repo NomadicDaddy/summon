@@ -1,8 +1,20 @@
 import { wyrdSlot } from './slot-grant.ts';
+import { runSupervisedSlot } from './slot-lease-run.ts';
 import { acquireSlotLease, settleSlotLease, slotLeaseStatus } from './slot-lease.ts';
 
 export async function slotLeaseCommand(args: string[]): Promise<void> {
 	const [action, slot, id, detail] = args;
+	if (
+		action === 'run' &&
+		slot &&
+		id &&
+		detail === '--local-process-tree' &&
+		args[4] === '--' &&
+		args[5]
+	) {
+		process.exitCode = await runSupervisedSlot(wyrdSlot.parse(slot), id, args.slice(5));
+		return;
+	}
 	if (action === 'status' && args.length === 1) {
 		console.log(JSON.stringify(await slotLeaseStatus()));
 		return;
@@ -22,6 +34,6 @@ export async function slotLeaseCommand(args: string[]): Promise<void> {
 		}
 	}
 	throw new Error(
-		'Usage: --slot status | acquire <A|B|C> <run-id> <source-pin> | release|override <A|B|C> <lease-id> <settlement-evidence>',
+		'Usage: --slot status | acquire <A|B|C> <run-id> <source-pin> | run <A|B|C> <lease-id> --local-process-tree -- <executable> [args...] | release|override <A|B|C> <lease-id> <settlement-evidence>',
 	);
 }
