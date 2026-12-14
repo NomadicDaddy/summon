@@ -73,8 +73,9 @@ Team window and local conversation:
   summon --head-down approve|decline <name> <request-id>
   summon --head-down end|steer <name> <request-id> <reason>
   summon --head-down delegate <name> on|off  Operator: grant only head-down management.
-  summon --slot-grant request <work> | status
-  summon --slot-grant issue <name> <request-id> <A|B|C> | withdraw <name> <request-id>
+  summon --slot-grant request <work> [--card <card-id>] | status | queue | order <json>
+  summon --slot-grant issue <name> <request-id> <A|B|C> [--override <reason>]
+  summon --slot-grant withdraw <name> <request-id>
   summon --slot status | acquire <A|B|C> <run-id> <source-pin>
   summon --slot release <A|B|C> <lease-id> <settlement-evidence>
   summon --slot override <A|B|C> <lease-id> <settlement-evidence>  Operator only.

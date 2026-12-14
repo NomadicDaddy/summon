@@ -6,7 +6,7 @@ import { ownMailbox } from './mail-identity.ts';
 import { NotificationNotSentError } from './notification-delivery.ts';
 import { operatorViewing } from './operator-view.ts';
 import { restSuppressed } from './rest.ts';
-import { currentSlotRequest, markSlotGrant } from './slot-grant.ts';
+import { activeSlotHeadDown, currentSlotRequest, markSlotGrant } from './slot-grant.ts';
 import { recoverWakeError, retainWakeError } from './wake-errors.ts';
 
 class SlotGrantInventoryError extends NotificationNotSentError {}
@@ -60,19 +60,31 @@ export async function deliverSlotGrant(
 		!(await isHibernated(name)) &&
 		!(await operatorViewing(name)) &&
 		!(await restSuppressed(name));
+	const matchingHeadDown = async (): Promise<boolean> =>
+		(await activeSlotHeadDown(name)) === grant.headDownId;
 	if (!(await open()) || (providerAllowed && !(await providerAllowed()))) return false;
+	if (!(await matchingHeadDown())) return false;
 	if (!(await markSlotGrant(request, 'pending', 'attempted'))) return false;
 
 	const stillCurrent = async (): Promise<boolean> => {
 		if (!(await open())) return false;
 		const current = await currentSlotRequest(name, nonce);
-		return current?.id === request.id && current.grant?.state === 'attempted';
+		return (
+			current?.id === request.id &&
+			current.grant?.state === 'attempted' &&
+			current.grant.slot === grant.slot &&
+			current.grant.headDownId === grant.headDownId &&
+			(await matchingHeadDown())
+		);
 	};
 	try {
 		if (!(await stillCurrent()))
 			throw new NotificationNotSentError('Slot grant is no longer eligible for delivery.');
+		const instruction = request.cardId
+			? ` Verify the current grant with summon --slot-grant status, then acquire exact slot ${grant.slot} for your run and pin with summon --slot acquire before START or heavy work. If acquire refuses, stay stopped and report to Steward.`
+			: ' Read summon --slot-grant status and verify the grant is still current before acting.';
 		await send(
-			`Summon work slot ${grant.slot} grant for request ${request.id}. Read summon --slot-grant status and verify the grant is still current before acting.`,
+			`Summon work slot ${grant.slot} grant for request ${request.id}.${instruction}`,
 			async () => (!providerAllowed || (await providerAllowed())) && (await stillCurrent()),
 			stillCurrent,
 		);

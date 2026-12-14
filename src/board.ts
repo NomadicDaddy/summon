@@ -74,6 +74,16 @@ export async function readBoard(): Promise<BoardSnapshot> {
 	);
 }
 
+/** Run a revision-dependent operation while the Board cannot change. */
+export async function withBoardSnapshot<T>(
+	action: (board: BoardSnapshot) => Promise<T>,
+): Promise<T> {
+	return locked(`${boardPath()}.lock`, async () => {
+		const { revision, items } = await document();
+		return action({ revision, items });
+	});
+}
+
 /**
  * What one teammate could pick up right now, and nothing else.
  *

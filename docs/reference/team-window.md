@@ -230,6 +230,19 @@ still apply. Check `summon --slot-grant status` before acting. Steward can inval
 requesting head-down. Codex can still show a notice that was queued before withdrawal. Before acting,
 check that status shows the same request with a grant whose state is pending, attempted or submitted.
 
+For the Board-ranked queue during active head-down, add `--card <card-id>` to the slot request.
+Use an active card you own. The grant is scoped to that exact slot request, launch and head-down
+request. Steward reads `summon --slot-grant queue` and publishes priority with
+`summon --slot-grant order <json>`, using the queue's current `boardRevision` and an ordered array of
+`entries` with `cardId` and `reason` fields. The queue shows exclusions and holds when a current
+request needs ranking. Steward can issue out of order with `--override "<reason>"`, which records
+who overrode the rank and why.
+
+For a Board-ranked grant, verify status shows the exact grant with `current: true`, then acquire
+that slot for your run and source commit before posting START or beginning heavy work. If acquisition refuses, stay
+stopped and report the conflict to Steward. Steward continues to handle existing hand-run grants
+through cutover.
+
 For a run using durable leases, the named seat reserves the granted slot with
 `summon --slot acquire <A|B|C> <run-id> <full-source-commit>`. Keep the returned lease ID for that
 run. `summon --slot status` shows the holder, launch, and age, including holds whose exit is

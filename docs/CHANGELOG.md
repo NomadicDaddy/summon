@@ -34,6 +34,15 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   and Wren, each with a status line, working on the same task app. It runs 89 seconds and ends on
   Otto's ship line.
 
+## [1.3.2] - 2026-12-14
+
+### Added
+
+- Steward can publish a Board-priority slot queue, with a reason beside each card and a recorded
+  reason for any out-of-order grant. During head-down, a queue grant reaches its matching launch
+  and request once, while ordinary notices stay queued. The recipient acquires the named slot
+  before starting work.
+
 ## [1.3.1] - 2026-12-14
 
 ### Added

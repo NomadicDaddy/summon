@@ -3,10 +3,8 @@ import type { BoardItem } from '../board-model.ts';
 import { SATISFIED } from './board-card-details.ts';
 
 /**
- * Within a lane, oldest first. The board holds no rank - there is no order field, and the ranked
- * list lives in next.md, which nothing reconciles with this. So the order has to be one that does
- * not imply a priority it cannot honour: `createdAt` ascending says "this has waited longest",
- * which on a board whose purpose is surfacing what waits on somebody is real information.
+ * Within a lane, oldest first. Card age shows how long work has waited. Steward publishes slot
+ * priority separately from the Board's display order.
  */
 export function byOldestFirst(a: BoardItem, b: BoardItem): number {
 	return a.createdAt.localeCompare(b.createdAt);

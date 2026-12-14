@@ -3,11 +3,20 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 import { readActivity, withActiveSeatWrite } from './agent-activity.ts';
+import { withBoardSnapshot } from './board.ts';
 import { assertCommunicationsOpen } from './communication-state.ts';
+import { headDownView } from './head-down-model.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { currentAgent } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
-import { loadAgent, slugFor } from './store.ts';
+import {
+	assertSlotGrantCard,
+	assertSlotSteward,
+	rankedSlotGrants,
+	slotRankReason,
+	withSlotGrantQueue,
+} from './slot-grant-queue.ts';
+import { slugFor } from './store.ts';
 
 export const wyrdSlot = z.enum(['A', 'B', 'C']);
 const grantState = z.enum(['pending', 'attempted', 'submitted', 'withdrawn']);
@@ -21,10 +30,20 @@ const slotRequest = z.strictObject({
 	requester: z.string().min(1),
 	nonce: z.string().min(1),
 	work: z.string().min(1).max(120),
+	cardId: z.uuid().optional(),
+	headDownId: z.uuid().optional(),
 	grant: z
 		.strictObject({
 			slot: wyrdSlot,
 			state: grantState,
+			headDownId: z.uuid().optional(),
+			rankOverride: z
+				.strictObject({
+					actor: z.literal('steward'),
+					at: z.iso.datetime(),
+					reason: slotRankReason,
+				})
+				.optional(),
 		})
 		.optional(),
 });
@@ -62,12 +81,37 @@ async function save(request: SlotRequest): Promise<SlotRequest> {
 	return request;
 }
 
-export async function requestSlot(work: string): Promise<SlotRequest> {
+export async function activeSlotHeadDown(name: string): Promise<string | undefined> {
+	const state = await headDownView(name);
+	return state?.phase === 'active' ? state.id : undefined;
+}
+
+/** A queued request is eligible only while its original head-down request is active. */
+async function isCurrentQueuedRequest(request: SlotRequest): Promise<boolean> {
+	return (
+		(await readActivity(request.requester))?.nonce === request.nonce &&
+		request.headDownId !== undefined &&
+		request.headDownId === (await activeSlotHeadDown(request.requester))
+	);
+}
+
+export async function slotGrantQueue() {
+	return withSlotGrantQueue(() =>
+		withBoardSnapshot(async (board) => {
+			await assertSlotSteward();
+			return withActiveSeatWrite(() =>
+				rankedSlotGrants(board, readRequest, isCurrentQueuedRequest),
+			);
+		}),
+	);
+}
+
+export async function requestSlot(work: string, cardId?: string): Promise<SlotRequest> {
 	const name = currentAgent();
 	const goal = work.trim();
 	if (!goal || goal.length > 120 || /\p{Cc}/u.test(goal))
 		throw new Error('Slot request work must be one line of 1–120 characters.');
-	return locked(`${pathFor(name)}.lock`, () =>
+	const request = (headDownId?: string) =>
 		withActiveSeatWrite(async () => {
 			await assertCommunicationsOpen();
 			const prior = await currentSlotRequest(name);
@@ -75,11 +119,35 @@ export async function requestSlot(work: string): Promise<SlotRequest> {
 				throw new Error(
 					'Slot grant input may have begun. Ask Steward to withdraw it first.',
 				);
-			if (prior && prior.work === goal && (!prior.grant || prior.grant.state === 'pending'))
+			if (
+				prior &&
+				prior.work === goal &&
+				prior.cardId === cardId &&
+				prior.headDownId === headDownId &&
+				(!prior.grant || prior.grant.state === 'pending')
+			)
 				return prior;
 			const nonce = process.env.SUMMON_NONCE;
 			if (!nonce) throw new Error('A current launch is required.');
-			return save({ id: randomUUID(), requester: name, nonce, work: goal });
+			return save({
+				id: randomUUID(),
+				requester: name,
+				nonce,
+				work: goal,
+				cardId,
+				headDownId,
+			});
+		});
+	return withSlotGrantQueue(() =>
+		locked(`${pathFor(name)}.lock`, () => {
+			if (!cardId) return request();
+			return withBoardSnapshot(async (board) => {
+				assertSlotGrantCard(board, cardId, name);
+				const headDownId = await activeSlotHeadDown(name);
+				if (!headDownId)
+					throw new Error('A queued slot request requires active head-down.');
+				return request(headDownId);
+			});
 		}),
 	);
 }
@@ -89,25 +157,70 @@ export async function decideSlotGrant(
 	requester: string,
 	id: string,
 	slot?: z.infer<typeof wyrdSlot>,
+	override?: string,
 ): Promise<SlotRequest> {
-	const actor = currentAgent();
 	const name = slugFor(requester);
-	if (actor !== 'steward' || actor === name)
+	if (currentAgent() !== 'steward' || name === 'steward')
 		throw new Error('Only Steward can record slot grants to another seat.');
-	return locked(`${pathFor(name)}.lock`, () =>
+	const decide = (rankCheck?: (request: SlotRequest) => Promise<void>) =>
 		withActiveSeatWrite(async () => {
-			const steward = await loadAgent(actor);
-			if (steward?.memberType !== 'pm' || slugFor(steward.name) !== actor)
-				throw new Error('Slot grants require the registered Steward seat.');
+			await assertSlotSteward();
 			await assertCommunicationsOpen();
 			const request = await currentSlotRequest(name);
 			if (!request || request.id !== id) throw new Error('No matching current slot request.');
 			if (slot !== undefined) {
 				if (request.grant) throw new Error('This slot request already has a decision.');
-				return save({ ...request, grant: { slot, state: 'pending' } });
+				if (request.cardId) await rankCheck?.(request);
+				else if (override !== undefined)
+					throw new Error('Only ranked slot requests accept an override.');
+				const headDownId = await activeSlotHeadDown(name);
+				if (request.cardId && (!headDownId || headDownId !== request.headDownId))
+					throw new Error('The requesting head-down is no longer active.');
+				if ((await currentSlotRequest(name))?.id !== request.id)
+					throw new Error('The requesting launch changed during issue.');
+				return save({
+					...request,
+					grant: {
+						slot,
+						state: 'pending',
+						headDownId,
+						rankOverride:
+							override === undefined
+								? undefined
+								: {
+										actor: 'steward',
+										at: new Date().toISOString(),
+										reason: slotRankReason.parse(override),
+									},
+					},
+				});
 			}
 			if (!request.grant) throw new Error('This slot request has no grant to withdraw.');
 			return save({ ...request, grant: { ...request.grant, state: 'withdrawn' } });
+		});
+	return withSlotGrantQueue(() =>
+		locked(`${pathFor(name)}.lock`, async () => {
+			const request = await currentSlotRequest(name);
+			if (slot === undefined || !request?.cardId) return decide();
+			return withBoardSnapshot((board) =>
+				decide(async (current) => {
+					if (!current.cardId) throw new Error('Expected a ranked slot request.');
+					assertSlotGrantCard(board, current.cardId, name);
+					const rank = await rankedSlotGrants(board, readRequest, isCurrentQueuedRequest);
+					if (override === undefined && (rank.hold || rank.queue[0]?.requestId !== id))
+						throw new Error(
+							rank.hold ??
+								'A higher-ranked slot request is waiting. Read --slot-grant queue.',
+						);
+					const { slotLeaseStatus } = await import('./slot-lease.ts');
+					if (
+						(await slotLeaseStatus()).some(
+							(lease) => lease.slot === slot && lease.state === 'held',
+						)
+					)
+						throw new Error(`Slot ${slot} is held. Read --slot status.`);
+				}),
+			);
 		}),
 	);
 }
