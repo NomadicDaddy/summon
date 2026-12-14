@@ -5,24 +5,13 @@ using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 
 public static class SlotExitSupervisor
 {
-    [StructLayout(LayoutKind.Sequential)]
-    private struct StartupInfo
+    public sealed class StartupAborted : Exception
     {
-        public uint Size;
-        public IntPtr Reserved, Desktop, Title;
-        public uint X, Y, Width, Height, Columns, Rows, Fill, Flags;
-        public ushort Show, ExtraSize;
-        public IntPtr Extra, Input, Output, Error;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Child
-    {
-        public IntPtr Process, Thread;
-        public int Pid, ThreadId;
+        internal StartupAborted(Exception error) : base(error.Message, error) { }
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -62,21 +51,8 @@ public static class SlotExitSupervisor
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetQueuedCompletionStatus(IntPtr port, out uint message,
         out IntPtr key, out IntPtr value, uint timeout);
-    [DllImport("kernel32.dll")]
-    private static extern IntPtr GetCurrentProcess();
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr GetStdHandle(int id);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool DuplicateHandle(IntPtr sourceProcess, IntPtr source, IntPtr targetProcess,
-        out IntPtr target, uint access, bool inherit, uint options);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetExitCodeProcess(IntPtr process, out uint code);
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    private static extern bool CreateProcessW(string app, StringBuilder command, IntPtr processAttributes,
-        IntPtr threadAttributes, bool inherit, uint flags, IntPtr environment, string cwd,
-        ref StartupInfo startup, out Child child);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern uint ResumeThread(IntPtr thread);
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -184,14 +160,6 @@ public static class SlotExitSupervisor
         if (Marshal.GetLastWin32Error() != 258) throw Failure("Read job completion port");
     }
 
-    private static IntPtr InheritStandardHandle(int id)
-    {
-        IntPtr current = GetCurrentProcess();
-        if (!DuplicateHandle(current, GetStdHandle(id), current, out IntPtr result, 0, true, 2))
-            throw Failure("Duplicate workload standard handle");
-        return result;
-    }
-
     // Quote argv using the Windows CRT rule for quotes and trailing backslashes.
     private static string Quote(string value)
     {
@@ -206,17 +174,18 @@ public static class SlotExitSupervisor
         return result.Append('\\', slashes * 2).Append('"').ToString();
     }
 
-    public static Proof Run(string executable, string[] args, string directory, Action<Identity> authorizeRoot)
+    public static Proof Run(string executable, string[] args, string directory,
+        Action<Identity> authorizeRoot, Action<Identity[]> recordMembers, bool collectNotifications)
     {
         IntPtr job = CreateJobObjectW(IntPtr.Zero, null);
-        if (job == IntPtr.Zero) throw Failure("Create private job");
+        if (job == IntPtr.Zero) throw new StartupAborted(Failure("Create private job"));
         IntPtr port = IntPtr.Zero;
-        Child child = default;
+        SlotExitStartup.Child child = default;
         var open = new Dictionary<string, (IntPtr handle, Identity identity)>();
         var exited = new Dictionary<string, Identity>();
+        var published = new HashSet<string>();
         bool resumed = false;
         uint rootExitCode = 0;
-        var startup = new StartupInfo { Size = (uint)Marshal.SizeOf<StartupInfo>(), Flags = 0x100 };
         try
         {
             port = CreateIoCompletionPort(new IntPtr(-1), IntPtr.Zero, IntPtr.Zero, 1);
@@ -224,18 +193,14 @@ public static class SlotExitSupervisor
             var association = new CompletionAssociation { Key = job, Port = port };
             if (!SetInformationJobObject(job, 7, ref association, Marshal.SizeOf<CompletionAssociation>()))
                 throw Failure("Associate private job with completion port");
-            startup.Input = InheritStandardHandle(-10);
-            startup.Output = InheritStandardHandle(-11);
-            startup.Error = InheritStandardHandle(-12);
+            // A crash before the root is recorded must not strand an unknown suspended process.
+            SlotExitStartup.KillOnClose(job, true);
             var command = new StringBuilder(string.Join(" ", new[] { executable }.Concat(args).Select(Quote)));
-            if (!CreateProcessW(executable, command, IntPtr.Zero, IntPtr.Zero, true, 4,
-                    IntPtr.Zero, directory, ref startup, out child))
-                throw Failure("Create suspended workload");
-            if (!AssignProcessToJobObject(job, child.Process))
-                throw Failure("Assign suspended workload to job");
+            child = SlotExitStartup.CreateSuspended(job, executable, command, directory);
             Identity root = Identify(job, child.Process, child.Pid);
             if (root == null) throw new InvalidOperationException("Could not verify the root process identity.");
             authorizeRoot(root);
+            SlotExitStartup.KillOnClose(job, false);
             if (ResumeThread(child.Thread) == uint.MaxValue)
                 throw Failure("Resume workload");
             resumed = true;
@@ -243,9 +208,13 @@ public static class SlotExitSupervisor
             child.Thread = IntPtr.Zero;
             while (true)
             {
-                Collect(port, job, child.Pid, open, exited);
+                if (collectNotifications) Collect(port, job, child.Pid, open, exited);
+                else Thread.Sleep(20);
                 foreach (int pid in GetProcessIds(job))
                     if (pid != child.Pid || child.Process == IntPtr.Zero) ObserveMember(job, pid, open, exited);
+                Identity[] newlyObserved = open.Values.Where(member => published.Add(Key(member.identity)))
+                    .Select(member => member.identity).ToArray();
+                if (newlyObserved.Length != 0) recordMembers(newlyObserved);
                 if (child.Process != IntPtr.Zero && Exited(child.Process))
                 {
                     if (!GetExitCodeProcess(child.Process, out rootExitCode)) throw Failure("Read root exit code");
@@ -271,17 +240,24 @@ public static class SlotExitSupervisor
                     };
             }
         }
+        catch (Exception error) when (!resumed)
+        {
+            if (child.Process == IntPtr.Zero)
+            {
+                if (GetAccounting(job).ActiveProcesses == 0) throw new StartupAborted(error);
+            }
+            else if ((Exited(child.Process) || TerminateProcess(child.Process, 1)) &&
+                WaitForSingleObject(child.Process, 5000) == 0)
+                throw new StartupAborted(error);
+            throw;
+        }
         finally
         {
             foreach (var process in open.Values) CloseHandle(process.handle);
-            if (!resumed && child.Process != IntPtr.Zero) TerminateProcess(child.Process, 1);
             if (child.Thread != IntPtr.Zero) CloseHandle(child.Thread);
             if (child.Process != IntPtr.Zero) CloseHandle(child.Process);
             CloseHandle(job);
             if (port != IntPtr.Zero) CloseHandle(port);
-            if (startup.Input != IntPtr.Zero) CloseHandle(startup.Input);
-            if (startup.Output != IntPtr.Zero) CloseHandle(startup.Output);
-            if (startup.Error != IntPtr.Zero) CloseHandle(startup.Error);
         }
     }
 }

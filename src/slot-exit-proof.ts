@@ -18,13 +18,17 @@ export const supervisionSchema = z.strictObject({
 	reservedAt: z.iso.datetime(),
 	supervisorPid: z.number().int().positive().max(0xffffffff).optional(),
 	root: processIdentity.optional(),
+	observed: z.array(processIdentity).optional(),
+	startupAbort: z
+		.strictObject({ at: z.iso.datetime(), reason: z.string().min(1).max(500) })
+		.optional(),
 	proof: exitProofSchema.optional(),
 });
 
 export type ProcessIdentity = z.infer<typeof processIdentity>;
 type ExitProof = z.infer<typeof exitProofSchema>;
 
-function identityKey(identity: ProcessIdentity): string {
+export function identityKey(identity: ProcessIdentity): string {
 	return `${identity.pid}:${identity.creationFileTime}`;
 }
 

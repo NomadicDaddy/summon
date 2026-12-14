@@ -8,6 +8,7 @@ import { currentAgent, operatorOnly } from './mail-identity.ts';
 import {
 	exitProofProblem,
 	exitProofSchema,
+	identityKey,
 	processIdentity,
 	supervisionSchema,
 } from './slot-exit-proof.ts';
@@ -135,7 +136,7 @@ export async function settleSlotLease(slot: Slot, id: string, evidence: string, 
 			if (actor.kind === 'seat' && !sameOwner(active.owner, actor)) {
 				throw new Error('Only the owning launch may release a slot lease.');
 			}
-			if (actor.kind === 'seat' && active.supervision)
+			if (actor.kind === 'seat' && active.supervision && !active.supervision.startupAbort)
 				throw new Error(
 					'The supervisor must verify exit, or the operator must settle the lease.',
 				);
@@ -188,6 +189,34 @@ export function reserveSlotSupervisor(slot: Slot, id: string): Promise<string> {
 	});
 }
 
+export function recordSlotStartupAbort(slot: Slot, id: string, attemptId: string, reason: string) {
+	return updateSupervisedLease(slot, id, (active) => {
+		const attempt = active.supervision;
+		if (!attempt || attempt.attemptId !== attemptId || attempt.root || attempt.startupAbort)
+			throw new Error('No matching unstarted slot supervisor attempt.');
+		attempt.startupAbort = { at: new Date().toISOString(), reason: evidenceText.parse(reason) };
+	});
+}
+
+export function recordSlotSupervisorMembers(
+	slot: Slot,
+	id: string,
+	attemptId: string,
+	value: unknown,
+) {
+	const members = z.array(processIdentity).parse(value);
+	return updateSupervisedLease(slot, id, (active) => {
+		const attempt = active.supervision;
+		if (!attempt?.root || attempt.attemptId !== attemptId || attempt.proof)
+			throw new Error('No matching running slot supervisor attempt.');
+		const known = new Map(
+			attempt.observed?.map((identity) => [identityKey(identity), identity]),
+		);
+		for (const member of members) known.set(identityKey(member), member);
+		attempt.observed = [...known.values()];
+	});
+}
+
 export function recordSlotSupervisorRoot(
 	slot: Slot,
 	id: string,
@@ -202,7 +231,7 @@ export function recordSlotSupervisorRoot(
 		id,
 		(active) => {
 			const attempt = active.supervision;
-			if (!attempt || attempt.attemptId !== attemptId || attempt.root)
+			if (!attempt || attempt.attemptId !== attemptId || attempt.root || attempt.startupAbort)
 				throw new Error('No matching unstarted slot supervisor attempt.');
 			attempt.supervisorPid = supervisorPid;
 			attempt.root = root;

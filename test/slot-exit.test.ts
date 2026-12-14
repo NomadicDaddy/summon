@@ -9,7 +9,13 @@ import { mailHarness } from './fixtures/mail-harness.ts';
 const pin = '14cc644c61196b6b60898850d4ae5ce461267c97';
 type Harness = Awaited<ReturnType<typeof mailHarness>>;
 
-function runNative(fixture: Harness, id: string, workload: string, marker: string) {
+function runNative(
+	fixture: Harness,
+	id: string,
+	workload: string,
+	marker: string,
+	executable = requireExecutable('pwsh'),
+) {
 	return Bun.spawn(
 		[
 			process.execPath,
@@ -20,7 +26,7 @@ function runNative(fixture: Harness, id: string, workload: string, marker: strin
 			id,
 			'--local-process-tree',
 			'--',
-			requireExecutable('pwsh'),
+			executable,
 			'-NoLogo',
 			'-NoProfile',
 			'-File',
@@ -41,6 +47,49 @@ function runNative(fixture: Harness, id: string, workload: string, marker: strin
 		},
 	);
 }
+
+test.skipIf(process.platform !== 'win32')(
+	'a verified startup abort lets the owning launch release the lease',
+	async () => {
+		const fixture = await mailHarness();
+		try {
+			const launch = await fixture.run(
+				['--slot', 'acquire', 'A', 'invalid-image', pin],
+				'alpha',
+			);
+			expect(launch.code).toBe(0);
+			const { id } = JSON.parse(launch.out) as { id: string };
+			const executable = join(fixture.root, 'invalid.exe');
+			await writeFile(executable, 'Invalid executable fixture');
+			const runner = runNative(fixture, id, executable, executable, executable);
+			const [code, error] = await Promise.all([
+				runner.exited,
+				new Response(runner.stderr).text(),
+			]);
+			expect(code, error).toBe(1);
+			expect(error).toContain('aborted before resume');
+			const release = await fixture.run(
+				['--slot', 'release', 'A', id, 'Verified startup abort'],
+				'alpha',
+			);
+			expect(release.code, release.error).toBe(0);
+			const settlement = JSON.parse(release.out) as unknown;
+			expect(settlement).toMatchObject({
+				lease: {
+					id,
+					supervision: {
+						startupAbort: {
+							reason: 'The supervisor verified cleanup before resuming a workload.',
+						},
+					},
+				},
+			});
+		} finally {
+			await fixture.dispose();
+		}
+	},
+	15_000,
+);
 
 test.skipIf(process.platform !== 'win32')(
 	'CLI supervises a local burst and retains the exit of a descendant',
@@ -85,11 +134,14 @@ exit 7
 			expect(code, error).toBe(7);
 			expect(await Bun.file(marker).text()).toContain('child completed');
 			const snapshot = await fixture.run(['--slot', 'status']);
-			const [slot] = JSON.parse(snapshot.out) as unknown[];
+			const [slot] = JSON.parse(snapshot.out) as {
+				lastSettlement?: { lease?: { supervision?: { observed?: unknown[] } } };
+			}[];
 			expect(slot).toMatchObject({
 				state: 'free',
 				lastSettlement: { lease: { id, run: 'burst', source: pin } },
 			});
+			expect(slot?.lastSettlement?.lease?.supervision?.observed?.length).toBeGreaterThan(0);
 		} finally {
 			await fixture.dispose();
 		}

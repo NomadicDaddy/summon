@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][guid] $Attempt)
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
 
-Add-Type -LiteralPath (Join-Path $PSScriptRoot 'slot-exit-supervisor.cs')
+Add-Type -LiteralPath @((Join-Path $PSScriptRoot 'slot-exit-supervisor.cs'), (Join-Path $PSScriptRoot 'slot-exit-startup.cs'))
 $key = [Environment]::GetEnvironmentVariable('SUMMON_SLOT_PIPE_KEY')
 [Environment]::SetEnvironmentVariable('SUMMON_SLOT_PIPE_KEY', $null)
 if ($key -cnotmatch '^[0-9a-f]{64}$') { throw 'No slot supervisor control key.' }
@@ -21,11 +21,22 @@ try {
         $request = $reader.ReadLine() | ConvertFrom-Json
         $authorize = [Action[SlotExitSupervisor+Identity]] {
             param($root)
-            $writer.WriteLine(($root | ConvertTo-Json -Compress -Depth 4))
+            $writer.WriteLine((@{ kind = 'root'; root = $root } | ConvertTo-Json -Compress -Depth 4))
             if ($reader.ReadLine() -cne 'resume') { throw 'Summon did not authorize workload resume.' }
         }
-        $proof = [SlotExitSupervisor]::Run($request.executable, [string[]] $request.arguments, $request.cwd, $authorize)
-        $writer.WriteLine(($proof | ConvertTo-Json -Compress -Depth 5))
+        $observe = [Action[SlotExitSupervisor+Identity[]]] {
+            param($members)
+            $writer.WriteLine((@{ kind = 'observed'; members = $members } | ConvertTo-Json -Compress -Depth 4))
+        }
+        try {
+            $proof = [SlotExitSupervisor]::Run($request.executable, [string[]] $request.arguments, $request.cwd, $authorize, $observe, $true)
+        } catch {
+            if ($_.Exception -isnot [SlotExitSupervisor+StartupAborted] -and
+                $_.Exception.InnerException -isnot [SlotExitSupervisor+StartupAborted]) { throw }
+            $writer.WriteLine('{"kind":"aborted"}')
+            return
+        }
+        $writer.WriteLine((@{ kind = 'proof'; proof = $proof } | ConvertTo-Json -Compress -Depth 5))
     } finally {
         $writer.Dispose()
         $reader.Dispose()

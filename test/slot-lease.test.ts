@@ -48,6 +48,8 @@ for (const [slot, name, exited] of [
     await lease.recordSlotSupervisorRoot(slot, id, attempt, process.pid, proof.root, async () => {});
     await lease.completeSlotSupervisor(slot, id, attempt, { ...proof, exited });
 }
+const uncertain = await lease.acquireSlotLease('C', 'startup-unconfirmed', pin);
+await lease.reserveSlotSupervisor('C', uncertain.id);
 console.log(JSON.stringify(await lease.slotLeaseStatus()));
 `;
 		const result = Bun.spawn(
@@ -77,7 +79,11 @@ console.log(JSON.stringify(await lease.slotLeaseStatus()));
 			new Response(result.stderr).text(),
 		]);
 		expect(code, error).toBe(0);
-		const [missing, recovered] = JSON.parse(out) as unknown[];
+		const [missing, recovered, uncertain] = JSON.parse(out) as [
+			unknown,
+			unknown,
+			{ lease: { id: string } },
+		];
 		expect(missing).toMatchObject({
 			slot: 'A',
 			state: 'held',
@@ -89,6 +95,13 @@ console.log(JSON.stringify(await lease.slotLeaseStatus()));
 			state: 'free',
 			lastSettlement: { lease: { supervision: { proof: complete } } },
 		});
+		expect(uncertain).toMatchObject({ slot: 'C', state: 'held', exit: 'unverified' });
+		const release = await fixture.run(
+			['--slot', 'release', 'C', uncertain.lease.id, 'Unconfirmed startup'],
+			'alpha',
+		);
+		expect(release.code).toBe(1);
+		expect(release.error).toContain('supervisor must verify exit');
 	} finally {
 		await fixture.dispose();
 	}

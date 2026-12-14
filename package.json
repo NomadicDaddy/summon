@@ -28,6 +28,7 @@
 		"scripts/retention-path-guard.ps1",
 		"scripts/retention-path-guard.cs",
 		"scripts/retention-handle-io.cs",
+		"scripts/slot-exit-startup.cs",
 		"scripts/slot-exit-supervisor.cs",
 		"scripts/slot-exit-supervisor.ps1",
 		"scripts/scratch-expiry.ps1",
