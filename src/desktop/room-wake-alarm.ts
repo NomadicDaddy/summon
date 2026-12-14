@@ -5,11 +5,12 @@ import type { Team } from './team.ts';
 import type { TeamAgent, TeamEvent } from './types.ts';
 
 import { readActivity } from '../agent-activity.ts';
-import { automaticNoticeSuppressed } from '../automatic-notice.ts';
+import { automaticNoticeSuppression } from '../automatic-notice.ts';
 import { communicationState } from '../communication-state.ts';
 import { cachedLocalEvents } from '../local-room.ts';
 import { atomicWrite, optionalText } from '../mail-files.ts';
 import { sendMessage } from '../mailbox.ts';
+import { idleTurnEvidence } from '../provider-turn.ts';
 import { roomWakeImmediate } from '../room-wake.ts';
 import { appendRuntimeFault, readRuntimeFaults } from '../runtime-faults.ts';
 import { readRoomWakeFaultRecipient } from '../team-settings.ts';
@@ -17,6 +18,7 @@ import { teamWindowRuntime } from '../team-startup.ts';
 import { latestWakeDecision } from '../wake-decision.ts';
 import { coveringRoomWakeOutcome } from '../wake-delivery-store.ts';
 import { activeWakeReadBoundary, wakeRoomReadThrough } from '../wake-read-boundary.ts';
+import { observeIdleHeadDown } from './idle-head-down.ts';
 
 const ageMs = 15 * 60_000;
 const source = 'room-wake-alarm';
@@ -27,7 +29,15 @@ const episode = z
 		target: z.number(),
 		slug: z.string(),
 		name: z.string(),
-		condition: z.enum(['waiting', 'checkpoint', 'submitted', 'uncertain', 'unknown']),
+		condition: z.enum([
+			'waiting',
+			'checkpoint',
+			'submitted',
+			'uncertain',
+			'unknown',
+			'head-down',
+			'rest',
+		]),
 		recipient: z.string().optional(),
 		detail: z.string().max(1000),
 		body: z.string().max(2000).optional(),
@@ -94,7 +104,7 @@ async function inspect(
 		condition,
 		freshSubmission: delivery?.state === 'provider-submitted' && now - delivery.at < ageMs,
 		detail: `${slug} has addressed Room work at #${oldest.id}, waiting at least 15 minutes. Committed through #${committed}. ${evidence}. Latest receiver decision: ${check}.`,
-	};
+	} satisfies Pick<Episode, 'target' | 'condition' | 'detail'> & { freshSubmission: boolean };
 }
 
 /** Window-owned inspection and durable escalation. It never supplies input to a seat. */
@@ -104,6 +114,7 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 	const displayed = new Map<string, string>();
 	const reported = new Set<string>();
 	const closing = () => team.closing;
+	const idleHeadDown = observeIdleHeadDown(team);
 	return async (
 		loadAgents: () => Promise<readonly TeamAgent[]>,
 		now = Date.now(),
@@ -129,6 +140,9 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 		const save = () => atomicWrite(path, serialize());
 		for (const agent of inventory?.[0] ?? []) {
 			const slug = agent.slug;
+			await idleHeadDown(agent, now).catch((error: unknown) =>
+				team.error(error, slug, source),
+			);
 			const session = team.sessions.get(slug);
 			if (!session || session.agent.status !== 'running') continue;
 			running.add(slug);
@@ -142,12 +156,20 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 			const activity = await readActivity(slug).catch(() => undefined);
 			if (
 				activity?.nonce !== session.launch.nonce ||
-				activity.state !== 'idle' ||
 				activity.launch ||
 				agent.providerTurn ||
 				session.stopRequested ||
-				agent.observationUnavailable ||
-				(await automaticNoticeSuppressed(slug))
+				agent.observationUnavailable
+			)
+				continue;
+			const pause = await automaticNoticeSuppression(slug);
+			if (pause !== undefined && pause !== 'head-down' && pause !== 'rest') continue;
+			if (!pause && activity.state !== 'idle') continue;
+			if (
+				pause &&
+				!(await idleTurnEvidence(agent.provider, slug, session.launch.nonce).catch(
+					() => undefined,
+				))
 			)
 				continue;
 			const observed =
@@ -162,7 +184,11 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 			)
 				continue;
 			let pending = active.get(slug);
-			const { freshSubmission, ...diagnosis } = observed;
+			const { freshSubmission, ...evidence } = observed;
+			const diagnosis: Pick<Episode, 'target' | 'condition' | 'detail'> = {
+				...evidence,
+				condition: pause ?? evidence.condition,
+			};
 			if (pending?.target === observed.target) {
 				pending = { ...pending, ...diagnosis, name: agent.name };
 				active.set(slug, pending);
@@ -219,6 +245,13 @@ function display(
 ) {
 	let action = 'Their notices may not be arriving. Check whether their window is responding.';
 	switch (pending.condition) {
+		case 'head-down':
+			action =
+				'Their notices are held during head-down. Check whether they need to return to Normal.';
+			break;
+		case 'rest':
+			action = 'Their notices are held while they rest. Check whether they need to be woken.';
+			break;
 		case 'checkpoint':
 			action = 'Their checkpoint is still open. Check whether they can finish it.';
 			break;

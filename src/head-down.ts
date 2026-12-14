@@ -4,6 +4,7 @@ import { readActivity } from './agent-activity.ts';
 import { appendAutoGrant, validAutoGrant, withAutoHeadDownSetting } from './auto-head-down.ts';
 import { assertCommunicationsOpen } from './communication-state.ts';
 import { headDownActor, managedHeadDownAction } from './head-down-access.ts';
+import { flushIdleHeadDownRelease } from './head-down-idle-release.ts';
 import { headDownPath, headDownView, readHeadDown, saveHeadDown } from './head-down-model.ts';
 import { isHibernated } from './hibernation.ts';
 import { appendLocalEvent } from './local-room.ts';
@@ -33,11 +34,12 @@ export async function requestHeadDown(goal: string, completion: string, assuranc
 	completion = bounded(completion, 1000);
 	// Recover a broken prior auto grant before taking the request lock.
 	await headDownView(name);
+	await flushIdleHeadDownRelease(name);
 	return withAutoHeadDownSetting((setting) =>
 		withHeadDownEntry(name, async () => {
 			const prior = await readHeadDown(name);
-			if (prior?.recoveryPending)
-				throw new Error('Auto head-down recovery audit is pending.');
+			if (prior?.recoveryPending || prior?.idleReleasePending)
+				throw new Error('A head-down audit is pending.');
 			if (
 				prior?.phase === 'active' &&
 				(prior.autoApproval !== undefined || prior.approvedBy === 'operator-setting')

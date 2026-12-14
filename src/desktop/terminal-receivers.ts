@@ -28,6 +28,7 @@ import {
 	NotificationNotSentError,
 	NotificationUnsubmittedError,
 } from '../notification-delivery.ts';
+import { observeClaudeDraftHold } from './claude-draft-observation.ts';
 import { captureReceiverLaunch, receiverLaunch } from './claude-receiver-launch.ts';
 import { claudeNoticeSender } from './claude-terminal-input.ts';
 import { releaseWithheldNotice } from './claude-withheld-release.ts';
@@ -153,6 +154,10 @@ async function syncOwnedReceivers(team: Team): Promise<void> {
 					throw error;
 				}
 			};
+			const observeDraft =
+				session.agent.provider === 'claude'
+					? observeClaudeDraftHold(session.pty, slug, activity.nonce, running)
+					: undefined;
 			const receiver: Receiver = {
 				nonce: activity.nonce,
 				stop: startMailWatcher(
@@ -236,6 +241,8 @@ async function syncOwnedReceivers(team: Team): Promise<void> {
 						...(['kilo', 'claude', 'grok'].includes(session.agent.provider)
 							? {
 									noticeHold: async (pending) => {
+										if (!running()) return undefined;
+										await observeDraft?.();
 										if (!running()) return undefined;
 										const draft = terminalDraft(session.pty).draft;
 										if (draft && session.agent.provider !== 'claude')

@@ -1,25 +1,32 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { randomUUID } from 'node:crypto';
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { TeamEvent } from '../src/desktop/types.ts';
+import type { SlotRequest } from '../src/slot-grant.ts';
 import type { WakeOutcome } from '../src/wake-delivery-store.ts';
 import type { WakeTarget } from '../src/wake-part.ts';
 
 import { initializeActivity } from '../src/agent-activity.ts';
 import { checkpointHash } from '../src/checkpoint-package-model.ts';
 import { createRoomWakeAlarm } from '../src/desktop/room-wake-alarm.ts';
-import { atomicWrite } from '../src/mail-files.ts';
+import { readHeadDown, saveHeadDown, sessionHeartbeat } from '../src/head-down-model.ts';
+import { localEvents, localRoomPath } from '../src/local-room.ts';
+import { atomicWrite, locked } from '../src/mail-files.ts';
 import { pendingMessages, sendMessage } from '../src/mailbox.ts';
 import { readRuntimeFaults } from '../src/runtime-faults.ts';
+import { currentSlotRequest, slotGrantFile } from '../src/slot-grant.ts';
 import { newRecord } from '../src/store.ts';
 import { saveTeamSettings } from '../src/team-settings.ts';
 import { wakeCompactionInputs } from '../src/wake-compaction-inputs.ts';
 import { unresolvedWakeIndex } from '../src/wake-delivery-index.ts';
 import { outcomePath, saveWakeOutcome, wakeDeliveryRetained } from '../src/wake-delivery-store.ts';
+import { wakeRoomReadThrough } from '../src/wake-read-boundary.ts';
 import { operatorPost, readRoomThrough } from './fixtures/coalesce-receiver.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 import { terminalHarness } from './fixtures/owned-terminal.ts';
+import { writeRestTurn } from './fixtures/rest-turn.ts';
 
 let fixture: Awaited<ReturnType<typeof mailHarness>>;
 const previousHome = process.env.SUMMON_HOME;
@@ -31,6 +38,96 @@ afterEach(async () => {
 	if (previousHome === undefined) delete process.env.SUMMON_HOME;
 	else process.env.SUMMON_HOME = previousHome;
 	await fixture.dispose();
+});
+
+test('the Window alarms under head-down and releases delivery after three observed idle minutes', async () => {
+	const { team, inputs } = terminalHarness();
+	await team.start('alpha', false);
+	const seat = team.sessions.get('alpha');
+	if (!seat) throw new Error('Expected an owned launch.');
+	const { nonce } = seat.launch;
+	await initializeActivity('alpha', nonce);
+	await sessionHeartbeat('alpha', nonce);
+	const target = await operatorPost('Work waiting during head-down.');
+	const request = {
+		id: randomUUID(),
+		phase: 'active' as const,
+		goal: 'Fixture goal',
+		completion: 'Fixture completion',
+		overdue: false,
+	};
+	await saveHeadDown('alpha', { ...request, nonce, questionId: target.id });
+	const slot: SlotRequest = {
+		id: randomUUID(),
+		requester: 'alpha',
+		nonce,
+		work: 'A running fixture job',
+		grant: { slot: 'B', state: 'submitted' },
+	};
+	await atomicWrite(join(fixture.records, 'runtime/alpha', slotGrantFile), JSON.stringify(slot));
+	const shown: TeamEvent[] = [];
+	const scan = createRoomWakeAlarm(team, (event) => shown.push(event));
+	const agent = () => Promise.resolve([{ ...seat.agent, headDown: request }]);
+	const start = Date.parse(target.at) + 16 * 60_000;
+	const scanAt = (seconds: number) => scan(agent, start + seconds * 1000);
+	await writeRestTurn(fixture.records, 'claude', 'alpha', nonce, 'idle');
+	await scanAt(0);
+	expect(shown).toHaveLength(1);
+	const alarm = shown[0];
+	if (alarm?.type !== 'error') throw new Error('Expected a Window alarm.');
+	expect(alarm.message).toContain('held during head-down');
+	await scanAt(30);
+	await writeRestTurn(fixture.records, 'claude', 'alpha', nonce, 'busy');
+	await scanAt(60);
+	await writeRestTurn(fixture.records, 'claude', 'alpha', nonce, 'idle');
+	for (const second of [90, 120, 150, 180, 210, 240]) await scanAt(second);
+	expect((await readHeadDown('alpha'))?.phase).toBe('active');
+	let releasing: Promise<void> | undefined;
+	await locked(`${localRoomPath()}.lock`, async () => {
+		releasing = scanAt(270);
+		// Hold Room publication and observe the phase while the native turn changes.
+		for (let attempt = 0; attempt < 100; attempt++) {
+			if ((await readHeadDown('alpha'))?.phase === 'ended') break;
+			await Bun.sleep(5);
+		}
+		expect(await readHeadDown('alpha')).toMatchObject({
+			phase: 'ended',
+			idleReleasePending: true,
+		});
+		expect((await localEvents()).some(({ text }) => text.includes(request.id))).toBe(false);
+		await writeRestTurn(fixture.records, 'claude', 'alpha', nonce, 'busy');
+	});
+	await releasing;
+	expect((await readHeadDown('alpha'))?.phase).toBe('ended');
+	expect(await currentSlotRequest('alpha', nonce)).toEqual(slot);
+	expect(team.sessions.get('alpha')).toBe(seat);
+	expect(inputs).toEqual([]);
+	expect(
+		(await localEvents()).some(
+			({ text }) => text.includes(request.id) && text.includes('3 minutes'),
+		),
+	).toBe(true);
+});
+
+test('the Window alarms for an idle resting seat without sending input', async () => {
+	const { team, inputs } = terminalHarness();
+	await team.start('alpha', false);
+	const seat = team.sessions.get('alpha');
+	if (!seat) throw new Error('Expected an owned launch.');
+	const { nonce } = seat.launch;
+	await initializeActivity('alpha', nonce);
+	await writeRestTurn(fixture.records, 'claude', 'alpha', nonce, 'idle');
+	const rest = await fixture.run(['--rest', 'ready'], 'alpha', { SUMMON_NONCE: nonce });
+	expect(rest.code).toBe(0);
+	const target = await operatorPost('Work waiting during rest.');
+	const shown: TeamEvent[] = [];
+	const scan = createRoomWakeAlarm(team, (event) => shown.push(event));
+	await scan(() => Promise.resolve([seat.agent]), Date.parse(target.at) + 16 * 60_000);
+	expect(shown).toHaveLength(1);
+	const alarm = shown[0];
+	if (alarm?.type !== 'error') throw new Error('Expected a Window alarm.');
+	expect(alarm.message).toContain('held while they rest');
+	expect(inputs).toEqual([]);
 });
 
 test('the same Window episode updates as covering delivery and checkpoint evidence arrive', async () => {
@@ -103,8 +200,10 @@ test('the same Window episode updates as covering delivery and checkpoint eviden
 	const page = JSON.parse(first.out) as { receipt: string };
 	const last = await fixture.run(['--checkpoint', page.receipt], 'alpha', options);
 	expect(last.code).toBe(0);
+	expect(await wakeRoomReadThrough('alpha')).toBe(previous.id);
 	const final = JSON.parse(last.out) as { receipt: string };
 	expect((await fixture.run(['--checkpoint', final.receipt], 'alpha', options)).code).toBe(0);
+	expect(await wakeRoomReadThrough('alpha')).toBe(target.id);
 	await scan(load, overdue + 120_000);
 	expect(shown).toHaveLength(3);
 	expect((await readRuntimeFaults({ member: 'alpha', limit: 10 })).entries).toHaveLength(1);

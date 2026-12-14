@@ -51,6 +51,17 @@ test('xterm mode-query replies cannot create a draft without keyboard input', ()
 	expect(h.sent.slice(-3).every((event) => event.humanInput)).toBe(true);
 });
 
+test('batched terminal replies across protocol families preserve input origin', () => {
+	const h = fixture();
+	const replies =
+		'\u001b[I\u001b[1;2R\u001b[?1;2c\u001b]10;rgb:aaaa/bbbb/cccc\u0007\u001bP1$r0m\u001b\\';
+	h.data(replies);
+	h.data(`${replies}human input`);
+	h.key(replies);
+	h.data(replies);
+	expect(h.sent.map(({ humanInput }) => humanInput)).toEqual([false, true, true]);
+});
+
 test('browser palette and status-string replies are protocol data with keyboard precedence', () => {
 	const h = fixture();
 	const replies = [

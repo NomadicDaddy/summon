@@ -34,6 +34,17 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   and Wren, each with a status line, working on the same task app. It runs 89 seconds and ends on
   Otto's ship line.
 
+## [1.3.0] - 2026-12-14
+
+### Fixed
+
+- The Team Window reports overdue addressed Room posts for idle seats in head-down or rest.
+  Three minutes of observed turn idleness ends the head-down pause so queued notices and mail
+  can reach the seat. Running jobs and their slot grants continue.
+- Claude terminal input holds clear after a minute of observed idle with an empty composer.
+  Terminal replies in a batch preserve their protocol origin, and hold logs record key classes
+  without logging what anyone typed.
+
 ## [1.2.47] - 2026-12-11
 
 ### Fixed

@@ -13,14 +13,13 @@ function mouseReport(data: string): boolean {
 }
 
 /** Protocol replies and mouse reports cannot create printable text or a navigation draft. */
-function terminalReply(data: string): boolean {
+function singleTerminalReply(data: string): boolean {
 	if (data.startsWith('\u001b[')) {
-		const replies = data.split('\u001b[').slice(1);
-		return replies.every(
-			(reply) =>
-				/^(?:[?>]?[0-9]+(?:;[0-9]+)*c|0n|\??[0-9]+;[0-9]+R|\??[0-9]+;[0-4]\$y|[IO])$/.test(
-					reply,
-				) || mouseReport(reply),
+		const reply = data.slice(2);
+		return (
+			/^(?:[?>]?[0-9]+(?:;[0-9]+)*c|0n|\??[0-9]+;[0-9]+R|\??[0-9]+;[0-4]\$y|[IO])$/.test(
+				reply,
+			) || mouseReport(reply)
 		);
 	}
 	if (data.startsWith('\u001bP'))
@@ -35,6 +34,23 @@ function terminalReply(data: string): boolean {
 		data.slice(2, -ending),
 	);
 	return color !== null && (color[2] === undefined || Number(color[2]) <= 255);
+}
+
+// A single onData event may contain replies from different terminal protocol families.
+const escape = '\u001b';
+const bell = '\u0007';
+const replyFrames = new RegExp(
+	String.raw`${escape}(?:\[M[\s\S]{3}|\[[0-?]*[ -/]*[@-~]|\][^${bell}${escape}]*(?:${bell}|${escape}\\)|P[^${escape}]*${escape}\\)`,
+	'gy',
+);
+
+function terminalReply(data: string): boolean {
+	let end = 0;
+	for (const [frame] of data.matchAll(replyFrames)) {
+		if (!singleTerminalReply(frame)) return false;
+		end += frame.length;
+	}
+	return end > 0 && end === data.length;
 }
 
 /** onData includes terminal query replies; onKey fires first for actual keyboard input. */

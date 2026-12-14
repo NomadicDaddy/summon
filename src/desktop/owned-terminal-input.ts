@@ -10,7 +10,13 @@ import { kiloInputSubmitted } from '../kilo-turn-state.ts';
 import { receiverLaunch } from './claude-receiver-launch.ts';
 import { recordClaudeInput } from './claude-terminal-input.ts';
 import { MAX_TERMINAL_INPUT, validTerminalSize } from './pty-process.ts';
-import { recordTerminalDraft, saveTerminalDraft, terminalDraft } from './terminal-draft.ts';
+import {
+	beginTerminalSubmission,
+	recordTerminalDraft,
+	saveTerminalDraft,
+	settleTerminalSubmission,
+	terminalDraft,
+} from './terminal-draft.ts';
 
 /** Preserve the existing provider draft gates while Team keeps lifecycle recording bounded. */
 export async function inputToOwnedTerminal(
@@ -41,34 +47,38 @@ export async function inputToOwnedTerminal(
 		// PTY notices must not race human Enter. Claude's native channel never types into the
 		// composer; its authenticated native hooks, rather than an ignored empty Enter, own busy.
 		const before = terminalDraft(session.pty);
-		const submissionVersion = before.version + 1;
-		saveTerminalDraft(session.pty, submissionVersion, true);
-		// Claude records the submission for the launch its receiver captured, as coalesced input
-		// below does, so a missing or unreadable activity.json can't let an Enter skip the record.
-		const captured =
-			session.agent.provider === 'claude' ? receiverLaunch(session.pty) : undefined;
-		const nonce = captured ?? (await readActivity(slug))?.nonce;
-		const current = currentSession();
-		if (current !== session || current.agent.status !== 'running' || current.stopRequested)
-			return;
-		const writeEnter = (): boolean | undefined => {
-			const latest = currentSession();
-			if (latest !== session || latest.agent.status !== 'running' || latest.stopRequested)
-				return undefined;
-			const sameDraft = terminalDraft(session.pty).version === submissionVersion;
-			session.pty.write(data);
-			// Concurrent typing owns a newer draft and must survive this older submission.
-			if (terminalDraft(session.pty).version !== submissionVersion) return false;
-			saveTerminalDraft(session.pty, submissionVersion + 1, false);
-			return sameDraft && !before.draft;
-		};
-		if (nonce && session.agent.provider === 'claude') {
-			await claudeInputSubmitted(slug, nonce, writeEnter);
-			return;
+		const submissionVersion = beginTerminalSubmission(session.pty);
+		let writeAttempted = false;
+		try {
+			// Use the captured launch so an unreadable activity record cannot skip Claude's turn gate.
+			const captured =
+				session.agent.provider === 'claude' ? receiverLaunch(session.pty) : undefined;
+			const nonce = captured ?? (await readActivity(slug))?.nonce;
+			const current = currentSession();
+			if (current !== session || current.agent.status !== 'running' || current.stopRequested)
+				return;
+			const writeEnter = (): boolean | undefined => {
+				const latest = currentSession();
+				if (latest !== session || latest.agent.status !== 'running' || latest.stopRequested)
+					return undefined;
+				const sameDraft = terminalDraft(session.pty).version === submissionVersion;
+				writeAttempted = true;
+				session.pty.write(data);
+				// Concurrent typing owns a newer draft and must survive this older submission.
+				if (terminalDraft(session.pty).version !== submissionVersion) return false;
+				saveTerminalDraft(session.pty, submissionVersion + 1, false);
+				return sameDraft && !before.draft;
+			};
+			if (nonce && session.agent.provider === 'claude') {
+				await claudeInputSubmitted(slug, nonce, writeEnter);
+				return;
+			}
+			if (nonce && session.agent.provider === 'grok') await grokInputSubmitted(slug, nonce);
+			else if (nonce) await kiloInputSubmitted(slug, nonce);
+			writeEnter();
+		} finally {
+			settleTerminalSubmission(session.pty, submissionVersion, writeAttempted);
 		}
-		if (nonce && session.agent.provider === 'grok') await grokInputSubmitted(slug, nonce);
-		else if (nonce) await kiloInputSubmitted(slug, nonce);
-		writeEnter();
 		return;
 	}
 	// Coalesced keys and pastes can carry a submitting line break, so they spend the token first,

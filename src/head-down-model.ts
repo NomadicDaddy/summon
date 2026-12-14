@@ -22,6 +22,7 @@ export const headDownSchema = z.object({
 	reason: z.string().optional(),
 	steeringId: z.number().int().positive().optional(),
 	recoveryPending: z.boolean().optional(),
+	idleReleasePending: z.boolean().optional(),
 	autoApproval: z
 		.object({
 			revision: z.number().int().positive().optional(),

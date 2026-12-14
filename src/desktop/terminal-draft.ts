@@ -1,10 +1,13 @@
 import type { TerminalProcess } from './team.ts';
 
 import { NotificationNotSentError } from '../notification-delivery.ts';
+import { RECEIVER_FALLBACK_MS } from '../receiver-cadence.ts';
 
 interface InputState {
 	version: number;
 	draft: boolean;
+	human?: boolean;
+	submitting?: { hadDraft: boolean };
 	/** When a lone human Escape last arrived, so a quick second one can be read as a pair. */
 	escapeAt?: number;
 }
@@ -28,7 +31,67 @@ export function terminalDraft(pty: TerminalProcess): Readonly<InputState> {
 }
 
 export function saveTerminalDraft(pty: TerminalProcess, version: number, draft: boolean): void {
-	states.set(pty, { version, draft });
+	const human = terminalDraft(pty).human;
+	if (!draft && human) logHold('clear', 'enter');
+	states.set(pty, { version, draft, ...(draft && human ? { human } : {}) });
+}
+
+export function beginTerminalSubmission(pty: TerminalProcess): number {
+	const previous = terminalDraft(pty);
+	const version = previous.version + 1;
+	states.set(pty, {
+		version,
+		draft: true,
+		...(previous.human ? { human: true } : {}),
+		submitting: { hadDraft: previous.submitting?.hadDraft ?? previous.draft },
+	});
+	return version;
+}
+
+/** The completed write or any newer input already owns a different version. */
+export function settleTerminalSubmission(
+	pty: TerminalProcess,
+	version: number,
+	writeAttempted: boolean,
+): void {
+	const state = terminalDraft(pty);
+	if (state.version !== version || !state.submitting) return;
+	const draft = writeAttempted || state.submitting.hadDraft;
+	states.set(pty, { version, draft, ...(draft && state.human ? { human: true } : {}) });
+}
+
+function logHold(action: 'set' | 'clear', keyClass: string): void {
+	console.info(`${new Date().toISOString()} [terminal-input-hold] ${action} ${keyClass}`);
+}
+
+export function observeIdleDraftHold(pty: TerminalProcess) {
+	let idle: { version: number; evidence: string; since: number; last: number } | undefined;
+	return (version: number, evidence: string | undefined, now = performance.now()): boolean => {
+		const state = terminalDraft(pty);
+		if (
+			!evidence ||
+			!state.draft ||
+			!state.human ||
+			state.submitting ||
+			state.version !== version
+		) {
+			idle = undefined;
+			return false;
+		}
+		if (
+			idle?.version !== version ||
+			idle.evidence !== evidence ||
+			now < idle.last ||
+			now - idle.last > 2 * RECEIVER_FALLBACK_MS
+		)
+			idle = { version, evidence, since: now, last: now };
+		idle.last = now;
+		if (now - idle.since < 60_000) return false;
+		states.set(pty, { version: version + 1, draft: false });
+		logHold('clear', 'observed-idle');
+		idle = undefined;
+		return true;
+	};
 }
 
 /**
@@ -52,9 +115,23 @@ export function recordTerminalDraft(
 	const pair = escape && elapsed >= 0 && elapsed <= DOUBLE_ESCAPE_MS;
 	const clears =
 		data === '\r' || (controlClears && (['\u0003', '\u0015'].includes(data) || pair));
+	if (clears && state.draft)
+		logHold('clear', pair ? 'escape-pair' : data === '\r' ? 'enter' : 'control');
+	if (!clears && !state.human)
+		logHold(
+			'set',
+			escape
+				? 'escape'
+				: data.startsWith(ESCAPE)
+					? 'escape-sequence'
+					: /\p{Cc}/u.test(data)
+						? 'control-or-multiline'
+						: 'text',
+		);
 	states.set(pty, {
 		version: state.version + 1,
 		draft: !clears,
+		...(!clears ? { human: true } : {}),
 		// A lone Escape opens the pair window; anything else, including the pair itself, closes it.
 		...(escape && !pair ? { escapeAt: now } : {}),
 	});

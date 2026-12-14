@@ -5,6 +5,21 @@ import { codexTurn } from './codex-turn.ts';
 import { grokTurn } from './grok-turn-state.ts';
 import { kiloTurn } from './kilo-turn-state.ts';
 
+function storedTurn(provider: Exclude<Provider, 'codex'>, slug: string, nonce: string) {
+	if (provider === 'claude') return claudeTurn(slug, nonce);
+	if (provider === 'kilo') return kiloTurn(slug, nonce);
+	return grokTurn(slug, nonce);
+}
+
+/** Codex reports phase only. Claude, Grok and Kilo also expose a generation across scans. */
+export async function idleTurnEvidence(provider: Provider, slug: string, nonce: string) {
+	if (provider === 'codex') return (await codexTurn(slug, nonce)) === 'idle' ? 'idle' : undefined;
+	const state = await storedTurn(provider, slug, nonce);
+	if (state?.phase !== 'idle') return;
+	if ('attached' in state && (!state.attached || state.compactions > 0)) return;
+	return String(state.generation);
+}
+
 /**
  * Current-launch provider evidence, distinct from the teammate's self-reported activity.
  * Codex reads its bound thread's live daemon status, failing closed when unavailable.
@@ -23,12 +38,7 @@ export async function providerTurn(
 	}
 	let state;
 	try {
-		state =
-			provider === 'claude'
-				? await claudeTurn(slug, nonce)
-				: provider === 'kilo'
-					? await kiloTurn(slug, nonce)
-					: await grokTurn(slug, nonce);
+		state = await storedTurn(provider, slug, nonce);
 	} catch {
 		// Malformed, mismatched or unreadable evidence must not be treated as observed idle.
 		return 'unknown';
