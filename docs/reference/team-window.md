@@ -229,6 +229,8 @@ still apply. Check `summon --slot-grant status` before acting. Steward can inval
 `summon --slot-grant withdraw <name> <request-id>`. Continue to wait for the slot grant before
 requesting head-down. Codex can still show a notice that was queued before withdrawal. Before acting,
 check that status shows the same request with a grant whose state is pending, attempted or submitted.
+A hand-run grant issued before head-down will not send its notice after you enter head-down. If you
+missed it, check with Steward.
 
 For the Board-ranked queue during active head-down, add `--card <card-id>` to the slot request.
 Use an active card you own. The grant is scoped to that exact slot request, launch and head-down

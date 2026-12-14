@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { readActivity, withActiveSeatWrite } from './agent-activity.ts';
 import { withBoardSnapshot } from './board.ts';
 import { assertCommunicationsOpen } from './communication-state.ts';
-import { headDownView } from './head-down-model.ts';
+import { inspectHeadDown } from './head-down-model.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { currentAgent } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
@@ -82,7 +82,7 @@ async function save(request: SlotRequest): Promise<SlotRequest> {
 }
 
 export async function activeSlotHeadDown(name: string): Promise<string | undefined> {
-	const state = await headDownView(name);
+	const state = await inspectHeadDown(name);
 	return state?.phase === 'active' ? state.id : undefined;
 }
 
@@ -212,6 +212,7 @@ export async function decideSlotGrant(
 							rank.hold ??
 								'A higher-ranked slot request is waiting. Read --slot-grant queue.',
 						);
+					// The lease schema imports wyrdSlot from this module.
 					const { slotLeaseStatus } = await import('./slot-lease.ts');
 					if (
 						(await slotLeaseStatus()).some(

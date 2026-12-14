@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
+import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { initializeActivity } from '../src/agent-activity.ts';
 import { readBoard } from '../src/board.ts';
 import { saveHeadDown, sessionHeartbeat } from '../src/head-down-model.ts';
 import { sendHuman } from '../src/local-room-access.ts';
-import { atomicWrite, optionalText } from '../src/mail-files.ts';
+import { localHead, localRoomPath } from '../src/local-room.ts';
+import { atomicWrite, locked, optionalText } from '../src/mail-files.ts';
 import { startMailWatcher } from '../src/mail-watcher.ts';
 import { RECEIVER_FALLBACK_MS } from '../src/receiver-cadence.ts';
 import { deliverSlotGrant } from '../src/slot-grant-notice.ts';
@@ -219,4 +221,53 @@ test('re-entering head-down prevents an earlier pending grant from reaching inpu
 		),
 	).toBe(false);
 	expect((await currentSlotRequest('alpha'))?.grant?.state).toBe('pending');
+}, 15000);
+
+test('ranked commands treat corrupt head-down as stale without publishing recovery under their locks', async () => {
+	const alpha = await request('alpha');
+	const beta = await request('beta');
+	expect(await rank([alpha.card.id, beta.card.id])).toMatchObject({ code: 0 });
+	expect(await issue(alpha)).toMatchObject({ code: 0 });
+	const before = await localHead();
+	for (const seat of ['alpha', 'beta'])
+		await atomicWrite(join(fixture.records, 'runtime', seat, 'head-down.json'), '{invalid');
+	const status = await fixture.run(['--slot-grant', 'status'], 'alpha');
+	expect(status.out).toContain('"current":false');
+	const queue = await fixture.run(['--slot-grant', 'queue'], 'steward');
+	expect(queue.out).toContain('Launch or head-down changed.');
+	expect(await issue(beta, '--override', 'Fixture override')).toMatchObject({ code: 1 });
+	expect(await localHead()).toBe(before);
+}, 15000);
+
+test('ranked status can finish while the same seat has a Room post waiting on publication', async () => {
+	const alpha = await request('alpha');
+	expect(await rank([alpha.card.id])).toMatchObject({ code: 0 });
+	expect(await issue(alpha)).toMatchObject({ code: 0 });
+	await atomicWrite(join(fixture.records, 'runtime/alpha/head-down.json'), '{invalid');
+	const before = await localHead();
+	let post: ReturnType<typeof fixture.run> | undefined;
+	let status: ReturnType<typeof fixture.run> | undefined;
+	let postResult: Awaited<ReturnType<typeof fixture.run>> | undefined;
+	try {
+		await locked(`${localRoomPath()}.lock`, async () => {
+			post = fixture.run(['--room', 'send', 'Concurrent fixture post'], 'alpha');
+			const room = join(fixture.records, 'room');
+			for (let i = 0; i < 100; i++) {
+				const candidates = (await readdir(room)).filter(
+					(name) => name.startsWith('events.json.lock.') && name.endsWith('.pending'),
+				);
+				if (candidates.length > 1) break;
+				if (i === 99) throw new Error('The Room post did not reach the held lock.');
+				await Bun.sleep(10);
+			}
+			status = fixture.run(['--slot-grant', 'status'], 'alpha');
+			const result = await Promise.race([status, Bun.sleep(2000).then(() => undefined)]);
+			expect(result?.code).toBe(0);
+			expect(result?.out).toContain('"current":false');
+		});
+	} finally {
+		[postResult] = await Promise.all([post, status]);
+	}
+	expect(postResult?.code).toBe(0);
+	expect(await localHead()).toBe(before + 1);
 }, 15000);

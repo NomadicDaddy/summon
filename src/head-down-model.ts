@@ -55,12 +55,19 @@ export const headDownPath = (name: string): string => join(runtimePath(name), 'h
 const heartbeatPath = (name: string): string => join(runtimePath(name), 'session-heartbeat.json');
 
 export async function readHeadDown(name: string): Promise<HeadDownState | undefined> {
+	return readHeadDownState(name, true);
+}
+
+async function readHeadDownState(
+	name: string,
+	recover: boolean,
+): Promise<HeadDownState | undefined> {
 	const raw = await optionalText(headDownPath(name));
 	if (raw === undefined) return undefined;
 	try {
 		return headDownSchema.parse(JSON.parse(raw) as unknown);
 	} catch {
-		await recordInvalidHeadDown(name, raw).catch(() => undefined);
+		if (recover) await recordInvalidHeadDown(name, raw).catch(() => undefined);
 		return undefined;
 	}
 }
@@ -110,10 +117,23 @@ export async function headDownView(
 	name: string,
 	now = Date.now(),
 ): Promise<HeadDownView | undefined> {
-	const state = await readHeadDown(name);
+	return effectiveHeadDown(name, now, true);
+}
+
+/** Check live head-down even under another lock, without repair or Room publication. */
+export async function inspectHeadDown(name: string): Promise<HeadDownView | undefined> {
+	return effectiveHeadDown(name, Date.now(), false);
+}
+
+async function effectiveHeadDown(
+	name: string,
+	now: number,
+	recover: boolean,
+): Promise<HeadDownView | undefined> {
+	const state = await readHeadDownState(name, recover);
 	if (!state) return undefined;
 	if (state.phase === 'ended') {
-		if (state.recoveryPending)
+		if (recover && state.recoveryPending)
 			await import('./head-down.ts')
 				.then(({ flushAutoHeadDownRecovery }) => flushAutoHeadDownRecovery(name))
 				.catch(() => undefined);
@@ -126,9 +146,10 @@ export async function headDownView(
 		(activity?.nonce !== state.nonce || !(await validAutoGrant(name, state)))
 	) {
 		// The view fails closed even if the recovery audit cannot be written yet.
-		await import('./head-down.ts')
-			.then(({ recoverAutoHeadDown }) => recoverAutoHeadDown(name, state.id))
-			.catch(() => undefined);
+		if (recover)
+			await import('./head-down.ts')
+				.then(({ recoverAutoHeadDown }) => recoverAutoHeadDown(name, state.id))
+				.catch(() => undefined);
 		return undefined;
 	}
 	if (activity?.nonce !== state.nonce) return undefined;
