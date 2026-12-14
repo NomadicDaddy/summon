@@ -230,6 +230,17 @@ still apply. Check `summon --slot-grant status` before acting. Steward can inval
 requesting head-down. Codex can still show a notice that was queued before withdrawal. Before acting,
 check that status shows the same request with a grant whose state is pending, attempted or submitted.
 
+For a run using durable leases, the named seat reserves the granted slot with
+`summon --slot acquire <A|B|C> <run-id> <full-source-commit>`. Keep the returned lease ID for that
+run. `summon --slot status` shows the holder, launch, and age, including holds whose exit is
+unverified. After verifying that the run and its owned children have settled, the owning launch
+uses `summon --slot release <A|B|C> <lease-id> <settlement-evidence>`. If the owning launch is gone,
+the operator can record verified settlement with `summon --slot override <A|B|C> <lease-id>
+<settlement-evidence>`. A missing or replaced seat can still have running children, so its lease
+stays held until settlement is recorded. Continue to get the grant from Steward and follow the
+team's slot procedure. This version neither issues grants through `--slot` nor requires a lease
+for the existing grant workflow.
+
 Ordinary messages remain unread. Direct session input still works. The goal replaces the roster status
 line while the existing activity dot retains its meaning. The heartbeat reports session liveness,
 not progress; an overdue heartbeat is visible without inventing a task deadline or stopping work.

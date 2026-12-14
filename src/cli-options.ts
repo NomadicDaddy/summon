@@ -75,6 +75,9 @@ Team window and local conversation:
   summon --head-down delegate <name> on|off  Operator: grant only head-down management.
   summon --slot-grant request <work> | status
   summon --slot-grant issue <name> <request-id> <A|B|C> | withdraw <name> <request-id>
+  summon --slot status | acquire <A|B|C> <run-id> <source-pin>
+  summon --slot release <A|B|C> <lease-id> <settlement-evidence>
+  summon --slot override <A|B|C> <lease-id> <settlement-evidence>  Operator only.
   summon --rest candidates         Operator or delegated teammate: list rest confirmations.
   summon --rest stop <name> <confirmation>  Queue a revalidated stop in the owning Team Window.
   summon --rest stop-status <name>  Read your queued stop result.

@@ -1,0 +1,159 @@
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { z } from 'zod';
+
+import { withActiveSeatWrite } from './agent-activity.ts';
+import { atomicWrite, locked, optionalText } from './mail-files.ts';
+import { currentAgent, operatorOnly } from './mail-identity.ts';
+import { wyrdSlot } from './slot-grant.ts';
+import { storageRoot } from './storage-root.ts';
+
+const runId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/);
+const gitPin = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i);
+const evidenceText = z
+	.string()
+	.trim()
+	.min(1)
+	.max(500)
+	.regex(/^[^\p{Cc}]+$/u);
+const owner = z.strictObject({ seat: z.string().min(1), nonce: z.string().min(1) });
+const leaseSchema = z.strictObject({
+	id: z.uuid(),
+	owner,
+	run: runId,
+	source: gitPin,
+	acquiredAt: z.iso.datetime(),
+});
+const settlementSchema = z.strictObject({
+	lease: leaseSchema,
+	actor: z.discriminatedUnion('kind', [
+		z.strictObject({ kind: z.literal('seat'), ...owner.shape }),
+		z.strictObject({ kind: z.literal('operator') }),
+	]),
+	evidence: evidenceText,
+	settledAt: z.iso.datetime(),
+});
+const slotSchema = z.strictObject({
+	active: leaseSchema.optional(),
+	settlements: z.array(settlementSchema),
+});
+const stateSchema = z.strictObject({
+	version: z.literal(1),
+	slots: z.partialRecord(wyrdSlot, slotSchema),
+});
+
+type Slot = z.infer<typeof wyrdSlot>;
+type LeaseState = z.infer<typeof stateSchema>;
+type Settlement = z.infer<typeof settlementSchema>;
+
+const leasePath = (): string => join(storageRoot(), 'runtime', 'slot-leases.json');
+
+async function readState(path: string): Promise<LeaseState> {
+	const raw = await optionalText(path);
+	return raw === undefined ? { version: 1, slots: {} } : stateSchema.parse(JSON.parse(raw));
+}
+
+function seatOwner(): z.infer<typeof owner> {
+	return owner.parse({ seat: currentAgent(), nonce: process.env.SUMMON_NONCE });
+}
+
+function sameOwner(a: z.infer<typeof owner>, b: z.infer<typeof owner>): boolean {
+	return a.seat === b.seat && a.nonce === b.nonce;
+}
+
+export async function acquireSlotLease(slot: Slot, run: string, source: string) {
+	const caller = seatOwner();
+	const requested = {
+		owner: caller,
+		run: runId.parse(run),
+		source: gitPin.parse(source).toLowerCase(),
+	};
+	const path = leasePath();
+	return withActiveSeatWrite(() =>
+		locked(`${path}.lock`, async () => {
+			const state = await readState(path);
+			const record = state.slots[slot];
+			const active = record?.active;
+			if (active) {
+				if (
+					sameOwner(active.owner, caller) &&
+					active.run === requested.run &&
+					active.source === requested.source
+				)
+					return active;
+				throw new Error(
+					`Slot ${slot} is held by ${active.owner.seat}; exit is unverified.`,
+				);
+			}
+			if (
+				record?.settlements.some(
+					({ lease }) => sameOwner(lease.owner, caller) && lease.run === requested.run,
+				)
+			)
+				throw new Error(`Run ${requested.run} already settled on slot ${slot}.`);
+			const lease = { id: randomUUID(), ...requested, acquiredAt: new Date().toISOString() };
+			state.slots[slot] = { active: lease, settlements: record?.settlements ?? [] };
+			await atomicWrite(path, JSON.stringify(state));
+			return lease;
+		}),
+	);
+}
+
+/** A release records the caller's positive evidence for the exact run, not an inference from a PID. */
+export async function settleSlotLease(slot: Slot, id: string, evidence: string, override: boolean) {
+	const actor: Settlement['actor'] = override
+		? { kind: 'operator' }
+		: { kind: 'seat', ...seatOwner() };
+	if (override) operatorOnly();
+	const leaseId = z.uuid().parse(id);
+	const detail = evidenceText.parse(evidence);
+	const path = leasePath();
+	return withActiveSeatWrite(() =>
+		locked(`${path}.lock`, async () => {
+			const state = await readState(path);
+			const record = state.slots[slot];
+			const previous = record?.settlements.find(({ lease }) => lease.id === leaseId);
+			const active = record?.active;
+			if (
+				previous?.lease.id === leaseId &&
+				previous.evidence === detail &&
+				((actor.kind === 'operator' && previous.actor.kind === 'operator') ||
+					(actor.kind === 'seat' &&
+						previous.actor.kind === 'seat' &&
+						sameOwner(actor, previous.actor)))
+			)
+				return previous;
+			if (!active || active.id !== leaseId)
+				throw new Error(`Slot ${slot} has no matching lease.`);
+			if (actor.kind === 'seat' && !sameOwner(active.owner, actor)) {
+				throw new Error('Only the owning launch may release a slot lease.');
+			}
+			const settlement = {
+				lease: active,
+				actor,
+				evidence: detail,
+				settledAt: new Date().toISOString(),
+			};
+			state.slots[slot] = { settlements: [...record.settlements, settlement] };
+			await atomicWrite(path, JSON.stringify(state));
+			return settlement;
+		}),
+	);
+}
+
+export async function slotLeaseStatus() {
+	const { slots } = await readState(leasePath());
+	return wyrdSlot.options.map((slot) => {
+		const record = slots[slot];
+		return {
+			slot,
+			state: record?.active ? 'held' : 'free',
+			...(record?.active && {
+				lease: record.active,
+				exit: 'unverified',
+				ageMs: Math.max(0, Date.now() - Date.parse(record.active.acquiredAt)),
+			}),
+			lastSettlement: record?.settlements.at(-1),
+		};
+	});
+}

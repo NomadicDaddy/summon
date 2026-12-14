@@ -34,6 +34,16 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   and Wren, each with a status line, working on the same task app. It runs 89 seconds and ends on
   Otto's ship line.
 
+## [1.3.1] - 2026-12-14
+
+### Added
+
+- `--slot acquire` reserves A, B or C for a named launch and run. Each slot has one holder, even
+  when two seats try to acquire it at the same time. `--slot status` shows the holder, launch,
+  lease age and unverified exits. A slot stays held until its owning launch records verified
+  settlement with `--slot release`, or the human operator records it with `--slot override` for
+  the exact lease. Steward still issues grants with `--slot-grant`.
+
 ## [1.3.0] - 2026-12-14
 
 ### Fixed
