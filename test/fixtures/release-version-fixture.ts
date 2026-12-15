@@ -1,6 +1,6 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { requireExecutable } from '../../src/executable.ts';
 
@@ -32,6 +32,14 @@ export async function releaseFixture(manifest: { summonStorageLayout?: number } 
 		git('commit', '--quiet', '-m', message);
 		return git('rev-parse', 'HEAD');
 	};
+	const linkDependencies = async () => {
+		await symlink(
+			resolve(import.meta.dir, '../../node_modules'),
+			join(root, 'node_modules'),
+			'junction',
+		);
+		await write('.git/info/exclude', '/node_modules\n');
+	};
 	git('init', '--quiet', '--initial-branch=main');
 	git('config', 'user.name', 'Release fixture');
 	git('config', 'user.email', 'fixture@example.invalid');
@@ -54,6 +62,7 @@ export async function releaseFixture(manifest: { summonStorageLayout?: number } 
 		version,
 		notes,
 		commit,
+		linkDependencies,
 		dispose: () => rm(root, { recursive: true, force: true }),
 	};
 }

@@ -12,6 +12,7 @@ afterEach(async () => {
 test('release:check refuses when main advances during its quality gate', async () => {
 	const f = await releaseFixture();
 	fixtures.push(f);
+	await f.linkDependencies();
 	for (const name of [
 		'release-candidate.ts',
 		'release-changelog.ts',

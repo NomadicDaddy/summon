@@ -1,6 +1,7 @@
 import { afterEach, expect, setDefaultTimeout, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 
+import { checkReleaseCandidateVersion } from '../src/release-candidate.ts';
 import { checkReleaseVersion, checkWorkingReleaseVersion } from '../src/release-version.ts';
 import { releaseFixture } from './fixtures/release-version-fixture.ts';
 
@@ -60,4 +61,32 @@ test('same-version documentation changes still require the single canonical hist
 	await rejects(checkWorkingReleaseVersion(f.root), /one public changelog/u);
 	f.git('rm', 'docs/CHANGELOG.md');
 	await rejects(checkWorkingReleaseVersion(f.root), /Missing candidate docs/u);
+});
+
+test('release candidate checks bare mentions in retained changelog prose', async () => {
+	const f = await fixture();
+	await f.version('0.2.0');
+	await f.write(
+		'docs/CHANGELOG.md',
+		f.notes('0.2.0') +
+			'\n' +
+			f.notes('0.1.0') +
+			'\n> Example: @test-teammate.\n\n- See [@link-example](https://example.invalid/profile).\n',
+	);
+	await rejects(
+		checkReleaseCandidateVersion(f.root, f.base, f.commit()),
+		/Wrap bare mentions in release notes in backticks: @link-example \(line 15\), @test-teammate \(line 13\)/u,
+	);
+});
+
+test('release candidate accepts mentions formatted as Markdown code', async () => {
+	const f = await fixture();
+	await f.version('0.2.0');
+	await f.write(
+		'docs/CHANGELOG.md',
+		f.notes('0.2.0') +
+			'\n- Use `@test-teammate` or email test@example.invalid.\n\n' +
+			'~~~text\n@another-example\n~~~\n',
+	);
+	expect((await checkReleaseCandidateVersion(f.root, f.base, f.commit())).version).toBe('0.2.0');
 });

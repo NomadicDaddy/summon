@@ -23,6 +23,7 @@ afterEach(async () => {
 
 test('the maintenance transaction rolls back through the real guard at a historical Git commit', async () => {
 	const f = await fixture();
+	await f.linkDependencies();
 	for (const name of [
 		'release-candidate.ts',
 		'release-changelog.ts',

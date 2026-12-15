@@ -74,6 +74,7 @@ test('a documented lower version covers earlier runtime while numeric ordering i
 
 test('the release CLI rejects an early bump and accepts the final clean candidate', async () => {
 	const f = await fixture();
+	await f.linkDependencies();
 	for (const name of [
 		'release-candidate.ts',
 		'release-changelog.ts',
