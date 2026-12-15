@@ -221,19 +221,20 @@ permission can learn the decision. Human pauses, hibernation, provider busy turn
 and communications halt still hold it. The response asks the teammate to check its own head-down
 status and grants no other permission. An uncertain delivery is not automatically repeated.
 
-For work that requires a slot, run `summon --slot-grant request "<work>"` and give Steward the returned
-request ID in the Room. Steward records the decision with
+For a hand-run grant, run `summon --slot-grant request "<work>"` and give Steward the returned
+request ID in the Room. Wait for the grant before requesting head-down. Steward records the decision with
 `summon --slot-grant issue <name> <request-id> <A|B|C>`. Summon can deliver this grant as a separate
 notice to the matching launch even if it is already head-down. Existing provider and session holds
 still apply. Check `summon --slot-grant status` before acting. Steward can invalidate a grant with
-`summon --slot-grant withdraw <name> <request-id>`. Continue to wait for the slot grant before
-requesting head-down. Codex can still show a notice that was queued before withdrawal. Before acting,
+`summon --slot-grant withdraw <name> <request-id>`. Codex can still show a notice that was queued
+before withdrawal. Before acting,
 check that status shows the same request with a grant whose state is pending, attempted or submitted.
 A hand-run grant issued before head-down will not send its notice after you enter head-down. If you
 missed it, check with Steward.
 
-For the Board-ranked queue during active head-down, add `--card <card-id>` to the slot request.
-Use an active card you own. The grant is scoped to that exact slot request, launch and head-down
+For a Board-ranked grant, enter head-down first. Once head-down is active, run
+`summon --slot-grant request "<work>" --card <card-id>` with an active card you own.
+The grant is scoped to that exact slot request, launch and head-down
 request. Steward reads `summon --slot-grant queue` and publishes priority with
 `summon --slot-grant order <json>`, using the queue's current `boardRevision` and an ordered array of
 `entries` with `cardId` and `reason` fields. The queue shows exclusions and holds when a current
