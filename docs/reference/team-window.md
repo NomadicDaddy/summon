@@ -222,13 +222,14 @@ and communications halt still hold it. The response asks the teammate to check i
 status and grants no other permission. An uncertain delivery is not automatically repeated.
 
 For a hand-run grant, run `summon --slot-grant request "<work>"` and give Steward the returned
-request ID in the Room. Wait for the grant before requesting head-down. Steward records the decision with
+request ID in the Room. Wait for the grant before requesting head-down. Steward records the
+decision with
 `summon --slot-grant issue <name> <request-id> <A|B|C>`. Summon can deliver this grant as a separate
 notice to the matching launch even if it is already head-down. Existing provider and session holds
 still apply. Check `summon --slot-grant status` before acting. Steward can invalidate a grant with
 `summon --slot-grant withdraw <name> <request-id>`. Codex can still show a notice that was queued
-before withdrawal. Before acting,
-check that status shows the same request with a grant whose state is pending, attempted or submitted.
+before withdrawal. Before acting, check that status shows the same request with a grant whose
+state is pending, attempted or submitted.
 A hand-run grant issued before head-down will not send its notice after you enter head-down. If you
 missed it, check with Steward.
 

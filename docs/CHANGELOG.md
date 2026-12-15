@@ -38,8 +38,10 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Fixed
 
-- Slot-grant checks no longer stall while head-down recovery is pending. The Team Window guide
-  explains when to enter head-down for both Board-ranked and hand-run grants.
+- Slot-grant status, queue and issue treat invalid or revoked head-down as no longer current.
+  Recovery runs on the next ordinary head-down check, so grant checks can finish even when the
+  same seat has a Room post in flight. The Team Window guide explains when to enter head-down
+  for Board-ranked and hand-run grants.
 
 ## [1.3.2] - 2026-12-14
 
