@@ -91,15 +91,18 @@ test('release candidate accepts mentions formatted as Markdown code', async () =
 	expect((await checkReleaseCandidateVersion(f.root, f.base, f.commit())).version).toBe('0.2.0');
 });
 
-test('release candidate refuses raw HTML blocks in retained changelog entries', async () => {
-	const f = await fixture();
-	await f.version('0.2.0');
-	await f.write(
-		'docs/CHANGELOG.md',
-		f.notes('0.2.0') + '\n' + f.notes('0.1.0') + '\n<p>Example: @test-teammate.</p>\n',
-	);
-	await rejects(
-		checkReleaseCandidateVersion(f.root, f.base, f.commit()),
-		/Use Markdown instead of raw HTML blocks in release notes \(line 13\)/u,
-	);
-});
+test.each(['<p>Example: @test-teammate.</p>', 'Example: <sub>text</sub>.'])(
+	'release candidate refuses retained raw HTML in %s',
+	async (html) => {
+		const f = await fixture();
+		await f.version('0.2.0');
+		await f.write(
+			'docs/CHANGELOG.md',
+			f.notes('0.2.0') + '\n' + f.notes('0.1.0') + `\n${html}\n`,
+		);
+		await rejects(
+			checkReleaseCandidateVersion(f.root, f.base, f.commit()),
+			/Use Markdown instead of raw HTML in release notes \(line 13\)/u,
+		);
+	},
+);

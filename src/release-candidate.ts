@@ -11,6 +11,10 @@ function checkReleaseNoteMentions(notes: string): void {
 	const mentions = new Map<string, number>();
 	while (pending.length > 0) {
 		const node = pending.pop();
+		if (node?.type === 'html')
+			throw new Error(
+				`Use Markdown instead of raw HTML in release notes (line ${node.position?.start.line ?? 1}).`,
+			);
 		if (node?.type === 'text') {
 			for (const match of node.value.matchAll(/(?<![\w./@+-])@[a-z\d][a-z\d-]*/gi)) {
 				const mention = match[0];
@@ -21,13 +25,6 @@ function checkReleaseNoteMentions(notes: string): void {
 				mentions.set(mention, Math.min(line, mentions.get(mention) ?? line));
 			}
 		} else if (node && 'children' in node) {
-			if (node.type === 'root' || node.type === 'blockquote' || node.type === 'listItem') {
-				const html = node.children.find((child) => child.type === 'html');
-				if (html)
-					throw new Error(
-						`Use Markdown instead of raw HTML blocks in release notes (line ${html.position?.start.line ?? 1}).`,
-					);
-			}
 			pending.push(...node.children);
 		}
 	}
