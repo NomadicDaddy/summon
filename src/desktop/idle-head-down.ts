@@ -5,7 +5,7 @@ import { readActivity } from '../agent-activity.ts';
 import { flushIdleHeadDownRelease, releaseIdleHeadDown } from '../head-down-idle-release.ts';
 import { idleTurnEvidence } from '../provider-turn.ts';
 
-export const HEAD_DOWN_IDLE_MS = 3 * 60_000;
+const HEAD_DOWN_IDLE_MS = 3 * 60_000;
 const MAX_OBSERVATION_GAP_MS = 60_000;
 
 export function observeIdleHeadDown(team: Team) {
