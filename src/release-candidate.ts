@@ -21,6 +21,13 @@ function checkReleaseNoteMentions(notes: string): void {
 				mentions.set(mention, Math.min(line, mentions.get(mention) ?? line));
 			}
 		} else if (node && 'children' in node) {
+			if (node.type === 'root' || node.type === 'blockquote' || node.type === 'listItem') {
+				const html = node.children.find((child) => child.type === 'html');
+				if (html)
+					throw new Error(
+						`Use Markdown instead of raw HTML blocks in release notes (line ${html.position?.start.line ?? 1}).`,
+					);
+			}
 			pending.push(...node.children);
 		}
 	}
