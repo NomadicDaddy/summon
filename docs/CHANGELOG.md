@@ -34,6 +34,13 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   and Wren, each with a status line, working on the same task app. It runs 89 seconds and ends on
   Otto's ship line.
 
+## [1.3.4] - 2026-12-15
+
+### Fixed
+
+- Release checks flag unquoted account mentions and raw HTML, including comments, anywhere in the
+  changelog. The error identifies the source line. Put example mentions in inline code.
+
 ## [1.3.3] - 2026-12-14
 
 ### Fixed
