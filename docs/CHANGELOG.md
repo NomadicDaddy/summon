@@ -390,10 +390,10 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 - Collapse others' posts, a switch in the Team Room header. While it's on, a teammate's or the
   CLI's post addressed only to other teammates folds to its header line and the names it's
-  addressed to, such as "→ @carl". Clicking a folded post opens it, and its "→" control folds it
+  addressed to, such as "→ `@carl`". Clicking a folded post opens it, and its "→" control folds it
   again. Posts with no mention stay open, as do your own posts, questions and approvals, "for
-  you" posts, replies to your posts, and any post naming @operator, @phillip, @all, @online or
-  @offline anywhere, even inside code or a quote. A teammate is an addressee only when named
+  you" posts, replies to your posts, and any post naming `@operator`, `@phillip`, `@all`, `@online` or
+  `@offline` anywhere, even inside code or a quote. A teammate is an addressee only when named
   outside code and quotes, as elsewhere in Summon, so a teammate's name quoted in a post doesn't
   fold it. A pressed thumbs-up stays visible on a folded post. The window remembers the switch
   across restarts.
