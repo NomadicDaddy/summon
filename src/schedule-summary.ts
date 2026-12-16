@@ -16,6 +16,10 @@ const localTime = (time: number): string => {
 /** Shared diagnosis for the own-work view, schedule CLI and existing rest gate. */
 export function summarizeSchedules(state: State, now = Date.now()) {
 	const unfinished = state.runs.filter((run) => !['complete', 'failed'].includes(run.status));
+	const scheduleIds = new Set(state.schedules.map(({ id }) => id));
+	const retained = state.runs
+		.filter((run) => !scheduleIds.has(run.scheduleId))
+		.sort((a, b) => b.updatedAt - a.updatedAt);
 	const due = state.schedules.filter((schedule) => schedule.enabled && schedule.nextDueAt <= now);
 	const next = state.schedules
 		.filter((item) => item.enabled && item.nextDueAt > now)
@@ -28,6 +32,7 @@ export function summarizeSchedules(state: State, now = Date.now()) {
 			due: due.length,
 			next: next.length,
 			paused: paused.length,
+			retained: retained.length,
 		},
 		limitPerSection: LIMIT,
 		inspectAll: 'summon --schedule list',
@@ -63,6 +68,16 @@ export function summarizeSchedules(state: State, now = Date.now()) {
 			dueLocal: localTime(nextDueAt),
 		})),
 		paused: paused.slice(0, LIMIT).map(({ id, owner, title }) => ({ id, owner, title })),
+		retained: retained
+			.slice(0, LIMIT)
+			.map(({ id, scheduleId, owner, title, status, updatedAt }) => ({
+				id,
+				scheduleId,
+				owner,
+				title,
+				status,
+				updatedAt,
+			})),
 	};
 }
 

@@ -110,6 +110,23 @@ export async function enableSchedule(id: string, enabled: boolean): Promise<void
 	});
 }
 
+export async function deleteSchedule(id: string): Promise<void> {
+	z.uuid().parse(id);
+	await locked(`${path()}.lock`, async () => {
+		const state = await read();
+		const index = state.schedules.findIndex((item) => item.id === id);
+		const item = state.schedules[index];
+		if (!item) throw new Error('Unknown schedule.');
+		if (process.env.SUMMON_AGENT && currentAgent() !== item.owner)
+			throw new Error('Only the owner or operator may manage this schedule.');
+		const unfinished = state.runs.find((run) => run.scheduleId === id && !finished(run));
+		if (unfinished)
+			throw new Error(`Scheduled run ${unfinished.id} must be completed or failed first.`);
+		state.schedules.splice(index, 1);
+		await save(state);
+	});
+}
+
 /** Change future instructions only; compare and write under the dispatch/state lock. */
 export async function updateSchedulePrompt(id: string, input: unknown): Promise<void> {
 	const value = z

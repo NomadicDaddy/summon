@@ -18,7 +18,12 @@ summon --schedule create ($job | ConvertTo-Json -Compress)
 summon --schedule list
 summon --schedule pause <schedule-id>
 summon --schedule resume <schedule-id>
+summon --schedule delete <schedule-id>
 ```
+
+The owner or the operator can delete a schedule after all of its runs are complete or failed.
+Its run history remains available in `--schedule list` and `--schedule run <run-id>`.
+`--schedule summary` shows up to 20 recent runs whose schedules were deleted.
 
 To change only future instructions, read the current prompt with `--schedule list`, then use
 `summon --schedule update-prompt <schedule-id> <json>`. The JSON contains exactly

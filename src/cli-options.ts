@@ -162,9 +162,10 @@ Board (does not launch a session):
 Schedules (agents manage their own; operator manages all):
   summon --rest ready|cancel|status  agent confirms readiness; operator stops via Zzz
   summon --schedule list
-  summon --schedule summary         Compact due/deferred/unfinished view; no dispatch.
+  summon --schedule summary         Compact schedule and retained-run view; no dispatch.
   summon --schedule create <json>   owner, title, everyMinutes, prompt; agents own jobs only
   summon --schedule pause|resume <id>
+  summon --schedule delete <id>       Remove a schedule, keeping its completed and failed runs
   summon --schedule update-prompt <id> <json>  expectedPrompt, prompt; compare before saving
                     Or replace <json> with --body-file <UTF-8-json-path>.
   summon --schedule run <run-id>

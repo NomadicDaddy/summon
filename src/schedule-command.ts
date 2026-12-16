@@ -2,6 +2,7 @@ import { messageBodyArgs } from './message-body-file.ts';
 import { summarizeSchedules } from './schedule-summary.ts';
 import {
 	createSchedule,
+	deleteSchedule,
 	enableSchedule,
 	finishScheduledRun,
 	listSchedules,
@@ -28,11 +29,14 @@ export async function scheduleCommand(args: string[]): Promise<void> {
 	} else if ((action === 'pause' || action === 'resume') && id && args.length === 2) {
 		await enableSchedule(id, action === 'resume');
 		console.log('Schedule updated. Pending runs are not cancelled.');
+	} else if (action === 'delete' && id && args.length === 2) {
+		await deleteSchedule(id);
+		console.log('Schedule deleted. Its runs were kept.');
 	} else if ((action === 'complete' || action === 'fail') && id && result && args.length === 3) {
 		await finishScheduledRun(id, action === 'complete' ? 'complete' : 'failed', result);
 		console.log('Scheduled run resolved.');
 	} else
 		throw new Error(
-			'Usage: summon --schedule list|summary | create <json> | update-prompt <id> <json>|--body-file <UTF-8-json-path> | run <id> | pause|resume <id> | complete|fail <run-id> <evidence>',
+			'Usage: summon --schedule list|summary | create <json> | update-prompt <id> <json>|--body-file <UTF-8-json-path> | run <id> | pause|resume|delete <id> | complete|fail <run-id> <evidence>',
 		);
 }

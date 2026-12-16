@@ -34,6 +34,14 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   and Wren, each with a status line, working on the same task app. It runs 89 seconds and ends on
   Otto's ship line.
 
+## [1.3.8] - 2026-12-16
+
+### Added
+
+- A schedule's owner or the operator can delete it with `summon --schedule delete <id>`. Deletion
+  requires every run to be finished and keeps the run history. The schedule summary shows recent
+  runs from deleted schedules.
+
 ## [1.3.7] - 2026-12-15
 
 ### Changed

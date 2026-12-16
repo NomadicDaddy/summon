@@ -26,6 +26,10 @@ teammates in a new team; use **Add your first teammate**, save the profile, then
 **Start &lt;name&gt;** in the welcome pane or **Summon** in the toolbar.
 See [getting started](docs/getting-started.md) for the complete first-use procedure and recovery.
 
+[Schedules](docs/reference/schedules.md) run recurring teammate tasks. Their owner or the operator
+can use `summon --schedule delete <id>` to remove a schedule once its runs are finished. Its run
+history remains available.
+
 Steward handles existing hand-run slot grants through cutover. For Board-ranked grants, verify
 the current grant and acquire the named slot before starting work. See the
 [Team Window slot procedure](docs/reference/team-window.md).
