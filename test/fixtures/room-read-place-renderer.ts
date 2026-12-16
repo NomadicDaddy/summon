@@ -17,6 +17,15 @@ if (localStorage.getItem('room-read-place:default') === null)
 		'room-read-place:default',
 		JSON.stringify({ readThrough: 100, leftAt: 120 }),
 	);
+const completedUnread = new Map<number, number>();
+let heldUnread:
+	| {
+			after: number;
+			entered: boolean;
+			gate: { promise: Promise<undefined>; resolve: (value: undefined) => void };
+	  }
+	| undefined;
+
 const bridge = {
 	roomTail: () => Promise.resolve(150),
 	// With `readDelay` set, each read waits that long and `readInFlight` is true meanwhile, so the
@@ -49,9 +58,14 @@ const bridge = {
 	// With `unreadDelay` set, each unread query answers that late, so the test can land a second
 	// post while the first one's query is still in flight. The answer reflects the moment it lands.
 	roomUnread: async (after: number) => {
+		if (heldUnread?.after === after && !heldUnread.entered) {
+			heldUnread.entered = true;
+			await heldUnread.gate.promise;
+		}
 		const control = window as unknown as { unreadDelay?: number };
 		if (control.unreadDelay)
 			await new Promise((resolve) => setTimeout(resolve, control.unreadDelay));
+		completedUnread.set(after, (completedUnread.get(after) ?? 0) + 1);
 		return {
 			firstUnread: after < events.length ? after + 1 : null,
 			unread: Math.max(0, events.length - after),
@@ -76,7 +90,21 @@ const post = (own = false): number => {
 	});
 	return id;
 };
-Object.assign(window, { team: bridge, roomFixturePost: post });
+Object.assign(window, {
+	team: bridge,
+	roomFixturePost: post,
+	roomFixtureHoldUnread(after: number): void {
+		if (heldUnread) throw new Error('An unread barrier is already armed.');
+		heldUnread = { after, entered: false, gate: Promise.withResolvers<undefined>() };
+	},
+	roomFixtureUnreadHeld: () => heldUnread?.entered === true,
+	roomFixtureReleaseUnread(): void {
+		if (!heldUnread?.entered) throw new Error('No unread query has reached the barrier.');
+		heldUnread.gate.resolve(undefined);
+		heldUnread = undefined;
+	},
+	roomFixtureUnreadCompleted: (after: number) => completedUnread.get(after) ?? 0,
+});
 const update = setupRoom();
 // Switches the Window to another team's Room place, as a team change in the Window would.
 const selectTeam = (team: string | undefined): void => {

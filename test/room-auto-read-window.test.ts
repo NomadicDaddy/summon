@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { copyFile, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,13 +49,15 @@ test('Room reading advances the read marker under its stated conditions', async 
 		);
 		const env = { ...process.env };
 		delete env.ELECTRON_RUN_AS_NODE;
+		const spawnFixture = (output: string, args: readonly string[] = []) =>
+			Bun.spawn([executable, join(root, 'room-auto-read-electron.mjs'), output, ...args], {
+				env,
+				stdout: Bun.file(join(output, 'stdout.txt')),
+				stderr: Bun.file(join(output, 'stderr.txt')),
+				windowsHide: true,
+			});
 		const spawnedAt = performance.now();
-		const child = Bun.spawn([executable, join(root, 'room-auto-read-electron.mjs'), root], {
-			env,
-			stdout: Bun.file(join(root, 'stdout.txt')),
-			stderr: Bun.file(join(root, 'stderr.txt')),
-			windowsHide: true,
-		});
+		const child = spawnFixture(root);
 		try {
 			const code = await waitForReadyChild(
 				child,
@@ -74,6 +76,8 @@ test('Room reading advances the read marker under its stated conditions', async 
 				error: '',
 				stderr: '',
 			});
+			const progress = await readFile(join(root, 'progress.txt'), 'utf8');
+			console.info(`Room auto-read work phases:\n${progress.trimEnd()}`);
 			const steps = JSON.parse(await Bun.file(join(root, 'result.json')).text()) as {
 				closed: number;
 				unfocused: number;
@@ -116,7 +120,29 @@ test('Room reading advances the read marker under its stated conditions', async 
 			child.kill();
 			await child.exited;
 		}
+		const stallRoot = join(root, 'stall');
+		await mkdir(stallRoot);
+		const stallStarted = performance.now();
+		const stalled = spawnFixture(stallRoot, [root, '--stall-after-ready']);
+		try {
+			const failure: unknown = await waitForReadyChild(
+				stalled,
+				stallRoot,
+				'Room auto-read stall',
+				30_000,
+				1_000,
+				stallStarted,
+			).catch((cause: unknown) => cause);
+			expect(failure).toBeInstanceOf(Error);
+			expect(String(failure)).toMatch(
+				/work after readiness .*Last progress: \d+ ms controlled stall/u,
+			);
+			expect(stalled.exitCode !== null || stalled.signalCode !== null).toBe(true);
+		} finally {
+			stalled.kill();
+			await stalled.exited;
+		}
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
-}, 90000);
+}, 120_000);

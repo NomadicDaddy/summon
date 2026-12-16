@@ -2,11 +2,12 @@
 // in a disposable Electron window. The renderer starts with the marker at #100, 450 posts, and
 // `window.roomAttend` standing in for the Window's focus and visibility.
 import { app, BrowserWindow } from 'electron';
-import { writeFile } from 'node:fs/promises';
+import { appendFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-const [root] = process.argv.slice(2);
+const [root, assetDir, mode] = process.argv.slice(2);
 if (!root) throw new Error('Fixture root required.');
+const assets = assetDir ?? root;
 app.setPath('userData', join(root, 'profile'));
 app.disableHardwareAcceleration();
 
@@ -33,7 +34,12 @@ void app.whenReady().then(async () => {
 		run<number | null>(
 			"JSON.parse(localStorage.getItem('room-read-place:default') ?? '{}').readThrough ?? null",
 		);
-	const progress = (step: string): Promise<void> => writeFile(join(root, 'progress.txt'), step);
+	let readyAt = performance.now();
+	const progress = (step: string): Promise<void> =>
+		appendFile(
+			join(root, 'progress.txt'),
+			`${Math.ceil(performance.now() - readyAt)} ms ${step}\n`,
+		);
 	const scrollTo = (expression: string): Promise<void> =>
 		run(
 			`(() => { const m = document.getElementById('room-messages'); m.scrollTop = ${expression}; })()`,
@@ -48,10 +54,14 @@ void app.whenReady().then(async () => {
 		})()`);
 	const steps: Record<string, unknown> = {};
 	try {
-		await window.loadFile(join(root, 'index.html'));
+		await window.loadFile(join(assets, 'index.html'));
 		await until("document.title === 'ROOM_PLACE_READY'", 'renderer ready');
 		await until("document.querySelectorAll('#room-messages article').length === 300", 'posts');
+		readyAt = performance.now();
+		await progress('room renderer loaded');
+		if (mode === '--stall-after-ready') await progress('controlled stall');
 		await writeFile(join(root, 'ready'), 'room renderer loaded');
+		if (mode === '--stall-after-ready') await new Promise<never>(() => undefined);
 
 		// 1. Room closed, Window attending: nothing is read.
 		await run('window.roomAttend = true');
@@ -244,19 +254,27 @@ void app.whenReady().then(async () => {
 			`JSON.parse(localStorage.getItem('room-read-place:default')).readThrough === ${String(switchedOwn)}`,
 			'caught up before queue',
 		);
-		await run('window.unreadDelay = 3000');
+		await progress('queued switch caught up');
+		await run(`window.roomFixtureHoldUnread(${String(switchedOwn)})`);
 		const queuedFirst = await run<number>('window.roomFixturePost(true)');
-		await until(`!!document.getElementById('room-message-${String(queuedFirst)}')`, 'queue 1');
+		await until('window.roomFixtureUnreadHeld()', 'first queued unread query held');
 		const queuedSecond = await run<number>('window.roomFixturePost(true)');
 		await until(`!!document.getElementById('room-message-${String(queuedSecond)}')`, 'queue 2');
+		await progress('queued switch second post rendered');
 		await run(
 			`localStorage.setItem('room-read-place:named:other', JSON.stringify({ readThrough: ${String(queuedFirst)}, leftAt: null }))`,
 		);
+		const completed = `window.roomFixtureUnreadCompleted(${String(queuedFirst)})`;
+		const beforeSwitch = await run<number>(completed);
 		await run("window.roomFixtureTeam('other')");
-		// The first batch's query is still out; later queries answer at once, so the queued batch
-		// runs (or is dropped) within the wait instead of after it.
-		await run('window.unreadDelay = 0');
-		await delay(5000);
+		await until(`${completed} === ${String(beforeSwitch + 1)}`, 'new team initially synced');
+		await progress('queued switch initial sync complete');
+		await run('window.roomFixtureReleaseUnread()');
+		// The stale in-flight batch and the queued batch each sync the new team without marking it.
+		await until(
+			`${completed} === ${String(beforeSwitch + 3)}`,
+			'both batches settled after switch',
+		);
 		const queuedOther = await run<string>(
 			"JSON.stringify(JSON.parse(localStorage.getItem('room-read-place:named:other')).readThrough)",
 		);
@@ -278,7 +296,7 @@ void app.whenReady().then(async () => {
 		await run(
 			"localStorage.setItem('room-read-place:default', JSON.stringify({ readThrough: null, leftAt: null }))",
 		);
-		await window.loadFile(join(root, 'index.html'));
+		await window.loadFile(join(assets, 'index.html'));
 		await until("document.title === 'ROOM_PLACE_READY'", 'renderer reloaded');
 		await until("document.querySelectorAll('#room-messages article').length === 300", 'posts');
 		await run('window.roomAttend = true');
@@ -305,6 +323,7 @@ void app.whenReady().then(async () => {
 			'no-marker bottom read',
 		);
 		steps.noMarkerBottom = await marker();
+		await progress('no-marker case complete');
 		await writeFile(join(root, 'result.json'), JSON.stringify(steps));
 	} catch (cause: unknown) {
 		await writeFile(join(root, 'error.txt'), `${String(cause)} ${JSON.stringify(steps)}`);
