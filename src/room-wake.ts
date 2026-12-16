@@ -86,6 +86,19 @@ export function addressedToStopped(
 	);
 }
 
+/** Explicitly addressed work, including replies, for running or stopped seats. */
+export function roomWorkAddresses(
+	event: WakeEvent,
+	name: string,
+	ownIds: ReadonlySet<number>,
+	stopped = false,
+): boolean {
+	return (
+		(event.replyTo !== null && ownIds.has(event.replyTo)) ||
+		(stopped ? addressedToStopped(event, name) : addressedTo(event, name))
+	);
+}
+
 /**
  * A burst is delivered once it has stopped, not once per message in it.
  *
@@ -202,8 +215,7 @@ export function roomWakeCauses<T extends WakeEvent>(
 		(event) =>
 			event.sender.kind === 'user' ||
 			event.sender.kind === 'cli' ||
-			(event.replyTo !== null && ownIds.has(event.replyTo)) ||
-			addressedTo(event, name),
+			roomWorkAddresses(event, name, ownIds),
 	);
 }
 

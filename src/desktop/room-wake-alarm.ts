@@ -11,7 +11,7 @@ import { cachedLocalEvents } from '../local-room.ts';
 import { atomicWrite, optionalText } from '../mail-files.ts';
 import { sendMessage } from '../mailbox.ts';
 import { idleTurnEvidence } from '../provider-turn.ts';
-import { roomWakeImmediate } from '../room-wake.ts';
+import { roomWakeImmediate, roomWorkAddresses } from '../room-wake.ts';
 import { appendRuntimeFault, readRuntimeFaults } from '../runtime-faults.ts';
 import { readRoomWakeFaultRecipient } from '../team-settings.ts';
 import { teamWindowRuntime } from '../team-startup.ts';
@@ -55,6 +55,7 @@ async function inspect(
 	slug: string,
 	events: Awaited<ReturnType<typeof cachedLocalEvents>>,
 	now: number,
+	paused: boolean,
 ) {
 	const nonce = session.launch.nonce;
 	const committed = await wakeRoomReadThrough(slug);
@@ -68,7 +69,7 @@ async function inspect(
 			event.id > committed &&
 			event.source === 'local' &&
 			!own.has(event.id) &&
-			roomWakeImmediate(slug, [event], own),
+			(paused ? roomWorkAddresses(event, slug, own) : roomWakeImmediate(slug, [event], own)),
 	);
 	if (!oldest || now - Date.parse(oldest.at) < ageMs) return;
 	const [delivery, packet, decision] = await Promise.all([
@@ -174,13 +175,16 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 				continue;
 			const observed =
 				inventory &&
-				(await inspect(session, slug, inventory[1], now).catch(() => undefined));
+				(await inspect(session, slug, inventory[1], now, pause !== undefined).catch(
+					() => undefined,
+				));
 			if (!observed) continue;
 			if (
 				closing() ||
 				team.sessions.get(slug) !== session ||
 				(await readActivity(slug))?.updatedAt !== activity.updatedAt ||
-				(await wakeRoomReadThrough(slug)) >= observed.target
+				(await wakeRoomReadThrough(slug)) >= observed.target ||
+				(await automaticNoticeSuppression(slug)) !== pause
 			)
 				continue;
 			let pending = active.get(slug);

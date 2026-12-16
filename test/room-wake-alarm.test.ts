@@ -12,9 +12,10 @@ import { initializeActivity } from '../src/agent-activity.ts';
 import { checkpointHash } from '../src/checkpoint-package-model.ts';
 import { createRoomWakeAlarm } from '../src/desktop/room-wake-alarm.ts';
 import { readHeadDown, saveHeadDown, sessionHeartbeat } from '../src/head-down-model.ts';
-import { localEvents, localRoomPath } from '../src/local-room.ts';
+import { appendLocalEvent, localEvents, localRoomPath } from '../src/local-room.ts';
 import { atomicWrite, locked } from '../src/mail-files.ts';
 import { pendingMessages, sendMessage } from '../src/mailbox.ts';
+import { readRest } from '../src/rest.ts';
 import { readRuntimeFaults } from '../src/runtime-faults.ts';
 import { currentSlotRequest, slotGrantFile } from '../src/slot-grant.ts';
 import { newRecord } from '../src/store.ts';
@@ -48,7 +49,7 @@ test('the Window alarms under head-down and releases delivery after three observ
 	const { nonce } = seat.launch;
 	await initializeActivity('alpha', nonce);
 	await sessionHeartbeat('alpha', nonce);
-	const target = await operatorPost('Work waiting during head-down.');
+	const target = await operatorPost('@alpha Work waiting during head-down.');
 	const request = {
 		id: randomUUID(),
 		phase: 'active' as const,
@@ -119,16 +120,26 @@ test('the Window alarms for an idle resting seat without sending input', async (
 	await writeRestTurn(fixture.records, 'claude', 'alpha', nonce, 'idle');
 	const rest = await fixture.run(['--rest', 'ready'], 'alpha', { SUMMON_NONCE: nonce });
 	expect(rest.code).toBe(0);
-	const target = await operatorPost('Work waiting during rest.');
+	const confirmation = await readRest('alpha');
+	const unrelated = await operatorPost('@steward everything on track and free of blockers?');
 	const shown: TeamEvent[] = [];
 	const scan = createRoomWakeAlarm(team, (event) => shown.push(event));
-	await scan(() => Promise.resolve([seat.agent]), Date.parse(target.at) + 16 * 60_000);
+	const agents = () => Promise.resolve([seat.agent]);
+	await scan(agents, Date.parse(unrelated.at) + 16 * 60_000);
+	expect(shown).toEqual([]);
+	const target = await operatorPost('@alpha Work waiting during rest.');
+	// A busy rest lock keeps delivery suppressed until the confirmation can be rechecked.
+	await locked(join(fixture.records, 'runtime/alpha/rest.json.lock'), () =>
+		scan(agents, Date.parse(target.at) + 17 * 60_000),
+	);
 	expect(shown).toHaveLength(1);
 	const alarm = shown[0];
 	if (alarm?.type !== 'error') throw new Error('Expected a Window alarm.');
 	expect(alarm.message).toContain('held while they rest');
+	expect(alarm.message).toContain(`#${target.id}`);
 	expect(inputs).toEqual([]);
-});
+	expect(await readRest('alpha')).toEqual(confirmation);
+}, 20_000);
 
 test('the same Window episode updates as covering delivery and checkpoint evidence arrive', async () => {
 	const { team } = terminalHarness();
@@ -222,7 +233,12 @@ test('the Window alerts for the oldest unread Room target and replays a pending 
 	await initializeActivity('alpha', nonce);
 	const first = await operatorPost('PRIVATE_ROOM_BODY');
 	await readRoomThrough(first.id);
-	const target = await operatorPost('PRIVATE_OLDEST_WAITING_BODY');
+	const target = await appendLocalEvent({
+		sender: { kind: 'cli', id: 'Summon' },
+		text: 'PRIVATE_OLDEST_WAITING_BODY',
+		replyTo: null,
+		source: 'local',
+	});
 	await atomicWrite(
 		join(fixture.records, 'runtime/alpha', `${nonce}-room.notice`),
 		JSON.stringify({

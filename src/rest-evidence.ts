@@ -10,7 +10,7 @@ import { header, statePath } from './mail-read.ts';
 import { mailboxPath, pendingMessages } from './mailbox.ts';
 import { retainedFileNames, retainedText } from './retained-files.ts';
 import { localCursorPath, roomCursor } from './room-cursor.ts';
-import { addressedTo, addressedToStopped } from './room-wake.ts';
+import { roomWorkAddresses } from './room-wake.ts';
 import { scheduledRestReason } from './schedule-summary.ts';
 import { restSchedules } from './schedules.ts';
 
@@ -80,8 +80,7 @@ export async function restEvidence(
 		(event) =>
 			event.id > after &&
 			!(event.sender.kind === 'agent' && event.sender.id === name) &&
-			((stopped ? addressedToStopped(event, name) : addressedTo(event, name)) ||
-				(event.replyTo !== null && own.has(event.replyTo))),
+			roomWorkAddresses(event, name, own, stopped),
 	);
 	mark('roomMs');
 	let headerMs = 0;
