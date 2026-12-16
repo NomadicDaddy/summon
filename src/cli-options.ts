@@ -90,8 +90,8 @@ Team window and local conversation:
   summon --registration edit <name> --revision <sha256> [--expertise-file <path> | --clear-expertise]
       [--domain-file <path> | --clear-domain] [--decision <room-id>]
                           Operator or PM: change only another teammate's expertise/domain from UTF-8
-                          files. A PM first posts the exact edit with request (same flags, no
-                          --decision), then cites the operator's Yes as --decision. Launches nothing.
+                          files. A PM without a registration-text grant needs the operator's Yes
+                          for the exact edit, cited as --decision. Launches nothing.
   summon --hibernate <name>         Operator: persist dormancy, retain the session.
   summon --unhibernate <name>       Operator: allow work and pending delivery again.
 
@@ -105,8 +105,8 @@ Options:
   --expertise <text>      What this name knows and is for
   --domain <text>         What this name is the primary for
                           For a registered name these edit text only and launch nothing: add
-                          --revision <sha256> from --registration show; a PM adds --decision <id>
-                          (see --registration request). New names: operator registration as before.
+                          --revision <sha256> from --registration show. A PM without a grant adds
+                          --decision <id> (see --registration request). New names: operator only.
   --cwd <path>            Set or replace the session working directory
   --same-window           Run here instead of opening a new window
   --new-window            Open a separate window instead of joining the Windows team window

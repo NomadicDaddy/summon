@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -12,6 +13,49 @@ beforeEach(async () => {
 });
 afterEach(async () => {
 	await fixture.dispose();
+});
+
+test('the granted PM CLI edits registration text without an approval or launch', async () => {
+	await fixture.seed('codex');
+	const actor = { SUMMON_AGENT: 'steward', SUMMON_NONCE: 'current-pm-launch' };
+	const runtime = join(fixture.records, 'runtime');
+	await mkdir(join(runtime, 'steward'), { recursive: true });
+	await writeFile(
+		join(fixture.records, 'steward.json'),
+		JSON.stringify({ ...newRecord('Steward', fixture.project, 'codex'), memberType: 'pm' }),
+	);
+	await writeFile(
+		join(runtime, 'steward', 'activity.json'),
+		JSON.stringify({
+			nonce: actor.SUMMON_NONCE,
+			state: 'idle',
+			updatedAt: new Date().toISOString(),
+			workingOn: '',
+		}),
+	);
+	const grant = randomUUID();
+	await writeFile(
+		join(runtime, 'registration-text-grants.json'),
+		JSON.stringify({ steward: grant }),
+	);
+	const shown = await fixture.invoke(['--registration', 'show', 'member'], actor);
+	expect(shown.code).toBe(0);
+	const { revision } = JSON.parse(shown.stdout) as { revision: string };
+	const path = join(fixture.root, 'domain.txt');
+	await writeFile(path, 'Delegated registration domain');
+	const before = await readdir(fixture.records);
+	const edit = await fixture.invoke(
+		['--registration', 'edit', 'member', '--revision', revision, '--domain-file', path],
+		actor,
+	);
+	expect(edit.stderr).toBe('');
+	expect(edit.code).toBe(0);
+	expect(edit.launches).toEqual([]);
+	expect(edit.stdout).toContain(`registration-text grant ${grant}`);
+	expect((await fixture.saved()).domain).toBe('Delegated registration domain');
+	expect((await readdir(fixture.records)).filter((file) => !before.includes(file))).toEqual([
+		'audit',
+	]);
 });
 
 test.each(providers)(

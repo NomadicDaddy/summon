@@ -49,6 +49,8 @@ const bridge: TeamBridge = {
 		ipcRenderer.invoke('team:head-down-end', slug, id, reason) as Promise<void>,
 	headDownDelegate: (slug, enabled) =>
 		ipcRenderer.invoke('team:head-down-delegate', slug, enabled) as Promise<void>,
+	registrationTextDelegation: (slug, enabled) =>
+		ipcRenderer.invoke('team:registration-text-delegation', slug, enabled) as Promise<boolean>,
 	cliStatus: () => ipcRenderer.invoke('team:cli-status') as Promise<CliStatus[]>,
 	runtimePrerequisites: () =>
 		ipcRenderer.invoke('team:runtime-prerequisites') as Promise<RuntimePrerequisiteStatus[]>,

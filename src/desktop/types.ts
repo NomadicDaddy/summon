@@ -157,6 +157,7 @@ export interface TeamBridge {
 	headDownDecision: (slug: string, id: string, approve: boolean) => Promise<void>;
 	headDownEnd: (slug: string, id: string, reason: string) => Promise<void>;
 	headDownDelegate: (slug: string, enabled: boolean) => Promise<void>;
+	registrationTextDelegation: (slug: string, enabled?: boolean) => Promise<boolean>;
 	cliStatus: () => Promise<CliStatus[]>;
 	runtimePrerequisites: () => Promise<RuntimePrerequisiteStatus[]>;
 	installedProviders: () => Promise<Provider[]>;

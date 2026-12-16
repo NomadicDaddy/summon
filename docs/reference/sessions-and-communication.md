@@ -369,7 +369,7 @@ summon --registration show jimmy
 summon --registration edit jimmy --revision <revision> --domain-file ./domain.txt
 summon --registration edit jimmy --revision <revision> --expertise-file ./expertise.txt --clear-domain
 
-# A PM first posts the exact edit for the operator's approval, then edits citing the Yes.
+# A PM without a grant first requests approval, then edits citing the Yes.
 summon --registration request jimmy --revision <revision> --domain-file ./domain.txt
 summon --registration edit jimmy --revision <revision> --domain-file ./domain.txt --decision <id of the Yes>
 
@@ -387,7 +387,11 @@ summon --registration audit jimmy
 - The caller is the operator's terminal, or the current launch of a session registered as PM.
   Ordinary teammates, an earlier launch of the PM, and a missing session identity are refused.
   This is Summon's usual session identity, not OS authentication.
-- A PM edit takes three steps: request, approve, edit.
+- In **Team Maintenance**, select a registered PM and turn on **Allow registration text edits**
+  to let that PM edit existing teammates without per-edit approval. The setting starts off for
+  every team. Turning it off takes effect for subsequent edits, and removing or archiving the PM
+  removes the grant. If the PM supplies `--decision`, Summon still validates that exact approval.
+- Without the setting, a PM edit takes three steps: request, approve, edit.
     - **Request.** `summon --registration request` takes the same name and flags as `edit`, without
       `--decision`. It checks them exactly as `edit` would. It then posts an operator approval in the
       Team Room, posted by the PM. The approval names the teammate and shows each changed field's
@@ -410,8 +414,8 @@ summon --registration audit jimmy
     the same teammate, a tag line added to other prose, a request posted by a peer or another PM, a
     tag for other text or another teammate, and a missing or altered proposal file.
 
-- A teammate's name in the approval text is never enough, and there is no standing delegation:
-  each edit needs its own approval.
+- A teammate's name in approval text does not confer authority. Summon checks the PM's current
+  launch and grant when it writes the edit.
 - The operator edits without a decision and does not use `request`. A decision the operator does
   give is checked the same way. A decision is recorded exactly as given.
 - PM targets, the PM itself included, are refused. The operator can edit the PM's optional
@@ -421,7 +425,7 @@ summon --registration audit jimmy
   update rereads the record under its lock, so session changes made at the same time are kept.
 - The audit log is `audit/registration-text.jsonl` under the summon home, and it is append-only.
   It records each edit as intent and then commit:
-    - An `intent` line comes first. It holds the id, actor, time, target, decision, and the old and
+    - An `intent` line comes first. It holds the id, actor, time, target, decision or grant ID, and the old and
       new sha256 of each changed field. If it cannot be written, the record is not changed and the
       command fails.
     - The record is written next.

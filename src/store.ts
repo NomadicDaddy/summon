@@ -167,12 +167,14 @@ export async function saveAgent(
  * the registration-text audit entry; a throw leaves the record unwritten.
  * @param progress Filled by the write itself, so a caller can tell a completed write from a failed
  * one even when releasing the lock afterwards throws.
+ * @param commit Optional authority check around the write, still under the record lock.
  */
 export async function updateAgentRecord(
 	slug: string,
 	update: (record: AgentRecord) => Promise<void> | void,
 	progress?: WriteProgress,
 	signal?: AbortSignal,
+	commit: (write: () => Promise<void>) => Promise<void> = (write) => write(),
 ): Promise<void> {
 	await locked(
 		`${recordPath(slug)}.write-lock`,
@@ -190,7 +192,7 @@ export async function updateAgentRecord(
 				record.memberType = memberType;
 				record.canStopResting = canStopResting;
 			}
-			await writeAgent(slug, record, progress);
+			await commit(() => writeAgent(slug, record, progress));
 		},
 		undefined,
 		signal,

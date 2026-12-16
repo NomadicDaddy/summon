@@ -22,6 +22,7 @@ import {
 	USAGE,
 } from './registration-input.ts';
 import { requestApproval } from './registration-request.ts';
+import { authorizedRegistrationEdit, commitRegistrationEdit } from './registration-text-access.ts';
 import { loadAgent, slugFor, updateAgentRecord } from './store.ts';
 
 async function show(name: string): Promise<void> {
@@ -55,7 +56,7 @@ const message = (error: unknown): string =>
  * and leaves the intent unresolved. A failed `applied` marker leaves the edit for hash
  * reconciliation. Success is reported only when the intent, the record and the marker all landed.
  */
-async function edit(actor: string, request: Request): Promise<void> {
+async function edit(actor: string, request: Request, grant?: string): Promise<void> {
 	// Written inside the update callback; an object so the compiler does not narrow them to their
 	// initial values across that closure.
 	const state: { intent?: IntentEntry; result?: Result } = {};
@@ -91,6 +92,7 @@ async function edit(actor: string, request: Request): Promise<void> {
 					actor,
 					target: request.target,
 					decision: request.decision ?? null,
+					...(grant === undefined ? {} : { grant }),
 					changes,
 				};
 				try {
@@ -112,6 +114,8 @@ async function edit(actor: string, request: Request): Promise<void> {
 				};
 			},
 			write,
+			undefined,
+			(commit) => commitRegistrationEdit(actor, write, commit),
 		);
 	} catch (error: unknown) {
 		const { intent, result } = state;
@@ -183,11 +187,17 @@ function report(entry: IntentEntry, result: Result): void {
 	}
 	lines.push(
 		`Revision: ${result.revision}`,
-		`Audit entry ${entry.id}; decision ${entry.decision ? `Team Room #${entry.decision}` : 'none (operator’s own edit)'}.`,
+		`Audit entry ${entry.id}; ${authorizationLabel(entry)}.`,
 		`The new text reaches future startup prompts: ${result.name}'s own next launch, and the roster other sessions read when they next launch. Running sessions keep their existing context until they restart.`,
 		'No session was launched, woken or stopped.',
 	);
 	console.log(lines.join('\n'));
+}
+
+function authorizationLabel(entry: IntentEntry): string {
+	if (entry.decision) return `decision Team Room #${entry.decision}`;
+	if (entry.grant) return `registration-text grant ${entry.grant}`;
+	return 'decision none (operator’s own edit)';
 }
 
 /**
@@ -217,17 +227,15 @@ export async function registrationCommand(args: string[]): Promise<void> {
 
 /** Every edit, whichever spelling asked for it: decision, target and PM checks, then edit. */
 async function checkedEdit(actor: string, request: Request): Promise<void> {
-	if (actor !== 'operator' && !request.decision)
-		throw new Error(
-			'A PM edit needs --decision <room-id>: the operator’s Yes to the approval that summon --registration request posted for this exact edit.',
-		);
 	const target = await loadAgent(request.target);
 	if (!target) throw new Error(`No stored agent named ${request.target}.`);
 	refusePm(target);
 	// The operator may omit a decision; one that is given must be just as real as a PM's.
 	if (request.decision !== undefined)
 		await operatorDecision(request.decision, request, actor, target.name);
-	await edit(actor, request);
+	await authorizedRegistrationEdit(actor, request.decision, (grant) =>
+		edit(actor, request, grant),
+	);
 }
 
 /**

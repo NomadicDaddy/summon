@@ -34,6 +34,14 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   and Wren, each with a status line, working on the same task app. It runs 89 seconds and ends on
   Otto's ship line.
 
+## [1.3.9] - 2026-12-16
+
+### Added
+
+- Team Maintenance can grant a registered project manager permission to edit teammates’
+  expertise and domain. Each delegated edit checks the profile revision and logs the grant that
+  allowed it.
+
 ## [1.3.8] - 2026-12-16
 
 ### Added

@@ -23,6 +23,7 @@ import { setupProviderBehaviour } from './provider-behaviour.ts';
 import { kiloProfile, savedText, savingProfile, setupProviderFields } from './provider-fields.ts';
 import { providerLabels } from './provider-labels.ts';
 import { setupProviderSetup } from './provider-setup-view.ts';
+import { setupRegistrationTextSetting } from './registration-text-setting.ts';
 import { blankProfile } from './starter-notes.ts';
 import { setupTeammateGallery } from './teammate-gallery.ts';
 
@@ -93,6 +94,7 @@ export function setupMaintenance(
 	});
 	let snapshot: TeamSnapshot = { agents: [], selected: '' };
 	let existing: string | null = null;
+	const registrationText = setupRegistrationTextSetting(get, (work) => void run(work));
 	const busy = maintenanceBusy(get('maint-save') as HTMLButtonElement, select, teamSettings);
 	let generation = 0;
 	let saved = '';
@@ -117,13 +119,14 @@ export function setupMaintenance(
 		},
 	});
 	const { coverOptions } = profileControls;
-	const fill = (profile: TeamProfile): void => {
+	const fill = async (profile: TeamProfile): Promise<void> => {
 		profileControls.fill(profile);
 		get('maint-removal').hidden = existing === null;
 		for (const id of ['maint-usage-heading', 'maint-usage-refresh', 'maint-usage'])
 			get(id).hidden = existing === null;
 		(get('maint-confirm') as HTMLInputElement).value = '';
 		showActivity();
+		await registrationText(existing, profile.memberType);
 	};
 	const run = async (work: () => Promise<void>): Promise<void> => {
 		if (busy.active()) return;
@@ -162,8 +165,8 @@ export function setupMaintenance(
 				provider.append(
 					new Option(`${profile.provider} (not installed)`, profile.provider),
 				);
-			if (ticket === generation) fill(profile);
-		} else fill(blankProfile(installed[0] ?? ''));
+			if (ticket === generation) await fill(profile);
+		} else await fill(blankProfile(installed[0] ?? ''));
 	};
 	select.addEventListener('change', () => {
 		if (!mayDiscard()) {
@@ -253,7 +256,7 @@ export function setupMaintenance(
 			).catch(revisions.refused);
 			existing = slug;
 			select.value = slug;
-			fill(await window.team.profile(slug));
+			await fill(await window.team.profile(slug));
 			error.textContent = savedText(note);
 			if (adding) {
 				onAdded(slug, note);

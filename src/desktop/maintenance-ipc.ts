@@ -23,6 +23,7 @@ import {
 import { cliStatuses } from './cli-status.ts';
 import { checkLaunch, installedProviders } from './launch-check.ts';
 import { createMentionScanRecorder, paneSwitchDiagnostic } from './mention-scan-metrics.ts';
+import { registrationTextIpc } from './registration-text-ipc.ts';
 import { stopRestSession } from './rest-stop.ts';
 import { stopIfConfirmed } from './stop-evidence.ts';
 import { usageFor } from './usage.ts';
@@ -37,6 +38,7 @@ export function maintenanceIpc(
 	trusted: (event: Electron.IpcMainInvokeEvent) => void,
 	settingsChanged?: (settings: TeamSettings) => void,
 ): () => Promise<void> {
+	registrationTextIpc(trusted);
 	ipcMain.handle('team:provider-setup', (event) => {
 		trusted(event);
 		return providerSetupCatalog;

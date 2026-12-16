@@ -16,8 +16,9 @@ export interface IntentEntry {
 	at: string;
 	actor: string;
 	target: string;
-	/** The operator decision reference exactly as given, or null for the operator's own edit. */
+	/** The operator decision reference exactly as given, when the edit used a decision. */
 	decision: string | null;
+	grant?: string;
 	changes: { expertise?: TextChange; domain?: TextChange };
 }
 

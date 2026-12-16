@@ -15,6 +15,7 @@ import { dirname, resolve } from 'node:path';
 import { removeHeadDownDelegate } from './head-down-access.ts';
 import { locked, missing } from './mail-files.ts';
 import { operatorOnly } from './mail-identity.ts';
+import { removeRegistrationTextDelegate } from './registration-text-access.ts';
 import { removeScheduleOwner } from './schedules.ts';
 import { acquireSessionLock } from './session-lock.ts';
 import { listAgentSlugs, loadAgent, slugFor, storageRoot, updateAgentRecord } from './store.ts';
@@ -172,11 +173,6 @@ export async function removeAgent(name: string, archive = false): Promise<void> 
 				await rm(claims, { force: true });
 				await rm(claimsReport, { force: true });
 				await rm(mailbox, { recursive: true, force: true, maxRetries: 3 });
-				for (const entry of await readdir(runtime)) {
-					if (entry === 'session.lock') continue;
-					const target = await checkedPath(root, 'runtime', slug, entry);
-					await rm(target, { recursive: true, force: true, maxRetries: 3 });
-				}
 				const refs = await readdir(attention).catch((error: unknown) => {
 					if (missing(error)) return [];
 					throw error;
@@ -187,8 +183,18 @@ export async function removeAgent(name: string, archive = false): Promise<void> 
 					if ((await readFile(target, 'utf8')).trim().toLowerCase() === slug)
 						await rm(target);
 				}
-				// Keep the registration until cleanup succeeds so a failed removal can be retried.
-				await removeHeadDownDelegate(slug, () => rm(record));
+				// Keep the registration until cleanup succeeds. Hold the grant lock before clearing
+				// activity so a delegated edit and its commit-time launch check can settle first.
+				await removeHeadDownDelegate(slug, () =>
+					removeRegistrationTextDelegate(slug, async () => {
+						for (const entry of await readdir(runtime)) {
+							if (entry === 'session.lock') continue;
+							const target = await checkedPath(root, 'runtime', slug, entry);
+							await rm(target, { recursive: true, force: true, maxRetries: 3 });
+						}
+						await rm(record);
+					}),
+				);
 			}),
 		);
 		if (paused)

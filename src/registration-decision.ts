@@ -18,7 +18,7 @@ const TAG =
  * for this exact edit. The question must come from the acting PM, or, when the operator cites one,
  * from a registered PM. Its whole text must equal what requestPlan generates for this edit, and any
  * proposal file it points at must still hold the approved text. Authority is never inferred from
- * prose, and there is no standing delegation. The id is recorded exactly as given.
+ * prose. This path checks a supplied decision even when the actor holds a separate grant.
  * @param value The Team Room id of the operator's answer, as typed.
  * @param request The edit being authorized.
  * @param actor 'operator' or the acting PM's slug.
