@@ -34,6 +34,13 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   and Wren, each with a status line, working on the same task app. It runs 89 seconds and ends on
   Otto's ship line.
 
+## [1.3.6] - 2026-12-15
+
+### Fixed
+
+- The Team Window raises Room wake alarms for resting or head-down seats only when the post
+  addresses the seat directly, reaches it through a group mention, or replies to one of its posts.
+
 ## [1.3.5] - 2026-12-15
 
 ### Added
