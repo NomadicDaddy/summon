@@ -10,7 +10,7 @@ export interface HoldPolicy {
 	holdMs: number;
 }
 
-export const DEFAULT_HOLD_POLICY: HoldPolicy = { autoHold: true, holdMs: 30_000 };
+export const DEFAULT_HOLD_POLICY: HoldPolicy = { autoHold: false, holdMs: 30_000 };
 
 /** Validate the IPC intent against the conversation main actually has selected. */
 export function pauseIntent(selected: string, slug: unknown, paused: unknown): boolean {
@@ -25,7 +25,7 @@ export function pauseIntent(selected: string, slug: unknown, paused: unknown): b
  *
  * ONE PAUSE, BELONGING TO WHOEVER IS SELECTED - not one per teammate, and switching does not stash
  * the old one. Selecting someone else drops the previous name's quiet window AND any held pause,
- * and starts a fresh window on the new name.
+ * and starts a fresh window on the new name when automatic holding is enabled.
  *
  * WHICH DIRECTION IT RUNS, because I got this backwards first and the name does not settle it.
  * Pausing stops AUTOMATIC INTERRUPTIONS REACHING THE TEAMMATE - live room notices, wakes, schedules

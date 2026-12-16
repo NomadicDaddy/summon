@@ -26,9 +26,9 @@ Mailbox holds can also be inspected and decided from your own operator terminal 
 | Hibernate          | Your persistent dormancy instruction asks for wrap-up and blocks routine wakes and direct launches.                                                        | The process and lock remain; this is cooperative dormancy.                              |
 | Stop Session       | Stops the session owned by this window, with confirmation or refusal when required.                                                                        | Saved team data. Unsaved work and completed provider shutdown hooks are not guaranteed. |
 
-Selecting or typing in a running terminal can start or renew the automatic interruption countdown.
-**Team settings** lets you disable it or choose 5 to 600 seconds. The manual button works
-independently. Neither form can withdraw input already accepted by a provider.
+When automatic interruption holding is switched on in **Team settings**, selecting or typing in a
+running terminal can start or renew the countdown. You can set it to 5 to 600 seconds. The manual
+button works independently. Neither form can withdraw input already accepted by a provider.
 
 ## Pause or end a mode deliberately
 

@@ -29,7 +29,7 @@ type WindowSettings = Pick<
 
 const HOLD_SECONDS_MIN = 5;
 const HOLD_SECONDS_MAX = 600;
-const WINDOW_DEFAULTS: WindowSettings = { autoHold: true, holdSeconds: 30, wakeOnMention: true };
+const WINDOW_DEFAULTS: WindowSettings = { autoHold: false, holdSeconds: 30, wakeOnMention: true };
 const WINDOW_KEYS = [...Object.keys(WINDOW_DEFAULTS), 'roomWakeFaultRecipient'];
 
 function settingsPath(): string {

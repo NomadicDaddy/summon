@@ -23,10 +23,10 @@ const autoDefaults = { autoHeadDown: false, autoHeadDownRevision: 0 };
 
 // The Team Window reads and changes Claude delivery through the settings it already has.
 describe('team settings carry Claude delivery', () => {
-	test('a team with neither file reads the defaults it always had', async () => {
+	test('a team with neither file defaults to automatic holding off', async () => {
 		expect(await readTeamSettings()).toEqual({
 			...autoDefaults,
-			autoHold: true,
+			autoHold: false,
 			claudeDelivery: 'live',
 			holdSeconds: 30,
 			wakeOnMention: true,
@@ -36,7 +36,7 @@ describe('team settings carry Claude delivery', () => {
 	test('changing one setting leaves the other as it was', async () => {
 		expect(await saveTeamSettings({ wakeOnMention: false })).toEqual({
 			...autoDefaults,
-			autoHold: true,
+			autoHold: false,
 			claudeDelivery: 'live',
 			holdSeconds: 30,
 			wakeOnMention: false,
@@ -44,7 +44,7 @@ describe('team settings carry Claude delivery', () => {
 		expect(await Bun.file(delivery()).exists()).toBe(false);
 		expect(await saveTeamSettings({ claudeDelivery: 'checkpoint' })).toEqual({
 			...autoDefaults,
-			autoHold: true,
+			autoHold: false,
 			claudeDelivery: 'checkpoint',
 			holdSeconds: 30,
 			wakeOnMention: false,
@@ -71,7 +71,7 @@ describe('team settings carry Claude delivery', () => {
 		await saveTeamSettings({ wakeOnMention: false });
 		expect(await saveTeamSettings({ holdSeconds: 45 })).toEqual({
 			...autoDefaults,
-			autoHold: true,
+			autoHold: false,
 			claudeDelivery: 'live',
 			holdSeconds: 45,
 			wakeOnMention: false,
@@ -80,6 +80,7 @@ describe('team settings carry Claude delivery', () => {
 			holdSeconds: 45,
 			wakeOnMention: false,
 		});
+		expect((await readTeamSettings()).autoHold).toBe(false);
 		expect(await saveTeamSettings({ autoHold: false })).toEqual({
 			...autoDefaults,
 			autoHold: false,
@@ -87,11 +88,16 @@ describe('team settings carry Claude delivery', () => {
 			holdSeconds: 45,
 			wakeOnMention: false,
 		});
+		expect((await readTeamSettings()).autoHold).toBe(false);
+		await saveTeamSettings({ autoHold: true });
+		const enabled = await readTeamSettings();
+		expect(enabled.autoHold).toBe(true);
+		expect(enabled.holdSeconds).toBe(45);
 		// A file written by an older build, with only the mention key, reads with the defaults.
 		await writeFile(window(), JSON.stringify({ wakeOnMention: true }));
 		expect(await readTeamSettings()).toEqual({
 			...autoDefaults,
-			autoHold: true,
+			autoHold: false,
 			claudeDelivery: 'live',
 			holdSeconds: 30,
 			wakeOnMention: true,

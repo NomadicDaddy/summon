@@ -42,7 +42,11 @@ const settings = {
 	wakeOnMention: true,
 };
 
-function setup(read: () => Promise<typeof settings>) {
+function setup(
+	read: () => Promise<typeof settings>,
+	save: (patch: Partial<typeof settings>) => Promise<unknown> = () =>
+		Promise.reject(new Error('Save refused')),
+) {
 	const boxes = [new Control(), new Control(), new Control(), new Control()] as const;
 	const countdown = new Control();
 	const faultRecipient = new Control();
@@ -63,9 +67,9 @@ function setup(read: () => Promise<typeof settings>) {
 	runtime.window = {
 		team: {
 			settings: read,
-			saveSettings: (patch: unknown) => {
+			saveSettings: (patch: Partial<typeof settings>) => {
 				saves.push(patch);
-				return Promise.reject(new Error('Save refused'));
+				return save(patch);
 			},
 		},
 	};
@@ -132,6 +136,30 @@ test('Team values are hidden and disabled until the saved settings arrive', asyn
 		['Alpha', 'alpha'],
 		['Beta', 'beta'],
 	]);
+});
+
+test('the unchecked hold setting keeps the countdown editable and saves both choices', async () => {
+	let stored = { ...settings, autoHold: false };
+	const fixture = setup(
+		() => Promise.resolve(stored),
+		(patch) => {
+			stored = { ...stored, ...patch };
+			return Promise.resolve(stored);
+		},
+	);
+	await fixture.load();
+	const autoHold = fixture.boxes[2];
+	expect(autoHold.checked).toBe(false);
+	expect(fixture.countdown.value).toBe('30');
+	expect(fixture.countdown.disabled).toBe(false);
+	for (const checked of [true, false]) {
+		autoHold.checked = checked;
+		autoHold.dispatchEvent(new Event('change'));
+		await fixture.saving();
+		await fixture.load();
+		expect(autoHold.checked).toBe(checked);
+	}
+	expect(fixture.saves).toEqual([{ autoHold: true }, { autoHold: false }]);
 });
 
 test('a failed reload keeps Team settings disabled until a successful retry', async () => {

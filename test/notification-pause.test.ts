@@ -1,10 +1,33 @@
 import { expect, test } from 'bun:test';
 
-import { notificationPause, pauseIntent } from '../src/desktop/notification-pause.ts';
+import {
+	DEFAULT_HOLD_POLICY,
+	notificationPause,
+	pauseIntent,
+} from '../src/desktop/notification-pause.ts';
+
+const automaticHold = () => ({ ...DEFAULT_HOLD_POLICY, autoHold: true });
+
+test('without an opt-in, selection and typing leave interruptions unheld', () => {
+	const pause = notificationPause(() => 1000);
+	pause.select('alpha', true);
+	expect(pause.view()).toEqual({ paused: false, manual: false });
+	pause.terminalInput('alpha', true);
+	expect(pause.view()).toEqual({ paused: false, manual: false });
+});
+
+test('the manual toggle holds and releases with automatic holding off', () => {
+	const pause = notificationPause(() => 1000);
+	pause.select('alpha', true);
+	pause.set(pauseIntent('alpha', 'alpha', true));
+	expect(pause.view()).toEqual({ paused: true, manual: true });
+	pause.set(pauseIntent('alpha', 'alpha', false));
+	expect(pause.view()).toEqual({ paused: false, manual: false });
+});
 
 test('a release clicked before expiry stays a release when main receives it after expiry', () => {
 	let now = 0;
-	const pause = notificationPause(() => now);
+	const pause = notificationPause(() => now, automaticHold);
 	pause.select('alpha', true);
 	const requested = !pause.view().paused;
 	expect(requested).toBe(false);
@@ -26,7 +49,7 @@ test('a request cannot cross a pane switch and repeated holds stay held', () => 
 
 test('stopped sessions cannot pause; starting enables quiet time and exiting clears it', () => {
 	let now = 1000;
-	const pause = notificationPause(() => now);
+	const pause = notificationPause(() => now, automaticHold);
 	pause.select('alpha', false);
 	pause.terminalInput('alpha', true);
 	pause.set(true);
@@ -45,7 +68,7 @@ test('stopped sessions cannot pause; starting enables quiet time and exiting cle
 
 test('selection pauses for 30 seconds and repeated snapshots cannot extend it', () => {
 	let now = 1000;
-	const pause = notificationPause(() => now);
+	const pause = notificationPause(() => now, automaticHold);
 	pause.select('alpha', true);
 	expect(pause.view()).toEqual({ paused: true, manual: false, until: 31000 });
 	now = 20000;
@@ -61,7 +84,7 @@ test('selection pauses for 30 seconds and repeated snapshots cannot extend it', 
 
 test('human typing renews only the selected teammate quiet period', () => {
 	let now = 0;
-	const pause = notificationPause(() => now);
+	const pause = notificationPause(() => now, automaticHold);
 	pause.select('alpha', true);
 	now = 29000;
 	pause.terminalInput('beta', true);
@@ -74,7 +97,7 @@ test('human typing renews only the selected teammate quiet period', () => {
 
 test("only human input in the teammate's terminal renews its hold (Phillip #13984)", () => {
 	let now = 0;
-	const pause = notificationPause(() => now);
+	const pause = notificationPause(() => now, automaticHold);
 	pause.select('alpha', true);
 	now = 20000;
 	// A terminal's own focus, mouse and query replies arrive marked as not human.
@@ -124,7 +147,7 @@ test('the policy sets the automatic window length and can turn it off (Phillip #
 
 test('explicit toggle holds or releases the selected pause; switching clears that hold', () => {
 	let now = 0;
-	const pause = notificationPause(() => now);
+	const pause = notificationPause(() => now, automaticHold);
 	pause.select('alpha', true);
 	pause.set(false);
 	expect(pause.view()).toEqual({ paused: false, manual: false });

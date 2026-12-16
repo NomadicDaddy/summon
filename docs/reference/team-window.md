@@ -106,7 +106,7 @@ folder. Both join the Research assistant, Records/files organizer, Writing partn
 coach under Project manager.
 
 Current activity appears in maintenance and the full status wraps in the chat header.
-Maintenance also lets you switch automatic interruption holding off or choose a countdown from
+Maintenance also lets you switch automatic interruption holding on or choose a countdown from
 5 to 600 seconds. Selecting a running teammate or typing in its terminal renews the countdown when
 enabled; typing anywhere else in the window, such as the Room composer, Board search or a
 Maintenance field, does not, and neither does switching windows. The pinned
@@ -471,9 +471,9 @@ Active shows online teammates without a Zzz rest control. Idle Ready alone is st
 whose rest confirmation ends reappears on the next roster update without refreshing the window.
 Filtering preserves the selected terminal and does not start or stop sessions.
 
-With automatic holding enabled (the default), selecting a teammate running in this window pauses
-its automatic notifications, idle nudges and scheduled dispatch for the configured countdown.
-The default is 30 seconds; Team settings accepts 5 to 600 seconds. Stopped sessions do not start a
+Automatic holding is off by default. When you switch it on, selecting a teammate running in this
+window pauses its automatic notifications, idle nudges and scheduled dispatch for the configured
+countdown. The default countdown is 30 seconds. Team settings accepts 5 to 600 seconds. Stopped sessions do not start a
 countdown. The header button shows it. Human keyboard input renews the quiet period; terminal
 output and routine snapshots do not. When the countdown expires, delivery resumes.
 The toggle releases the current pause or starts a manual pause that lasts until released or you
