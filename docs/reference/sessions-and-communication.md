@@ -388,7 +388,7 @@ summon --registration audit jimmy
 - The caller is the operator's terminal, or the current launch of a session registered as PM.
   Ordinary teammates, an earlier launch of the PM, and a missing session identity are refused.
   This is Summon's usual session identity, not OS authentication.
-- In **Team Maintenance**, select a registered PM and turn on **Allow registration text edits**
+- In **Team Maintenance**, select a registered PM and turn on **Let this PM edit teammates’ expertise and domain**
   to let that PM edit existing teammates without per-edit approval. The setting starts off for
   every team. Turning it off takes effect for subsequent edits, and removing or archiving the PM
   removes the grant. If the PM supplies `--decision`, Summon still validates that exact approval.
