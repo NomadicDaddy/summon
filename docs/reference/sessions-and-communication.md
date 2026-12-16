@@ -324,7 +324,8 @@ summon carl --domain "Home network and storage" --revision <revision>
 
 For a name that is already registered, `--expertise` and `--domain` go through the same checked
 edit as `summon --registration edit` (below). It applies the caller rules, a required
-`--revision`, the character checks, the stale check and the audit. A PM also needs `--decision`.
+`--revision`, the character checks, the stale check and the audit. A PM without a registration-text
+grant also needs `--decision`.
 It prints the same report, and it never launches, wakes or stops the name. These two flags
 combine only with `--revision` and `--decision` there.
 
