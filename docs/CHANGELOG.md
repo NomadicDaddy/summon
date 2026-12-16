@@ -34,6 +34,13 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   and Wren, each with a status line, working on the same task app. It runs 89 seconds and ends on
   Otto's ship line.
 
+## [1.3.7] - 2026-12-15
+
+### Changed
+
+- Automatic interruption holding is off by default. Team settings can turn it on and set the
+  countdown. Saved preferences and the manual Hold Interruptions button still work.
+
 ## [1.3.6] - 2026-12-15
 
 ### Fixed
