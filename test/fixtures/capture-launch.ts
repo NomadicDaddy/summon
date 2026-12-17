@@ -181,6 +181,8 @@ createInterface({input:process.stdin}).on('line',line=>{
 		if (!nonce || !name || !root) throw new Error('Expected exact Codex launch identity.');
 		const runtime = join(root, 'runtime', name);
 		mkdirSync(runtime, { recursive: true });
+		if (process.env.SUMMON_TEST_CODEX_READY === '1')
+			writeFileSync(join(runtime, `${nonce}.ready`), nonce);
 		const id =
 			process.env.SUMMON_TEST_CODEX_BINDING ??
 			(options.cmd[1] === 'resume' ? (options.cmd.at(-2) ?? '') : 'test-codex-session');

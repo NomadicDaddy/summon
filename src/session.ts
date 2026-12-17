@@ -263,6 +263,19 @@ async function runLockedSession(
 		abortStartup.abort();
 		await started;
 		const ready = await optionalText(resolve(runtimePath(slug), `${nonce}.ready`));
+		if (
+			record.provider === 'codex' &&
+			existing &&
+			!recovery &&
+			exitCode !== 0 &&
+			ready !== nonce
+		) {
+			console.error(
+				`Codex resume exited with code ${exitCode} before Summon startup was ready. ` +
+					`Check the provider error and saved workspace grant for ${JSON.stringify(resolve(storageRoot()))}. ` +
+					'Use codex --version to check the installed version.',
+			);
+		}
 		if (record.provider === 'claude' && ready !== nonce) {
 			console.error(
 				enableClaudeChannel

@@ -29,6 +29,18 @@ its remaining bytes; an unreadable file means stop. Do not reuse old launch inst
 invent a nonce or ask another session to confirm readiness for it. Resolve the actual tool or
 permission failure before the same launch can complete startup.
 
+### A saved Codex thread exits before startup
+
+Keep the native error alongside Summon's exit diagnostic. If Codex says it cannot confirm
+`--add-dir` on resume, check the installed Codex version and whether the saved local workspace
+includes the Summon root printed by the diagnostic. A nonzero exit before startup can also have
+other causes.
+
+Summon keeps the saved thread and queued mail after a refused resume. Keep the approved Codex
+version pin while older threads lack a verified same-thread recovery. Before changing the pin,
+prove that an older disposable thread resumes with its original identity, binds the new launch
+and exchanges mail in both directions. Account for seats whose saved grants are unknown.
+
 ## Inspect retained evidence
 
 Use these read-only views in the intended team:

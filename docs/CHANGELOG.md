@@ -34,6 +34,11 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   and Wren, each with a status line, working on the same task app. It runs 89 seconds and ends on
   Otto's ship line.
 
+### Changed
+
+- When a saved Codex session exits before Summon startup completes, Summon reports the
+  exit code and workspace root alongside the provider error.
+
 ## [1.3.9] - 2026-12-16
 
 ### Added

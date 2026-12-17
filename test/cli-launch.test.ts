@@ -107,6 +107,37 @@ describe('named CLI sessions', () => {
 		}
 	});
 
+	test('an early Codex resume exit reports the workspace root and keeps the saved thread', async () => {
+		const before = await seed('codex');
+		const result = await invoke(['__session', 'member'], {
+			SUMMON_TEST_CODEX_NO_BINDING: '1',
+			SUMMON_TEST_EXIT: '7',
+		});
+		expect(result.code).toBe(7);
+		expect(result.stderr).toContain(
+			'resume exited with code 7 before Summon startup was ready',
+		);
+		expect(result.stderr).toContain(JSON.stringify(records));
+		expect(result.stderr).toContain('Use codex --version');
+		expect(result.launches).toHaveLength(1);
+		expect((await saved()).sessions.map(({ id, createdAt }) => ({ id, createdAt }))).toEqual(
+			before.sessions.map(({ id, createdAt }) => ({ id, createdAt })),
+		);
+		const next = await invoke(['__session', 'member']);
+		expect(next.code).toBe(0);
+		expect(next.launches[0]?.cmd.slice(0, 2)).toEqual(['codex', 'resume']);
+	});
+
+	test('a Codex exit after launch readiness does not report an early resume failure', async () => {
+		await seed('codex');
+		const result = await invoke(['__session', 'member'], {
+			SUMMON_TEST_CODEX_READY: '1',
+			SUMMON_TEST_EXIT: '7',
+		});
+		expect(result.code).toBe(7);
+		expect(result.stderr).not.toContain('before Summon startup was ready');
+	});
+
 	test('two Grok names in one directory keep distinct sessions and no foreign transport', async () => {
 		const ids: string[] = [];
 		for (const name of ['one', 'two']) {
