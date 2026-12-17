@@ -6,6 +6,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Added
 
+- `summon --schedule defer` moves a delivered run's due time for rest and wake decisions.
+  The owner cites a Room decision, or the operator can defer the run directly. When the new time
+  arrives, the same run needs attention again and the recurring schedule keeps its phase.
 - Summon Radio (`bun run radio:play <script.json> <new folder>`) records a scripted 1920x1080,
   24 fps video of the Team Window driving a fabricated, hibernated team, with no hand recording.
   Each run gives its child processes a temporary home, and fails if anything appears under that

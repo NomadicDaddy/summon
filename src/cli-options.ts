@@ -169,6 +169,7 @@ Schedules (agents manage their own; operator manages all):
   summon --schedule update-prompt <id> <json>  expectedPrompt, prompt; compare before saving
                     Or replace <json> with --body-file <UTF-8-json-path>.
   summon --schedule run <run-id>
+  summon --schedule defer <run-id> <ISO-date-with-offset> [room-decision-id]
   summon --schedule complete|fail <run-id> <evidence>
 
 Skills, Telegram, and human controls:

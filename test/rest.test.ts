@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
+import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -13,7 +14,7 @@ import { pendingMessages, sendMessage } from '../src/mailbox.ts';
 import { readRest, refreshRest, restSuppressed, stopForRest } from '../src/rest.ts';
 import { directlyAddressed } from '../src/room-wake.ts';
 import { encodeScheduleState, storeScheduleState } from '../src/schedule-store.ts';
-import { createSchedule, listSchedules } from '../src/schedules.ts';
+import { createSchedule, dispatchSchedules, listSchedules } from '../src/schedules.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 import { bindIdleTurn } from './fixtures/provider-idle.ts';
 import { notifyLocalRoom } from './fixtures/wake-notice.ts';
@@ -190,6 +191,100 @@ test('a due schedule wakes a Zzz-stopped owner once; hibernation forbids wake', 
 	const other = fakeTeam();
 	await tickRest(other.team);
 	expect(other.launches()).toBe(0);
+});
+
+test('a deferred delivered run permits rest until due, then wakes the owner once with the same run', async () => {
+	const schedule = await createSchedule({
+		owner: 'alpha',
+		title: 'Fixture',
+		prompt: 'Keep the original obligation',
+		everyMinutes: 1,
+	});
+	const state = await listSchedules();
+	const item = state.schedules[0];
+	if (!item) throw new Error('Missing fixture schedule');
+	const now = Date.now();
+	item.nextDueAt = now - 1;
+	const run = {
+		id: randomUUID(),
+		scheduleId: schedule.id,
+		owner: schedule.owner,
+		title: schedule.title,
+		prompt: schedule.prompt,
+		dueAt: now - 60_001,
+		updatedAt: now - 60_000,
+		status: 'delivered' as const,
+	};
+	state.runs.push(run);
+	await writeFile(
+		join(fixture.records, 'schedules/state.json'),
+		encodeScheduleState(storeScheduleState(state)),
+	);
+	expect((await fixture.run(['--rest', 'ready'], 'alpha')).error).toContain(run.id);
+	const until = now + 600_000;
+	const args = ['--schedule', 'defer', run.id, new Date(until).toISOString()];
+	expect((await fixture.run(args, 'alpha')).error).toContain('cite a Room decision');
+	const unrelated = await sendHuman('@alpha Check the other task.');
+	expect((await fixture.run([...args, String(unrelated.id)], 'alpha')).code).toBe(1);
+	const decision = await sendHuman(`@alpha Move run ${run.id} to ${args[3]}.`);
+	const reference = String(decision.id);
+	expect((await fixture.run([...args, reference], 'beta')).code).toBe(1);
+	expect((await fixture.run([...args, reference], 'alpha', { SUMMON_NONCE: 'stale' })).code).toBe(
+		1,
+	);
+	expect((await fixture.run([...args, reference], 'alpha')).code).toBe(0);
+	expect((await listSchedules()).runs[0]?.deferral).toMatchObject({
+		by: 'alpha',
+		roomDecision: decision.id,
+		until,
+	});
+	expect((await fixture.run(args)).code).toBe(0);
+	const first = await listSchedules();
+	const deferred = first.runs[0];
+	expect(deferred).toMatchObject({
+		...run,
+		updatedAt: deferred?.deferral?.at,
+		deferral: { by: 'operator', until },
+	});
+	expect(deferred?.deferral?.at).toBeGreaterThanOrEqual(now);
+	expect(first.schedules[0]?.nextDueAt).toBe(item.nextDueAt);
+	const page = await fixture.run(['--checkpoint'], 'alpha');
+	const final = await fixture.run(
+		['--checkpoint', (JSON.parse(page.out) as { receipt: string }).receipt],
+		'alpha',
+	);
+	expect(
+		(
+			await fixture.run(
+				['--checkpoint', (JSON.parse(final.out) as { receipt: string }).receipt],
+				'alpha',
+			)
+		).code,
+	).toBe(0);
+	const id = await ready();
+	await stopForRest('alpha', id, () => Promise.resolve(), 'claude');
+
+	const time = spyOn(Date, 'now').mockReturnValue(until - 1);
+	try {
+		const restarted = fakeTeam();
+		await tickRest(restarted.team);
+		expect(restarted.launches()).toBe(0);
+		time.mockReturnValue(until);
+		await tickRest(restarted.team);
+		await tickRest(restarted.team);
+		expect(restarted.launches()).toBe(1);
+		expect((await readRest('alpha'))?.reason).toContain(run.id);
+		await dispatchSchedules(
+			() => Promise.resolve(true),
+			async () => {},
+			until,
+		);
+		const after = await listSchedules();
+		expect(after.runs).toEqual(first.runs);
+		expect(after.schedules[0]?.nextDueAt).toBe(item.nextDueAt);
+	} finally {
+		time.mockRestore();
+	}
 });
 test('new owner card wakes a resting session; unrelated card does not', async () => {
 	await ready();

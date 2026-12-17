@@ -27,6 +27,14 @@ const runFields = {
 	updatedAt: z.number().int().nonnegative(),
 	status: z.enum(['dispatching', 'delivered', 'uncertain', 'complete', 'failed']),
 	result: z.string().max(8000).optional(),
+	deferral: z
+		.strictObject({
+			by: z.string().min(1),
+			at: z.number().int().nonnegative(),
+			until: z.number().int().positive(),
+			roomDecision: z.number().int().positive().optional(),
+		})
+		.optional(),
 };
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 // A stored run never carries its prompt; strict() refuses one that does.

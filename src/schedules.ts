@@ -5,12 +5,16 @@ import { z } from 'zod';
 import type { ScheduleAvailability } from './schedule-deferral.ts';
 import type { PublicScheduleState, Schedule, ScheduledRun, State } from './schedule-store.ts';
 
+import { withActiveSeatWrite } from './agent-activity.ts';
 import { communicationState } from './communication-state.ts';
 import { isHibernated } from './hibernation.ts';
+import { cachedLocalEvents } from './local-room.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { currentAgent, operatorOnly } from './mail-identity.ts';
 import { sendMessage } from './mailbox.ts';
+import { addressableText } from './room-address.ts';
 import { roomCache } from './room-cache.ts';
+import { explicitNames } from './room-wake.ts';
 import { deferSchedule } from './schedule-deferral.ts';
 import { warnScheduleSize } from './schedule-size-warning.ts';
 import {
@@ -40,7 +44,10 @@ const frozenRestRead = async (): Promise<PublicScheduleState> => {
 		if (item.deferred) Object.freeze(item.deferred);
 		Object.freeze(item);
 	}
-	for (const item of state.runs) Object.freeze(item);
+	for (const item of state.runs) {
+		if (item.deferral) Object.freeze(item.deferral);
+		Object.freeze(item);
+	}
 	Object.freeze(state.schedules);
 	Object.freeze(state.runs);
 	return Object.freeze(state);
@@ -192,6 +199,84 @@ export async function finishScheduledRun(
 		item.updatedAt = Date.now();
 		await save(state);
 	});
+}
+
+async function verifyRunRoomDecision(
+	item: ScheduledRun,
+	roomDecision: number,
+	runs: ScheduledRun[],
+): Promise<void> {
+	const history = await cachedLocalEvents();
+	const decision = history.find((event) => event.id === roomDecision);
+	const request = decision?.replyTo
+		? history.find((event) => event.id === decision.replyTo)
+		: undefined;
+	const directReply = request?.sender.kind === 'agent' && request.sender.id === item.owner;
+	const shortId = item.id.slice(0, 8);
+	const ambiguous = runs.some((run) => run.id !== item.id && run.id.startsWith(shortId));
+	const reference = new RegExp(
+		ambiguous ? `\\b${item.id}\\b` : `\\b(?:${item.id}|${shortId}(?!-))\\b`,
+		'i',
+	);
+	if (
+		!decision ||
+		(decision.sender.kind !== 'user' &&
+			!(decision.sender.kind === 'agent' && decision.sender.id === 'steward')) ||
+		(request?.question?.kind === 'approval' && decision.answer?.choice !== 0) ||
+		(!directReply &&
+			explicitNames(
+				{ ...decision, text: addressableText(decision.text) },
+				[item.owner],
+				false,
+			).length === 0) ||
+		!(reference.test(decision.text) || (directReply && reference.test(request.text)))
+	)
+		throw new Error(
+			'Cite an operator or Steward Room decision addressed to this owner for this run.',
+		);
+}
+
+export async function deferScheduledRun(
+	id: string,
+	date: string,
+	roomDecision?: number,
+): Promise<ScheduledRun> {
+	z.uuid().parse(id);
+	const until = Date.parse(z.iso.datetime({ offset: true }).parse(date));
+	const by = process.env.SUMMON_AGENT ? currentAgent() : 'operator';
+	if (roomDecision !== undefined) z.number().int().positive().parse(roomDecision);
+	if (process.env.SUMMON_AGENT && roomDecision === undefined)
+		throw new Error('The run owner must cite a Room decision.');
+	return locked(`${path()}.lock`, () =>
+		withActiveSeatWrite(async () => {
+			const state = await read();
+			const item = state.runs.find((run) => run.id === id);
+			if (!item || (process.env.SUMMON_AGENT && item.owner !== by))
+				throw new Error('Unknown scheduled run or not its owner.');
+			if (item.status !== 'delivered')
+				throw new Error('Only delivered runs can be deferred.');
+			if (roomDecision !== undefined)
+				await verifyRunRoomDecision(item, roomDecision, state.runs);
+			const at = Date.now();
+			if (!Number.isFinite(until) || until <= at)
+				throw new Error('The deferred date must be in the future.');
+			if (
+				item.deferral?.by === by &&
+				item.deferral.until === until &&
+				item.deferral.roomDecision === roomDecision
+			)
+				return item;
+			item.deferral = {
+				by,
+				at,
+				until,
+				...(roomDecision === undefined ? {} : { roomDecision }),
+			};
+			item.updatedAt = at;
+			await save(state);
+			return item;
+		}),
+	);
 }
 
 /** The window supplies its owned, running terminals. This never launches an agent. */

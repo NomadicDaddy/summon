@@ -2,6 +2,8 @@ import type { listSchedules } from './schedules.ts';
 
 type State = Awaited<ReturnType<typeof listSchedules>>;
 const LIMIT = 20;
+const isDeferred = (run: State['runs'][number], now: number): boolean =>
+	run.status === 'delivered' && run.deferral !== undefined && run.deferral.until > now;
 
 const localTime = (time: number): string => {
 	const date = new Date(time);
@@ -38,7 +40,7 @@ export function summarizeSchedules(state: State, now = Date.now()) {
 		inspectAll: 'summon --schedule list',
 		unfinished: unfinished
 			.slice(0, LIMIT)
-			.map(({ id, scheduleId, owner, title, status, dueAt, updatedAt }) => ({
+			.map(({ id, scheduleId, owner, title, status, dueAt, updatedAt, deferral }) => ({
 				id,
 				scheduleId,
 				owner,
@@ -47,6 +49,13 @@ export function summarizeSchedules(state: State, now = Date.now()) {
 				dueAt,
 				updatedAt,
 				dueLocal: localTime(dueAt),
+				...(deferral
+					? {
+							deferral,
+							deferralPending: deferral.until > now,
+							deferredDueLocal: localTime(deferral.until),
+						}
+					: {}),
 			})),
 		due: due.slice(0, LIMIT).map(({ id, owner, title, nextDueAt, deferred }) => ({
 			id,
@@ -88,12 +97,22 @@ export function scheduledRestReason(
 	allowDue?: (schedule: State['schedules'][number]) => boolean,
 ): string {
 	const run = state.runs.find(
-		(item) => item.owner === name && !['complete', 'failed'].includes(item.status),
+		(item) =>
+			item.owner === name &&
+			!['complete', 'failed'].includes(item.status) &&
+			!isDeferred(item, now),
 	);
 	if (run)
 		return `Scheduled run ${run.id} (${run.status}) needs attention; inspect summon --schedule run ${run.id}`;
 	const due = state.schedules.find(
-		(item) => item.owner === name && item.enabled && item.nextDueAt <= now && !allowDue?.(item),
+		(item) =>
+			item.owner === name &&
+			item.enabled &&
+			item.nextDueAt <= now &&
+			!allowDue?.(item) &&
+			!state.runs.some(
+				(candidate) => candidate.scheduleId === item.id && isDeferred(candidate, now),
+			),
 	);
 	return due
 		? `Scheduled work ${due.id} is due${due.deferred ? `; deferred: ${due.deferred.reason}` : ''}; inspect summon --schedule summary`
