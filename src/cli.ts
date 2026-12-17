@@ -56,6 +56,7 @@ import { telegramCommand } from './telegram.ts';
 import { assertDirectory, openTerminal, terminalCommand } from './terminal.ts';
 import { unownedCommand } from './unowned-command.ts';
 import { assertNonElevated } from './windows-integrity.ts';
+import { workAdmissionCommand } from './work-admission-command.ts';
 
 async function main(args: string[]): Promise<void> {
 	if (process.platform === 'win32') process.env.NoDefaultCurrentDirectoryInExePath = '1';
@@ -106,6 +107,10 @@ async function main(args: string[]): Promise<void> {
 	}
 	if (args[0] === '--schedule') {
 		await scheduleCommand(args.slice(1));
+		return;
+	}
+	if (args[0] === '--admission') {
+		await workAdmissionCommand(args.slice(1));
 		return;
 	}
 	if (args[0] === '--hibernate' || args[0] === '--unhibernate') {

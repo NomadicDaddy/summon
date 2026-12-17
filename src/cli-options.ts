@@ -172,6 +172,9 @@ Schedules (agents manage their own; operator manages all):
   summon --schedule request-deferral <run-id> <ISO-date-with-offset>
   summon --schedule defer <run-id> <ISO-date-with-offset> [room-decision-id]
   summon --schedule complete|fail <run-id> <evidence>
+  summon --admission status | drain begin | drain ack|clear <drain-id>
+  summon --admission quiet begin <seat> <grant-id> <run-id>
+  summon --admission quiet start <grant-id> <lease-id> | quiet clear <grant-id>
 
 Skills, Telegram, and human controls:
   summon --skills status

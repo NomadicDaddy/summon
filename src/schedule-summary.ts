@@ -1,6 +1,7 @@
 import type { listSchedules } from './schedules.ts';
 
 import { pendingRunDeferral } from './schedule-store.ts';
+import { workAdmissionMessage } from './work-admission.ts';
 
 type State = Awaited<ReturnType<typeof listSchedules>>;
 const LIMIT = 20;
@@ -115,6 +116,8 @@ export function scheduledRestReason(
 					candidate.scheduleId === item.id && pendingRunDeferral(candidate, now),
 			),
 	);
+	if (due?.deferred?.admission)
+		return `Scheduled work ${due.id} is due. ${workAdmissionMessage(due.deferred.admission)}`;
 	return due
 		? `Scheduled work ${due.id} is due${due.deferred ? `; deferred: ${due.deferred.reason}` : ''}; inspect summon --schedule summary`
 		: '';

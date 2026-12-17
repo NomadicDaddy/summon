@@ -52,6 +52,18 @@ export type SlotRequest = z.infer<typeof slotRequest>;
 export const slotGrantFile = 'slot-grant.json';
 const pathFor = (name: string): string => join(runtimePath(name), slotGrantFile);
 const attemptPath = (name: string): string => join(runtimePath(name), 'slot-grant-attempt.json');
+const timingPath = (name: string): string => join(runtimePath(name), 'slot-grant-timing.json');
+const timingRecord = z.strictObject({
+	id: z.uuid(),
+	requestedAt: z.number().int().nonnegative(),
+	grantedAt: z.number().int().nonnegative().optional(),
+});
+
+export async function slotGrantTiming(request: SlotRequest) {
+	const raw = await optionalText(timingPath(request.requester));
+	const timing = raw === undefined ? undefined : timingRecord.parse(JSON.parse(raw) as unknown);
+	return timing?.id === request.id ? timing : undefined;
+}
 
 async function readRequest(name: string): Promise<SlotRequest | undefined> {
 	const raw = await optionalText(pathFor(name));
@@ -78,6 +90,24 @@ export async function currentSlotRequest(
 
 async function save(request: SlotRequest): Promise<SlotRequest> {
 	await atomicWrite(pathFor(request.requester), JSON.stringify(slotRequest.parse(request)));
+	try {
+		if (!request.grant) {
+			await atomicWrite(
+				timingPath(request.requester),
+				JSON.stringify({ id: request.id, requestedAt: Date.now() }),
+			);
+		} else if (request.grant.state === 'pending') {
+			const timing = await slotGrantTiming(request);
+			if (timing) {
+				await atomicWrite(
+					timingPath(request.requester),
+					JSON.stringify({ ...timing, grantedAt: Date.now() }),
+				);
+			}
+		}
+	} catch {
+		console.error('Slot grant saved. Timing is unavailable for quiet admission.');
+	}
 	return request;
 }
 

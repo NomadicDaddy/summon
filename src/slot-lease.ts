@@ -56,6 +56,11 @@ type Settlement = z.infer<typeof settlementSchema>;
 
 const leasePath = (): string => join(storageRoot(), 'runtime', 'slot-leases.json');
 
+/** Call after taking any required seat activity lock. */
+export function withSlotLeaseLock<T>(work: () => Promise<T>): Promise<T> {
+	return locked(`${leasePath()}.lock`, work);
+}
+
 async function readState(path: string): Promise<LeaseState> {
 	const raw = await optionalText(path);
 	return raw === undefined ? { version: 1, slots: {} } : stateSchema.parse(JSON.parse(raw));
@@ -78,7 +83,7 @@ export async function acquireSlotLease(slot: Slot, run: string, source: string) 
 	};
 	const path = leasePath();
 	return withActiveSeatWrite(() =>
-		locked(`${path}.lock`, async () => {
+		withSlotLeaseLock(async () => {
 			const state = await readState(path);
 			const record = state.slots[slot];
 			const active = record?.active;
@@ -117,7 +122,7 @@ export async function settleSlotLease(slot: Slot, id: string, evidence: string, 
 	const detail = evidenceText.parse(evidence);
 	const path = leasePath();
 	return withActiveSeatWrite(() =>
-		locked(`${path}.lock`, async () => {
+		withSlotLeaseLock(async () => {
 			const state = await readState(path);
 			const record = state.slots[slot];
 			const previous = record?.settlements.find(({ lease }) => lease.id === leaseId);
@@ -164,7 +169,7 @@ async function updateSupervisedLease<T>(
 	const leaseId = z.uuid().parse(id);
 	const path = leasePath();
 	return withActiveSeatWrite(() =>
-		locked(`${path}.lock`, async () => {
+		withSlotLeaseLock(async () => {
 			const state = await readState(path);
 			const record = state.slots[slot];
 			const active = record?.active;
@@ -276,4 +281,12 @@ export async function slotLeaseStatus() {
 			lastSettlement: record?.settlements.at(-1),
 		};
 	});
+}
+
+export async function slotLeaseSettled(
+	slot: z.infer<typeof wyrdSlot>,
+	id: string,
+): Promise<boolean> {
+	const { slots } = await readState(leasePath());
+	return slots[slot]?.settlements.some(({ lease }) => lease.id === id) ?? false;
 }

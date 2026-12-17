@@ -43,6 +43,41 @@ wait; sessions explicitly stopped through Zzz can resume for scheduled work as d
 Closing the window or halting communications stops dispatch. Each named team has
 independent storage. Restart the full Team Window to load scheduler implementation updates.
 
+## Team drains and quiet windows
+
+In the selected team, the operator can use `summon --admission drain begin`. It returns
+a drain ID. New eligible schedule claims and Summon-managed commit checks wait at their next
+start boundary. The operator can acknowledge that drain with `--admission drain ack <id>`
+once the recorded work has reached its boundary, then resume with `--admission drain clear <id>`.
+The command does not stop a process that is already running.
+
+For a timing-sensitive slot, the operator or registered Steward records
+`summon --admission quiet begin <seat> <grant-id> <run-id>` after issuing the slot grant and
+before the seat acquires its lease. That opens the admission window immediately. The owning
+launch acquires the slot for that run and records `--admission quiet start <grant-id> <lease-id>`
+before commencing the workload. The operator or Steward clears the window with
+`--admission quiet clear <grant-id>` once the lease has settled. A managed hook that belongs
+to the quiet workload supplies that exact lease through `SUMMON_WORK_LEASE`.
+If the owning launch is gone and the lease is still held, inspect `summon --slot status`.
+After verifying the workload has exited, the operator can settle the exact lease with
+`summon --slot override <slot> <lease-id> <settlement-evidence>`. The operator or Steward can
+then clear the quiet window.
+
+`summon --admission status` identifies waiting boundaries and reports drain request to
+acknowledgement, slot request to grant, grant to START, and observed overlap in separate fields.
+Overlap counts time between positive observations of in-flight work. It can be zero if there
+was only one sample. The records contain seat, launch, work and window identifiers and times.
+If an enabled team loses its admission state, restore the recorded state before continuing.
+If a failed admission-state write leaves a finished schedule listed in flight, the entry
+continues to block drain acknowledgement and quiet START while its recorded Window process lives.
+
+A delayed schedule keeps its cadence and its due time. It claims the occurrence through the
+ordinary scheduler when the boundary clears. Git launched outside a Summon seat follows the
+ordinary pre-commit path, as does Git with stale seat variables when its selected team has no
+active window. The managed path runs `.githooks/pre-commit-first` before the leak guard
+and fast checks once the Smokestack delivery includes that extension. An older Window continues
+to use its current scheduler until it loads a build with work admission.
+
 Missed intervals coalesce into one run. The next due time is the first original interval after
 dispatch, so a late delivery does not shift the schedule's stored cadence. Already shifted
 schedule times remain as stored; this change does not restore an earlier phase. A schedule

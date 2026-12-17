@@ -1,0 +1,9 @@
+#!/bin/sh
+
+# An ordinary Git invocation has no Summon seat.
+[ -n "${SUMMON_AGENT:-}" ] || exit 0
+hook_pid=$PPID
+if [ -r "/proc/$hook_pid/winpid" ]; then
+	read -r hook_pid < "/proc/$hook_pid/winpid" || exit 1
+fi
+exec bun scripts/check-work-admission.ts "$hook_pid"

@@ -11,7 +11,7 @@ import type {
 	State,
 } from './schedule-store.ts';
 
-import { withActiveSeatWrite } from './agent-activity.ts';
+import { readActivity, withActiveSeatWrite } from './agent-activity.ts';
 import { communicationState } from './communication-state.ts';
 import { isHibernated } from './hibernation.ts';
 import { cachedLocalEvents } from './local-room.ts';
@@ -32,6 +32,7 @@ import {
 	storeScheduleState,
 } from './schedule-store.ts';
 import { loadAgent, slugFor, storageRoot } from './store.ts';
+import { admitWork, finishAdmittedWork } from './work-admission.ts';
 
 const path = (): string => join(storageRoot(), 'schedules', 'state.json');
 const deferredRunsPath = (): string => join(storageRoot(), 'schedules', 'run-deferrals.json');
@@ -79,7 +80,10 @@ const publicState = (state: State): PublicScheduleState => ({
 const frozenRestRead = async (): Promise<PublicScheduleState> => {
 	const state = publicState(await read());
 	for (const item of state.schedules) {
-		if (item.deferred) Object.freeze(item.deferred);
+		if (item.deferred) {
+			if (item.deferred.admission) Object.freeze(item.deferred.admission);
+			Object.freeze(item.deferred);
+		}
 		Object.freeze(item);
 	}
 	for (const item of state.runs) Object.freeze(item);
@@ -434,56 +438,80 @@ export async function dispatchSchedules(
 				changed = deferSchedule(item, eligibility || 'owner-unavailable', now) || changed;
 				continue;
 			}
-			delete item.deferred;
-			const pending: ScheduledRun = {
-				id: randomUUID(),
-				scheduleId: item.id,
-				owner: item.owner,
-				title: item.title,
-				prompt: item.prompt,
-				dueAt: item.nextDueAt,
-				updatedAt: now,
-				status: 'dispatching',
+			const boundary = {
+				kind: 'schedule' as const,
+				seat: item.owner,
+				nonce: (await readActivity(item.owner).catch(() => undefined))?.nonce,
+				workId: item.id,
 			};
-			state.runs.push(pending);
-			// Coalesce missed intervals without shifting the schedule's original phase.
-			const interval = item.everyMinutes * 60000;
-			item.nextDueAt += (Math.floor((now - item.nextDueAt) / interval) + 1) * interval;
-			await save(state);
-			try {
-				await sendMessage(
-					item.owner,
-					item.owner,
-					[
-						`Named-owner schedule: ${item.title}`,
-						`Run ${pending.id}. Verify its owner, prompt and status with summon --schedule run ${pending.id}.`,
-						'Execute only that recorded scope. If the run is already complete or failed, do not repeat it.',
-						`When finished: summon --schedule complete ${pending.id} "evidence" (or fail with the reason).`,
-						'An inbox read, checkpoint receipt, or notification does not complete this run.',
-					].join('\n'),
-					{ id: pending.id },
-				);
-				pending.status = 'delivered';
+			const admitted = await admitWork(boundary, async (block, running) => {
+				if (block) {
+					changed = deferSchedule(item, 'owner-unavailable', now, block) || changed;
+					return undefined;
+				}
+				delete item.deferred;
+				const claim: ScheduledRun = {
+					id: randomUUID(),
+					scheduleId: item.id,
+					owner: item.owner,
+					title: item.title,
+					prompt: item.prompt,
+					dueAt: item.nextDueAt,
+					updatedAt: now,
+					status: 'dispatching',
+				};
+				state.runs.push(claim);
+				// Coalesce missed intervals without shifting the schedule's original phase.
+				const interval = item.everyMinutes * 60000;
+				item.nextDueAt += (Math.floor((now - item.nextDueAt) / interval) + 1) * interval;
 				await save(state);
-			} catch {
-				pending.status = 'uncertain';
-				pending.result =
-					'Delivery failed or was interrupted. Resolve explicitly after inspection.';
-				await save(state);
-				problems.push(`Scheduled run ${pending.id}: uncertain delivery needs inspection.`);
-				continue;
-			}
-			// Durable mail already exists. Notification failure must not trigger a second delivery.
+				return { pending: claim, running };
+			});
+			if (!admitted) continue;
 			try {
-				await notify(item.owner, pending.id);
-			} catch {
-				problems.push(
-					`Scheduled run ${pending.id}: mail delivered, terminal notification failed.`,
-				);
+				const problem = await deliverScheduledRun(state, admitted.pending, notify);
+				if (problem) problems.push(problem);
+			} finally {
+				if (admitted.running) await finishAdmittedWork(admitted.running);
 			}
 		}
 		if (changed) await save(state);
 		if (warn) await warnScheduleSize(state, path(), warn, save);
 		if (problems.length) throw new Error(problems.join('\n'));
 	});
+}
+
+async function deliverScheduledRun(
+	state: State,
+	pending: ScheduledRun,
+	notify: (owner: string, runId: string) => Promise<void>,
+): Promise<string | undefined> {
+	try {
+		await sendMessage(
+			pending.owner,
+			pending.owner,
+			[
+				`Named-owner schedule: ${pending.title}`,
+				`Run ${pending.id}. Verify its owner, prompt and status with summon --schedule run ${pending.id}.`,
+				'Execute only that recorded scope. If the run is already complete or failed, do not repeat it.',
+				`When finished: summon --schedule complete ${pending.id} "evidence" (or fail with the reason).`,
+				'An inbox read, checkpoint receipt, or notification does not complete this run.',
+			].join('\n'),
+			{ id: pending.id },
+		);
+		pending.status = 'delivered';
+		await save(state);
+	} catch {
+		pending.status = 'uncertain';
+		pending.result = 'Delivery failed or was interrupted. Resolve explicitly after inspection.';
+		await save(state);
+		return `Scheduled run ${pending.id}: uncertain delivery needs inspection.`;
+	}
+	// Durable mail already exists. Notification failure must not trigger a second delivery.
+	try {
+		await notify(pending.owner, pending.id);
+	} catch {
+		return `Scheduled run ${pending.id}: mail delivered, terminal notification failed.`;
+	}
+	return undefined;
 }

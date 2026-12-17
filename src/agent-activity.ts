@@ -49,11 +49,15 @@ export async function assertActiveSeat(): Promise<void> {
 /** Serialize an agent publication with launch replacement at the actual write boundary. */
 export async function withActiveSeatWrite<T>(write: () => Promise<T>): Promise<T> {
 	if (!process.env.SUMMON_AGENT) return write();
-	const name = currentAgent();
-	return locked(`${pathFor(name)}.lock`, async () => {
+	return withSeatActivityLock(currentAgent(), async () => {
 		await assertActiveSeat();
 		return write();
 	});
+}
+
+/** Hold a seat's launch identity while reading it and making a scoped decision. */
+export function withSeatActivityLock<T>(name: string, decide: () => Promise<T>): Promise<T> {
+	return locked(`${pathFor(name)}.lock`, decide);
 }
 
 export async function initializeActivity(
