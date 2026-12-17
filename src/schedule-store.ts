@@ -27,14 +27,6 @@ const runFields = {
 	updatedAt: z.number().int().nonnegative(),
 	status: z.enum(['dispatching', 'delivered', 'uncertain', 'complete', 'failed']),
 	result: z.string().max(8000).optional(),
-	deferral: z
-		.strictObject({
-			by: z.string().min(1),
-			at: z.number().int().nonnegative(),
-			until: z.number().int().positive(),
-			roomDecision: z.number().int().positive().optional(),
-		})
-		.optional(),
 };
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 // A stored run never carries its prompt; strict() refuses one that does.
@@ -50,7 +42,22 @@ const storedState = z
 	})
 	.strict();
 
-export type ScheduledRun = Omit<z.infer<typeof storedRun>, 'promptSha256'> & { prompt: string };
+export const runDeferral = z.strictObject({
+	by: z.string().min(1),
+	at: z.number().int().nonnegative(),
+	until: z.number().int().positive(),
+	roomDecision: z.number().int().positive().optional(),
+});
+export type RunDeferral = z.infer<typeof runDeferral>;
+export type ScheduledRun = Omit<z.infer<typeof storedRun>, 'promptSha256'> & {
+	prompt: string;
+	deferral?: RunDeferral;
+};
+export function pendingRunDeferral(run: ScheduledRun, now: number): RunDeferral | undefined {
+	return run.status === 'delivered' && run.deferral && run.deferral.until > now
+		? run.deferral
+		: undefined;
+}
 export type Schedule = z.infer<typeof schedule>;
 export type StoredState = z.infer<typeof storedState>;
 /** What callers see: schedules and hydrated runs, never the prompt store or warning bookkeeping. */
@@ -102,6 +109,7 @@ export function storeScheduleState(
 ): StoredState {
 	const prompts = { ...state.prompts };
 	const runs = state.runs.map(({ prompt, ...rest }) => {
+		delete rest.deferral;
 		const promptSha256 = promptHash(prompt);
 		prompts[promptSha256] = prompt;
 		return { ...rest, promptSha256 };

@@ -38,6 +38,21 @@ const members = [
 	{ slug: 'idle', name: 'Idle' },
 ];
 
+test('a delivered deferral shows its new due time until the same run needs attention', () => {
+	const until = now + minute;
+	const state = {
+		version: 2 as const,
+		schedules: [schedule(1, 'alpha', -1)],
+		runs: [{ ...run(1, 1, 'delivered', 5), deferral: { by: 'operator', at: now, until } }],
+	};
+	const before = scheduleView(state, members, now).owners[0]?.schedules[0];
+	if (!before) throw new Error('Missing fixture schedule');
+	expect(before.condition).toBe('deferred');
+	expect(before.deferredRunUntil).toBe(until);
+	expect(conditionText(before)).toStartWith('Run deferred until ');
+	expect(scheduleView(state, members, until).owners[0]?.schedules[0]?.condition).toBe('running');
+});
+
 test('every schedule is listed under its owner, owners by name, and the rest are named', () => {
 	const view = scheduleView(
 		{

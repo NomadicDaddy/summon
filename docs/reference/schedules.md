@@ -56,6 +56,21 @@ The owner verifies the authoritative prompt with `summon --schedule run <run-id>
 Only the owner or operator can resolve it. Reading mail, acknowledging a checkpoint, or
 archiving a request never marks a run complete. Final evidence cannot be overwritten.
 
+To defer an already delivered run, the owner uses
+`summon --schedule request-deferral <run-id> <ISO-date-with-offset>` to post a Room approval.
+After the operator answers Yes, the owner runs
+`summon --schedule defer <run-id> <ISO-date-with-offset> <answer-id>` with the same time and
+the ID of the answer. The operator can use `defer` directly without an answer ID.
+The run keeps its original due time, scope and identity. The activity, Board, mail and Room
+checks for rest still apply. At the deferred time the rest scan can wake the owner for the
+existing run. A running owner outside rest sees it in the schedule views.
+
+Deferrals are stored separately from the schedule state in the selected team's
+`schedules/run-deferrals.json`. A previously started or rolled-back Team Window can keep reading
+the schedule state. It treats the run as immediately outstanding until a version with support
+for deferrals starts. Keep the separate file through rollback so its decisions are available
+after upgrading again.
+
 Interrupted delivery becomes `uncertain`, blocks the next occurrence, and reports an error.
 Inspect the owner's delivery and work evidence before resolving it; do not blindly repeat the
 task. A terminal-notification error can leave durable mail in `delivered` state. Pausing a

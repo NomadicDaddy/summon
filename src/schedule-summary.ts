@@ -1,9 +1,9 @@
 import type { listSchedules } from './schedules.ts';
 
+import { pendingRunDeferral } from './schedule-store.ts';
+
 type State = Awaited<ReturnType<typeof listSchedules>>;
 const LIMIT = 20;
-const isDeferred = (run: State['runs'][number], now: number): boolean =>
-	run.status === 'delivered' && run.deferral !== undefined && run.deferral.until > now;
 
 const localTime = (time: number): string => {
 	const date = new Date(time);
@@ -100,7 +100,7 @@ export function scheduledRestReason(
 		(item) =>
 			item.owner === name &&
 			!['complete', 'failed'].includes(item.status) &&
-			!isDeferred(item, now),
+			!pendingRunDeferral(item, now),
 	);
 	if (run)
 		return `Scheduled run ${run.id} (${run.status}) needs attention; inspect summon --schedule run ${run.id}`;
@@ -111,7 +111,8 @@ export function scheduledRestReason(
 			item.nextDueAt <= now &&
 			!allowDue?.(item) &&
 			!state.runs.some(
-				(candidate) => candidate.scheduleId === item.id && isDeferred(candidate, now),
+				(candidate) =>
+					candidate.scheduleId === item.id && pendingRunDeferral(candidate, now),
 			),
 	);
 	return due

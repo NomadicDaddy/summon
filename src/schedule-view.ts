@@ -1,5 +1,7 @@
 import type { listSchedules } from './schedules.ts';
 
+import { pendingRunDeferral } from './schedule-store.ts';
+
 type State = Awaited<ReturnType<typeof listSchedules>>;
 type Schedule = State['schedules'][number];
 type Run = State['runs'][number];
@@ -15,6 +17,8 @@ export interface ScheduleRow {
 	condition: ScheduleCondition;
 	/** Why a due schedule has not been delivered; only with `deferred`. */
 	deferredReason?: string;
+	/** Local presentation uses the exact due time of the outstanding delivered run. */
+	deferredRunUntil?: number;
 	nextDueAt: number;
 	/** The most recently updated run, finished or not. */
 	lastRun?: { status: Run['status']; updatedAt: number; result?: string };
@@ -37,6 +41,7 @@ const finished = (run: Run): boolean => run.status === 'complete' || run.status 
 
 function row(schedule: Schedule, runs: Run[], now: number): ScheduleRow {
 	const own = runs.filter((run) => run.scheduleId === schedule.id);
+	const deferredRunUntil = own.find((run) => pendingRunDeferral(run, now))?.deferral?.until;
 	const last = own.reduce<Run | undefined>(
 		(latest, run) => (!latest || run.updatedAt > latest.updatedAt ? run : latest),
 		undefined,
@@ -46,7 +51,9 @@ function row(schedule: Schedule, runs: Run[], now: number): ScheduleRow {
 	// A run whose delivery is uncertain holds its schedule until someone settles it, so it is not
 	// "in progress": nothing is known to be happening.
 	else if (own.some((run) => run.status === 'uncertain')) condition = 'stalled';
-	else if (own.some((run) => !finished(run))) condition = 'running';
+	else if (own.some((run) => !finished(run) && !pendingRunDeferral(run, now)))
+		condition = 'running';
+	else if (deferredRunUntil !== undefined) condition = 'deferred';
 	else if (schedule.nextDueAt <= now) condition = schedule.deferred ? 'deferred' : 'due';
 	return {
 		id: schedule.id,
@@ -57,6 +64,7 @@ function row(schedule: Schedule, runs: Run[], now: number): ScheduleRow {
 		...(condition === 'deferred' && schedule.deferred
 			? { deferredReason: schedule.deferred.reason }
 			: {}),
+		...(deferredRunUntil === undefined ? {} : { deferredRunUntil }),
 		nextDueAt: schedule.nextDueAt,
 		...(last
 			? {

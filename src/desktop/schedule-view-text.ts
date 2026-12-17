@@ -39,6 +39,8 @@ export function conditionText(row: ScheduleRow): string {
 	if (row.condition === 'stalled') return 'Stopped: a run’s delivery is uncertain';
 	if (row.condition === 'running') return 'Run in progress';
 	if (row.condition === 'due') return 'Due';
+	if (row.condition === 'deferred' && row.deferredRunUntil !== undefined)
+		return `Run deferred until ${clock(row.deferredRunUntil)}`;
 	if (row.condition === 'deferred')
 		return `Due, waiting: ${deferrals[row.deferredReason ?? ''] ?? row.deferredReason ?? 'reason not recorded'}`;
 	return 'Active';

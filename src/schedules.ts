@@ -3,7 +3,13 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 import type { ScheduleAvailability } from './schedule-deferral.ts';
-import type { PublicScheduleState, Schedule, ScheduledRun, State } from './schedule-store.ts';
+import type {
+	PublicScheduleState,
+	RunDeferral,
+	Schedule,
+	ScheduledRun,
+	State,
+} from './schedule-store.ts';
 
 import { withActiveSeatWrite } from './agent-activity.ts';
 import { communicationState } from './communication-state.ts';
@@ -12,15 +18,15 @@ import { cachedLocalEvents } from './local-room.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { currentAgent, operatorOnly } from './mail-identity.ts';
 import { sendMessage } from './mailbox.ts';
-import { addressableText } from './room-address.ts';
 import { roomCache } from './room-cache.ts';
-import { explicitNames } from './room-wake.ts';
+import { askRoom } from './room-question-access.ts';
 import { deferSchedule } from './schedule-deferral.ts';
 import { warnScheduleSize } from './schedule-size-warning.ts';
 import {
 	decodeScheduleState,
 	emptyState,
 	encodeScheduleState,
+	runDeferral,
 	scheduleInput,
 	scheduleText,
 	storeScheduleState,
@@ -28,6 +34,38 @@ import {
 import { loadAgent, slugFor, storageRoot } from './store.ts';
 
 const path = (): string => join(storageRoot(), 'schedules', 'state.json');
+const deferredRunsPath = (): string => join(storageRoot(), 'schedules', 'run-deferrals.json');
+const deferralHistory = z.record(z.uuid(), z.array(runDeferral).min(1));
+type DeferralHistory = z.infer<typeof deferralHistory>;
+
+async function readRunDeferrals(): Promise<DeferralHistory | undefined> {
+	const raw = await optionalText(deferredRunsPath());
+	return raw === undefined ? undefined : deferralHistory.parse(JSON.parse(raw) as unknown);
+}
+
+let warnedDeferralPath: string | undefined;
+let previouslyReadDeferralPath: string | undefined;
+function ignoreUnreadableDeferrals(): DeferralHistory {
+	const file = deferredRunsPath();
+	if (warnedDeferralPath !== file)
+		console.warn(
+			'Scheduled run deferrals could not be read. The outstanding runs need attention.',
+		);
+	warnedDeferralPath = file;
+	return {};
+}
+
+async function visibleRunDeferrals(): Promise<DeferralHistory> {
+	const history = await readRunDeferrals();
+	const file = deferredRunsPath();
+	if (history === undefined) {
+		if (previouslyReadDeferralPath === file) throw new Error('Deferral history is missing.');
+		return {};
+	}
+	previouslyReadDeferralPath = file;
+	warnedDeferralPath = undefined;
+	return history;
+}
 const read = async (): Promise<State> => {
 	const raw = await optionalText(path());
 	return raw !== undefined ? decodeScheduleState(raw) : emptyState();
@@ -44,10 +82,7 @@ const frozenRestRead = async (): Promise<PublicScheduleState> => {
 		if (item.deferred) Object.freeze(item.deferred);
 		Object.freeze(item);
 	}
-	for (const item of state.runs) {
-		if (item.deferral) Object.freeze(item.deferral);
-		Object.freeze(item);
-	}
+	for (const item of state.runs) Object.freeze(item);
 	Object.freeze(state.schedules);
 	Object.freeze(state.runs);
 	return Object.freeze(state);
@@ -56,6 +91,32 @@ const frozenRestRead = async (): Promise<PublicScheduleState> => {
 // read, but parse its retained run history only when the durable state has changed.
 const cachedRestRead = roomCache<PublicScheduleState>();
 const restRead = (): Promise<PublicScheduleState> => cachedRestRead(path(), frozenRestRead);
+const cachedRunDeferrals = roomCache<DeferralHistory>();
+
+/** Keep the v2 schedule file readable by a Window that is still running earlier code. */
+function withRunDeferrals(
+	state: PublicScheduleState,
+	history: DeferralHistory,
+	immutable = false,
+): PublicScheduleState {
+	if (!Object.keys(history).length) return state;
+	const runs = state.runs.map((run) => {
+		const deferral = history[run.id]?.at(-1);
+		if (!deferral) return run;
+		const projected = { ...run, deferral: { ...deferral } };
+		if (immutable) {
+			Object.freeze(projected.deferral);
+			Object.freeze(projected);
+		}
+		return projected;
+	});
+	const result = { ...state, runs };
+	if (immutable) {
+		Object.freeze(runs);
+		Object.freeze(result);
+	}
+	return result;
+}
 /** Saves through the one encoder, which refuses a run carrying its prompt; returns the bytes. */
 const save = async (state: State): Promise<number> => {
 	const encoded = encodeScheduleState(storeScheduleState(state));
@@ -75,12 +136,22 @@ function visibleSchedules(state: PublicScheduleState): PublicScheduleState {
 }
 
 export async function listSchedules(): Promise<PublicScheduleState> {
-	return visibleSchedules(publicState(await read()));
+	const [state, history] = await Promise.all([
+		read(),
+		visibleRunDeferrals().catch(ignoreUnreadableDeferrals),
+	]);
+	return visibleSchedules(withRunDeferrals(publicState(state), history));
 }
 
 /** Read-only rest evidence; writers and public list callers keep their fresh mutable state. */
 export async function restSchedules(): Promise<PublicScheduleState> {
-	return visibleSchedules(await restRead());
+	const [state, history] = await Promise.all([
+		restRead(),
+		cachedRunDeferrals(deferredRunsPath(), visibleRunDeferrals).catch(
+			ignoreUnreadableDeferrals,
+		),
+	]);
+	return visibleSchedules(withRunDeferrals(state, history, true));
 }
 
 export async function createSchedule(input: unknown): Promise<Schedule> {
@@ -201,39 +272,77 @@ export async function finishScheduledRun(
 	});
 }
 
+function futureRunDeferral(date: string, now: number): number {
+	const until = Date.parse(z.iso.datetime({ offset: true }).parse(date));
+	if (!Number.isFinite(until) || until <= now)
+		throw new Error('The deferred date must be in the future.');
+	return until;
+}
+
+function runDeferralQuestion(run: ScheduledRun, until: number, timeZone: string): string {
+	const clock = new Intl.DateTimeFormat('en-US', {
+		timeZone,
+		weekday: 'short',
+		month: 'short',
+		day: 'numeric',
+		year: 'numeric',
+		hour: 'numeric',
+		minute: '2-digit',
+		timeZoneName: 'short',
+	});
+	const title = run.title.replace(/\s+/g, ' ').replace(/[\\*_()[\]{}<>~#!+.|&\u0060-]/g, '\\$&');
+	return [
+		`May I move this scheduled task to ${clock.format(until)}?`,
+		`**${title}**, due since ${clock.format(run.dueAt)}.`,
+		'**Yes** lets me rest until then if my other work allows. The task needs attention again at that time. The next run waits until this one is finished.',
+		'**No** keeps the task due at its current time.',
+		`Run ${run.id} until ${new Date(until).toISOString()}`,
+		`Time zone: ${timeZone}`,
+	].join('\n\n');
+}
+
+function matchesRunDeferralQuestion(text: string, run: ScheduledRun, until: number): boolean {
+	const timeZone = /^Time zone: ([A-Za-z0-9_+/-]+)$/m.exec(text)?.[1];
+	if (!timeZone) return false;
+	try {
+		return text === runDeferralQuestion(run, until, timeZone);
+	} catch {
+		return false;
+	}
+}
+
+export async function requestScheduledRunDeferral(id: string, date: string) {
+	z.uuid().parse(id);
+	const by = currentAgent();
+	const until = futureRunDeferral(date, Date.now());
+	const item = (await read()).runs.find((run) => run.id === id && run.owner === by);
+	if (!item || item.status !== 'delivered')
+		throw new Error('Only your own delivered runs can be deferred.');
+	const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	return askRoom(['--approval', runDeferralQuestion(item, until, timeZone)]);
+}
+
 async function verifyRunRoomDecision(
-	item: ScheduledRun,
-	roomDecision: number,
-	runs: ScheduledRun[],
+	run: ScheduledRun,
+	until: number,
+	decisionId: number,
+	previous?: RunDeferral,
 ): Promise<void> {
 	const history = await cachedLocalEvents();
-	const decision = history.find((event) => event.id === roomDecision);
-	const request = decision?.replyTo
-		? history.find((event) => event.id === decision.replyTo)
+	const decision = history.find((event) => event.id === decisionId);
+	const request = decision?.answer
+		? history.find((event) => event.id === decision.answer?.questionId)
 		: undefined;
-	const directReply = request?.sender.kind === 'agent' && request.sender.id === item.owner;
-	const shortId = item.id.slice(0, 8);
-	const ambiguous = runs.some((run) => run.id !== item.id && run.id.startsWith(shortId));
-	const reference = new RegExp(
-		ambiguous ? `\\b${item.id}\\b` : `\\b(?:${item.id}|${shortId}(?!-))\\b`,
-		'i',
-	);
 	if (
-		!decision ||
-		(decision.sender.kind !== 'user' &&
-			!(decision.sender.kind === 'agent' && decision.sender.id === 'steward')) ||
-		(request?.question?.kind === 'approval' && decision.answer?.choice !== 0) ||
-		(!directReply &&
-			explicitNames(
-				{ ...decision, text: addressableText(decision.text) },
-				[item.owner],
-				false,
-			).length === 0) ||
-		!(reference.test(decision.text) || (directReply && reference.test(request.text)))
+		decision?.sender.kind !== 'user' ||
+		decision.answer?.choice !== 0 ||
+		request?.question?.kind !== 'approval' ||
+		request.sender.kind !== 'agent' ||
+		request.sender.id !== run.owner ||
+		!matchesRunDeferralQuestion(request.text, run, until) ||
+		(previous !== undefined && !(Date.parse(decision.at) > previous.at))
 	)
-		throw new Error(
-			'Cite an operator or Steward Room decision addressed to this owner for this run.',
-		);
+		throw new Error('Cite the current operator Yes for this run and exact deferred time.');
 }
 
 export async function deferScheduledRun(
@@ -242,7 +351,6 @@ export async function deferScheduledRun(
 	roomDecision?: number,
 ): Promise<ScheduledRun> {
 	z.uuid().parse(id);
-	const until = Date.parse(z.iso.datetime({ offset: true }).parse(date));
 	const by = process.env.SUMMON_AGENT ? currentAgent() : 'operator';
 	if (roomDecision !== undefined) z.number().int().positive().parse(roomDecision);
 	if (process.env.SUMMON_AGENT && roomDecision === undefined)
@@ -255,26 +363,28 @@ export async function deferScheduledRun(
 				throw new Error('Unknown scheduled run or not its owner.');
 			if (item.status !== 'delivered')
 				throw new Error('Only delivered runs can be deferred.');
-			if (roomDecision !== undefined)
-				await verifyRunRoomDecision(item, roomDecision, state.runs);
 			const at = Date.now();
-			if (!Number.isFinite(until) || until <= at)
-				throw new Error('The deferred date must be in the future.');
+			const until = futureRunDeferral(date, at);
+			const history = (await readRunDeferrals()) ?? {};
+			const entries = history[id] ?? [];
+			const previous = entries.at(-1);
 			if (
-				item.deferral?.by === by &&
-				item.deferral.until === until &&
-				item.deferral.roomDecision === roomDecision
+				previous?.by === by &&
+				previous.until === until &&
+				previous.roomDecision === roomDecision
 			)
-				return item;
-			item.deferral = {
+				return { ...item, deferral: previous };
+			if (roomDecision !== undefined)
+				await verifyRunRoomDecision(item, until, roomDecision, previous);
+			const deferral = {
 				by,
 				at,
 				until,
 				...(roomDecision === undefined ? {} : { roomDecision }),
 			};
-			item.updatedAt = at;
-			await save(state);
-			return item;
+			history[id] = [...entries, deferral];
+			await atomicWrite(deferredRunsPath(), JSON.stringify(history));
+			return { ...item, deferral };
 		}),
 	);
 }

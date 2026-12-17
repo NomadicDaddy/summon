@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import * as fs from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { initializeActivity } from '../src/agent-activity.ts';
@@ -12,9 +12,15 @@ import { setHibernation } from '../src/hibernation.ts';
 import { sendHuman } from '../src/local-room-access.ts';
 import { pendingMessages, sendMessage } from '../src/mailbox.ts';
 import { readRest, refreshRest, restSuppressed, stopForRest } from '../src/rest.ts';
+import { answerRoom } from '../src/room-question-access.ts';
 import { directlyAddressed } from '../src/room-wake.ts';
 import { encodeScheduleState, storeScheduleState } from '../src/schedule-store.ts';
-import { createSchedule, dispatchSchedules, listSchedules } from '../src/schedules.ts';
+import {
+	createSchedule,
+	dispatchSchedules,
+	listSchedules,
+	restSchedules,
+} from '../src/schedules.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 import { bindIdleTurn } from './fixtures/provider-idle.ts';
 import { notifyLocalRoom } from './fixtures/wake-notice.ts';
@@ -173,7 +179,7 @@ test('a due schedule wakes a Zzz-stopped owner once; hibernation forbids wake', 
 	const schedule = state.schedules[0];
 	if (!schedule) throw Error('Missing schedule');
 	schedule.nextDueAt = 0;
-	await writeFile(
+	await fs.writeFile(
 		join(fixture.records, 'schedules/state.json'),
 		encodeScheduleState(storeScheduleState(state)),
 	);
@@ -184,7 +190,7 @@ test('a due schedule wakes a Zzz-stopped owner once; hibernation forbids wake', 
 	expect((await readRest('alpha'))?.mode).toBe('awake');
 	await setHibernation('alpha', true);
 	const saved = await readRest('alpha');
-	await writeFile(
+	await fs.writeFile(
 		join(fixture.records, 'runtime/alpha/rest.json'),
 		JSON.stringify({ ...saved, mode: 'stopped', resume: true }),
 	);
@@ -196,7 +202,7 @@ test('a due schedule wakes a Zzz-stopped owner once; hibernation forbids wake', 
 test('a deferred delivered run permits rest until due, then wakes the owner once with the same run', async () => {
 	const schedule = await createSchedule({
 		owner: 'alpha',
-		title: 'Fixture',
+		title: 'Fixture [draft] *review*',
 		prompt: 'Keep the original obligation',
 		everyMinutes: 1,
 	});
@@ -216,22 +222,46 @@ test('a deferred delivered run permits rest until due, then wakes the owner once
 		status: 'delivered' as const,
 	};
 	state.runs.push(run);
-	await writeFile(
+	await fs.writeFile(
 		join(fixture.records, 'schedules/state.json'),
 		encodeScheduleState(storeScheduleState(state)),
 	);
 	expect((await fixture.run(['--rest', 'ready'], 'alpha')).error).toContain(run.id);
 	const until = now + 600_000;
+	const originalStorage = await fixture.read('schedules/state.json');
+	expect((await restSchedules()).runs[0]?.deferral).toBeUndefined();
 	const args = ['--schedule', 'defer', run.id, new Date(until).toISOString()];
 	expect((await fixture.run(args, 'alpha')).error).toContain('cite a Room decision');
-	const unrelated = await sendHuman('@alpha Check the other task.');
+	const unrelated = await sendHuman(`@alpha Check run ${run.id} at ${args[3]}.`);
 	expect((await fixture.run([...args, String(unrelated.id)], 'alpha')).code).toBe(1);
-	const decision = await sendHuman(`@alpha Move run ${run.id} to ${args[3]}.`);
+	const ask = async () => {
+		const result = await fixture.run(
+			['--schedule', 'request-deferral', run.id, new Date(until).toISOString()],
+			'alpha',
+		);
+		expect(result.code).toBe(0);
+		return JSON.parse(result.out) as { id: number; text: string };
+	};
+	const question = await ask();
+	expect(question.text).toContain('**Fixture \\[draft\\] \\*review\\***');
+	expect(question.text).toContain(new Date(until).toISOString());
+	const refusal = await answerRoom(question.id, 1);
+	expect((await fixture.run([...args, String(refusal.id)], 'alpha')).code).toBe(1);
+	const decision = await answerRoom((await ask()).id, 0);
 	const reference = String(decision.id);
+	expect(
+		(
+			await fixture.run(
+				['--schedule', 'defer', run.id, new Date(until + 1).toISOString(), reference],
+				'alpha',
+			)
+		).error,
+	).toContain('exact deferred time');
 	expect((await fixture.run([...args, reference], 'beta')).code).toBe(1);
 	expect((await fixture.run([...args, reference], 'alpha', { SUMMON_NONCE: 'stale' })).code).toBe(
 		1,
 	);
+	expect((await fixture.run([...args, reference], 'alpha')).code).toBe(0);
 	expect((await fixture.run([...args, reference], 'alpha')).code).toBe(0);
 	expect((await listSchedules()).runs[0]?.deferral).toMatchObject({
 		by: 'alpha',
@@ -239,11 +269,50 @@ test('a deferred delivered run permits rest until due, then wakes the owner once
 		until,
 	});
 	expect((await fixture.run(args)).code).toBe(0);
+	expect((await fixture.run([...args, reference], 'alpha')).code).toBe(1);
+	expect(await fixture.read('schedules/state.json')).toBe(originalStorage);
+	const history = JSON.parse(await fixture.read('schedules/run-deferrals.json')) as Record<
+		string,
+		{ by: string; roomDecision?: number }[]
+	>;
+	expect(history[run.id]?.map(({ by, roomDecision }) => [by, roomDecision])).toEqual([
+		['alpha', decision.id],
+		['operator', undefined],
+	]);
+	expect((await restSchedules()).runs[0]?.deferral?.until).toBe(until);
+	const sidecar = join(fixture.records, 'schedules/run-deferrals.json');
+	const retainedDeferrals = await fixture.read('schedules/run-deferrals.json');
+	await fs.writeFile(sidecar, '{bad deferral');
+	expect((await restSchedules()).runs[0]?.deferral).toBeUndefined();
+	expect((await fixture.run(['--rest', 'ready'], 'alpha')).error).toContain(run.id);
+	await fs.unlink(sidecar);
+	expect((await restSchedules()).runs[0]?.deferral).toBeUndefined();
+	await fs.writeFile(sidecar, retainedDeferrals);
+	let busy = true;
+	const originalRead = fs.readFile;
+	const reads = spyOn(fs, 'readFile').mockImplementation(
+		new Proxy(originalRead, {
+			apply(target, receiver: unknown, args: unknown[]) {
+				if (busy && String(args[0]) === sidecar) {
+					busy = false;
+					return Promise.reject(
+						Object.assign(new Error('Fixture read busy'), { code: 'EBUSY' }),
+					);
+				}
+				return Reflect.apply(target, receiver, args) as unknown;
+			},
+		}),
+	);
+	try {
+		expect((await restSchedules()).runs[0]?.deferral).toBeUndefined();
+		expect((await restSchedules()).runs[0]?.deferral?.until).toBe(until);
+	} finally {
+		reads.mockRestore();
+	}
 	const first = await listSchedules();
 	const deferred = first.runs[0];
 	expect(deferred).toMatchObject({
 		...run,
-		updatedAt: deferred?.deferral?.at,
 		deferral: { by: 'operator', until },
 	});
 	expect(deferred?.deferral?.at).toBeGreaterThanOrEqual(now);
@@ -285,7 +354,7 @@ test('a deferred delivered run permits rest until due, then wakes the owner once
 	} finally {
 		time.mockRestore();
 	}
-});
+}, 25_000);
 test('new owner card wakes a resting session; unrelated card does not', async () => {
 	await ready();
 	await createBoardItem({ title: 'Other work', owner: 'beta', state: 'backlog' });
@@ -334,12 +403,12 @@ test('interrupted wake is exposed as uncertain without another launch; live clai
 	await ready();
 	const saved = await readRest('alpha');
 	const path = join(fixture.records, 'runtime/alpha/rest.json');
-	await writeFile(path, JSON.stringify({ ...saved, mode: 'waking', wakePid: process.pid }));
+	await fs.writeFile(path, JSON.stringify({ ...saved, mode: 'waking', wakePid: process.pid }));
 	const h = fakeTeam();
 	await tickRest(h.team);
 	expect((await readRest('alpha'))?.mode).toBe('waking');
 	// Omitted PID models a persisted claim whose owner is no longer identifiable.
-	await writeFile(path, JSON.stringify({ ...saved, mode: 'waking' }));
+	await fs.writeFile(path, JSON.stringify({ ...saved, mode: 'waking' }));
 	await tickRest(h.team);
 	await tickRest(h.team);
 	expect((await readRest('alpha'))?.mode).toBe('uncertain');
