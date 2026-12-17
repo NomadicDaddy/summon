@@ -207,80 +207,95 @@ function validIdentity(value: WakeOutcome): boolean {
 	);
 }
 
-async function unresolvedWakeDeliveries(
-	name: string,
-	nonce: string,
+const unresolvedOutcome = (value: WakeOutcome): boolean =>
+	value.state === 'attempted' || value.state === 'not-sent' || value.state === 'uncertain';
+
+async function targetRead(value: WakeOutcome): Promise<boolean> {
+	return (
+		await Promise.all(
+			value.targets.map((target) => wakeTargetRead(value.owner, value.nonce, target)),
+		)
+	).every(Boolean);
+}
+
+function coveredBySubmission(
+	value: WakeOutcome,
 	submitted?: WakeOutcome,
-): Promise<WakeOutcome[]> {
-	const values: WakeOutcome[] = [];
-	for (const entry of await unresolvedWakeIndex(name)) {
-		if (entry.nonce === nonce) await lockedOutcome(name, nonce, entry.id, values, submitted);
-	}
-	return values;
+): submitted is WakeOutcome {
+	return (
+		value.state === 'not-sent' &&
+		submitted?.state === 'provider-submitted' &&
+		value.targets.every((target) =>
+			submitted.targets.some(
+				(next) =>
+					target.source === next.source &&
+					target.key === next.key &&
+					target.through <= next.through &&
+					target.ids.every((id) => next.ids.includes(id)),
+			),
+		)
+	);
+}
+
+async function requiredOutcome(name: string, nonce: string, id: string): Promise<WakeOutcome> {
+	const value = await loadWakeOutcome(name, nonce, id);
+	if (!value) throw new Error('Unresolved wake delivery outcome is missing.');
+	return value;
 }
 
 async function lockedOutcome(
 	name: string,
 	nonce: string,
 	id: string,
-	values?: WakeOutcome[],
 	submitted?: WakeOutcome,
 ): Promise<void> {
 	await locked(`${outcomePath(name, id)}.lock`, async () => {
-		const value = await loadWakeOutcome(name, nonce, id);
-		if (!value) throw new Error('Unresolved wake delivery outcome is missing.');
-		if (['attempted', 'not-sent', 'uncertain'].includes(value.state)) {
-			if (
-				(
-					await Promise.all(
-						value.targets.map((target) => wakeTargetRead(name, nonce, target)),
-					)
-				).every(Boolean)
-			) {
-				value.state = 'acknowledged';
-				value.updatedAt = new Date().toISOString();
-				value.recoveredAt = value.updatedAt;
-				await saveWakeOutcome(value, false);
-			} else if (
-				value.state === 'not-sent' &&
-				submitted?.state === 'provider-submitted' &&
-				value.targets.every((target) =>
-					submitted.targets.some(
-						(next) =>
-							target.source === next.source &&
-							target.key === next.key &&
-							target.through <= next.through &&
-							target.ids.every((item) => next.ids.includes(item)),
-					),
-				)
-			) {
-				value.state = 'provider-submitted';
-				value.submittedBy = submitted.id;
-				value.updatedAt = new Date().toISOString();
-				value.recoveredAt = value.updatedAt;
-				await saveWakeOutcome(value, false);
-			} else values?.push(value);
-		} else if (await indexRoomSubmission(value))
-			await updateWakeIndex(name, { id, nonce }, false);
+		const value = await requiredOutcome(name, nonce, id);
+		if (!unresolvedOutcome(value)) {
+			if (await indexRoomSubmission(value)) await updateWakeIndex(name, { id, nonce }, false);
+			return;
+		}
+		if (await targetRead(value)) value.state = 'acknowledged';
+		else if (coveredBySubmission(value, submitted)) {
+			value.state = 'provider-submitted';
+			value.submittedBy = submitted.id;
+		} else return;
+		value.updatedAt = new Date().toISOString();
+		value.recoveredAt = value.updatedAt;
+		await saveWakeOutcome(value, false);
 	});
 }
 
-/** Compact own-status evidence; inspection never establishes model receipt. */
+/** Compact own status; observing old or current outcomes does not reconcile them. */
 export async function wakeDeliveryStatus(name: string, nonce: string) {
-	// An unreadable failure note is simply omitted from the status projection.
-	const status = await retainedOutcomes(name, nonce, async (value) => ({
-		...compact(value),
-		...(await wakeFailureProjection(value)),
-	}));
-	const olderUnreconciled = await reconcileReadWakeOutcomes(name, nonce);
-	return olderUnreconciled ? { ...status, olderUnreconciled } : status;
+	const { value, unresolved, entries } = await retainedRows(name, nonce);
+	const project = async (outcome: WakeOutcome) => ({
+		...compact(outcome),
+		...(await wakeFailureProjection(outcome)),
+	});
+	let olderUnreconciled = 0;
+	for (const entry of entries) {
+		if (entry.nonce === nonce) continue;
+		try {
+			await requiredOutcome(name, entry.nonce, entry.id);
+		} catch {
+			olderUnreconciled++;
+		}
+	}
+	return {
+		latest: value ? await project(value) : null,
+		unresolved: await Promise.all(unresolved.slice(0, 20).map(project)),
+		total: unresolved.length,
+		more: unresolved.length > 20,
+		...(olderUnreconciled ? { olderUnreconciled } : {}),
+	};
 }
 
-/** Reconcile read evidence after a committed checkpoint or during explicit status inspection. */
-export async function reconcileReadWakeOutcomes(name: string, currentNonce?: string) {
+/** Reconcile committed read coverage outside any launch being settled by its live receiver. */
+export async function reconcileReadWakeOutcomes(name: string, activeNonce?: string) {
 	let failed = 0;
 	for (const entry of await unresolvedWakeIndex(name)) {
-		if (entry.nonce === currentNonce) continue;
+		if (entry.nonce === activeNonce) continue;
 		await lockedOutcome(name, entry.nonce, entry.id).catch(() => {
 			failed++;
 		});
@@ -288,6 +303,13 @@ export async function reconcileReadWakeOutcomes(name: string, currentNonce?: str
 	return failed;
 }
 
+/** The live delivery cycle settles already-proven coverage and finishes deferred indexing. */
+export async function reconcileWakeDelivery(name: string, nonce: string) {
+	const latest = await pointerOutcome(name, nonce, pointerPath(name, nonce));
+	for (const entry of await unresolvedWakeIndex(name)) {
+		if (entry.nonce === nonce) await lockedOutcome(name, nonce, entry.id, latest);
+	}
+}
 /** Diagnostics must not reconcile outcomes or write an index while gathering a bundle. */
 export async function wakeDeliverySnapshot(name: string, nonce: string) {
 	ownMailbox(name);
@@ -329,32 +351,27 @@ export async function nextWakeRetryAt(name: string, nonce: string): Promise<numb
 	return deadlines.length ? Math.min(...deadlines) : undefined;
 }
 
-async function retainedOutcomes<T>(
-	name: string,
-	nonce: string,
-	project: (value: WakeOutcome) => Promise<T>,
-) {
-	const { value, unresolved } = await retainedRows(name, nonce);
-	return {
-		latest: value ? await project(value) : null,
-		unresolved: await Promise.all(unresolved.slice(0, 20).map(project)),
-		total: unresolved.length,
-		more: unresolved.length > 20,
-	};
-}
-
 async function retainedRows(name: string, nonce: string) {
 	ownMailbox(name);
 	if (!/^[a-z0-9-]+$/i.test(nonce)) throw new Error('Invalid launch nonce.');
 	const id = await optionalText(pointerPath(name, nonce));
 	if (id !== undefined && !hash.safeParse(id).success)
 		throw new Error('Invalid wake delivery pointer.');
-	const value = id === undefined ? undefined : await loadWakeOutcome(name, nonce, id);
-	const unresolved = await unresolvedWakeDeliveries(name, nonce, value);
-	if (id !== undefined && !value) throw new Error('Wake delivery outcome is missing.');
-	return { value, unresolved };
+	const value = id === undefined ? undefined : await requiredOutcome(name, nonce, id);
+	const entries = await unresolvedWakeIndex(name);
+	const unresolved: WakeOutcome[] = [];
+	for (const entry of entries) {
+		if (entry.nonce !== nonce) continue;
+		const outcome = await requiredOutcome(name, nonce, entry.id);
+		if (
+			unresolvedOutcome(outcome) &&
+			!(await targetRead(outcome)) &&
+			!coveredBySubmission(outcome, value)
+		)
+			unresolved.push(outcome);
+	}
+	return { value, unresolved, entries };
 }
-
 function compact(value: WakeOutcome) {
 	return {
 		id: value.id,

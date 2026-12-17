@@ -16,6 +16,7 @@ import {
 	nextWakeRetryAt,
 	outcomePath,
 	saveWakeOutcome,
+	wakeDeliveryRetained,
 	wakeDeliveryStatus,
 } from '../src/wake-delivery-store.ts';
 import { deliverWakeParts } from '../src/wake-delivery.ts';
@@ -291,6 +292,38 @@ test('an interrupted wake never repeats in its launch and settles after a later 
 		'state',
 		'acknowledged',
 	);
+});
+
+test('status can observe committed read proof without rewriting wake outcomes or their index', async () => {
+	const post = await sendHuman('A Room request');
+	const nonces = ['outcome-fixture', 'older-fixture'];
+	for (const nonce of nonces) {
+		await send(nonce, () => {
+			throw new Error('Fixture delivery uncertain.');
+		});
+	}
+	const entries = await unresolvedWakeIndex('alpha');
+	expect(entries).toHaveLength(2);
+	const paths = [
+		join(fixture.records, 'runtime/alpha/wake-delivery-unresolved.json'),
+		...entries.map(({ id }) => outcomePath('alpha', id)),
+	];
+	const bytes = () => Promise.all(paths.map((path) => Bun.file(path).text()));
+	await atomicWrite(join(fixture.records, 'runtime/alpha/room.cursor'), String(post.id));
+	const original = await bytes();
+
+	expect(await wakeDeliveryRetained('alpha', 'outcome-fixture')).toEqual({
+		failed: false,
+		uncertain: false,
+	});
+	expect((await wakeDeliveryStatus('alpha', 'outcome-fixture')).total).toBe(0);
+	expect(await bytes()).toEqual(original);
+
+	const committed = await fixture.run(['--room', 'ack', String(post.id)], 'alpha');
+	expect(committed.code).toBe(0);
+	expect(await unresolvedWakeIndex('alpha')).toEqual([]);
+	for (const { id, nonce } of entries)
+		expect((await loadWakeOutcome('alpha', nonce, id))?.state).toBe('acknowledged');
 });
 
 test('unreadable earlier wake outcomes stay retained and are reported without failing checkpoint', async () => {

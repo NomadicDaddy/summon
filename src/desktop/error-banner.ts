@@ -24,7 +24,7 @@ import { readableError } from './ipc-error.ts';
  */
 export interface ErrorBanner {
 	clear: () => void;
-	display: (text: string, tone?: 'error' | 'notice') => void;
+	display: (text: string) => void;
 	/** A reporter bound to one call site, for surfaces that take an `(error) => void`. */
 	from: (source: string) => (error: unknown) => void;
 	show: (error: unknown, source?: string, member?: string) => void;
@@ -37,9 +37,7 @@ export function setupErrorBanner(element: (id: string) => HTMLElement): ErrorBan
 		box.hidden = true;
 	};
 	element('error-dismiss').addEventListener('click', clear);
-	const display = (text: string, tone: 'error' | 'notice' = 'error'): void => {
-		box.dataset.tone = tone;
-		message.setAttribute('role', tone === 'notice' ? 'status' : 'alert');
+	const display = (text: string): void => {
 		// The message element, not the box: writing textContent on the box would delete the
 		// dismiss button along with the old text, and the next error would have no way out.
 		message.textContent = text;

@@ -44,9 +44,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - Wake delivery status evaluates every unresolved outcome for the current launch, even beyond
   the diagnostic page. Earlier launch outcomes remain available in their own diagnostics.
 - Team Window Room wake alarms recognize directly addressed work and exact replies. A reply
-  with uncommitted checkpoint coverage appears as an informational notice. Alarm details show
+  with uncommitted checkpoint coverage is recorded without showing a banner. The fault record shows
   the sampled pause and the receiver's latest recorded decision separately.
-
 - The response watchdog uses direct addressing in targeted Room and Telegram inventory.
 
 ## [1.3.9] - 2026-12-16

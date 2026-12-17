@@ -24,6 +24,7 @@ import { observeIdleHeadDown } from './idle-head-down.ts';
 
 const ageMs = 15 * 60_000;
 const source = 'room-wake-alarm';
+const replySource = 'room-wake-reply';
 const episode = z
 	.object({
 		id: z.uuid(),
@@ -52,10 +53,8 @@ const episodes = z.object({
 });
 type Episodes = z.infer<typeof episodes>;
 
-function operatorPostForSteward(event: LocalEvent, agent: TeamAgent, roster: readonly string[]) {
+function unaddressedOperatorPost(event: LocalEvent, roster: readonly string[]) {
 	return (
-		agent.slug === 'steward' &&
-		agent.memberType === 'pm' &&
 		event.sender.kind === 'user' &&
 		event.sender.id === 'operator' &&
 		event.replyTo === null &&
@@ -83,6 +82,7 @@ function roomTargets(
 	events: readonly LocalEvent[],
 	agent: TeamAgent,
 	roster: readonly string[],
+	pm: string | undefined,
 	after: number,
 ) {
 	const own = new Set(
@@ -96,7 +96,7 @@ function roomTargets(
 			event.source === 'local' &&
 			!own.has(event.id) &&
 			(roomWorkAddresses(event, agent.slug, own) ||
-				operatorPostForSteward(event, agent, roster)),
+				(agent.slug === pm && unaddressedOperatorPost(event, roster))),
 	);
 }
 
@@ -104,6 +104,7 @@ async function inspect(
 	session: NonNullable<ReturnType<Team['sessions']['get']>>,
 	agent: TeamAgent,
 	roster: readonly string[],
+	pm: string | undefined,
 	events: readonly LocalEvent[],
 	now: number,
 	pause: 'head-down' | 'rest' | undefined,
@@ -111,15 +112,13 @@ async function inspect(
 	const slug = agent.slug;
 	const nonce = session.launch.nonce;
 	const committed = await wakeRoomReadThrough(slug);
-	const targets = roomTargets(events, agent, roster, committed).filter(
+	const targets = roomTargets(events, agent, roster, pm, committed).filter(
 		(event) => now - Date.parse(event.at) >= ageMs,
 	);
 	const replies = replyTargets(events, slug);
+	const answered = targets.filter((event) => replies.has(event.id));
 	const oldest = targets.find((event) => !replies.has(event.id));
-	if (!oldest) {
-		const replied = targets[0];
-		return replied ? { kind: 'reply' as const, target: replied.id } : undefined;
-	}
+	if (!oldest) return { answered, overdue: undefined };
 	const [delivery, packet, decision] = await Promise.all([
 		coveringRoomWakeOutcome(slug, nonce, oldest.id).catch(() => null),
 		activeWakeReadBoundary(slug, Date.parse(session.launch.since)).catch(() => undefined),
@@ -149,14 +148,13 @@ async function inspect(
 		? `${decision.check.stage} / ${decision.check.result} at ${new Date(decision.lastAt).toISOString()}`
 		: 'absent';
 	return {
-		kind: 'overdue' as const,
-		target: oldest.id,
-		condition,
-		freshSubmission: delivery?.state === 'provider-submitted' && now - delivery.at < ageMs,
-		detail: `${agent.name} has addressed Room work at #${oldest.id}, waiting at least 15 minutes. Committed through #${committed}. ${evidence}. Sampled alarm pause: ${pause ?? 'none'}. Latest receiver decision: ${check}.`,
-	} satisfies Pick<Episode, 'target' | 'condition' | 'detail'> & {
-		kind: 'overdue';
-		freshSubmission: boolean;
+		answered,
+		overdue: {
+			target: oldest.id,
+			condition,
+			freshSubmission: delivery?.state === 'provider-submitted' && now - delivery.at < ageMs,
+			detail: `${agent.name} has addressed Room work at #${oldest.id}, waiting at least 15 minutes. Committed through #${committed}. ${evidence}. Sampled alarm pause: ${pause ?? 'none'}. Latest receiver decision: ${check}.`,
+		},
 	};
 }
 
@@ -165,7 +163,7 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 	const path = teamWindowRuntime('room-wake-alarm.json');
 	let lastScan = 0;
 	const displayed = new Map<string, string>();
-	const replyDisplayed = new Map<string, string>();
+	const replyRecorded = new Map<string, Set<number>>();
 	const reported = new Set<string>();
 	const closing = () => team.closing;
 	const idleHeadDown = observeIdleHeadDown(team);
@@ -194,6 +192,10 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 		const save = () => atomicWrite(path, serialize());
 		const agents = inventory?.[0] ?? [];
 		const roster = agents.map(({ slug }) => slug);
+		const managers = agents.filter(({ memberType }) => memberType === 'pm');
+		const pm =
+			managers.find(({ slug }) => slug === 'steward')?.slug ??
+			(managers.length === 1 ? managers[0]?.slug : undefined);
 		for (const agent of agents) {
 			const slug = agent.slug;
 			await idleHeadDown(agent, now).catch((error: unknown) =>
@@ -230,43 +232,50 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 				continue;
 			const observed =
 				inventory &&
-				(await inspect(session, agent, roster, inventory[1], now, pause).catch(
+				(await inspect(session, agent, roster, pm, inventory[1], now, pause).catch(
 					() => undefined,
 				));
-			if (!observed) continue;
+			if (!observed || (!observed.answered.length && !observed.overdue)) continue;
 			if (
 				closing() ||
 				team.sessions.get(slug) !== session ||
 				(await readActivity(slug))?.updatedAt !== activity.updatedAt ||
-				(await wakeRoomReadThrough(slug)) >= observed.target ||
 				(await automaticNoticeSuppression(slug)) !== pause
 			)
 				continue;
-			const latestEvents = await cachedLocalEvents().catch(() => undefined);
+			const [latestEvents, committed] = await Promise.all([
+				cachedLocalEvents().catch(() => undefined),
+				wakeRoomReadThrough(slug),
+			]);
 			if (!latestEvents) continue;
-			const replied = replyTargets(latestEvents, slug).has(observed.target);
-			if (observed.kind === 'reply' || replied) {
-				if (replied && active.get(slug)?.target === observed.target) active.delete(slug);
-				if (replied && observed.kind === 'reply') {
-					const key = `${session.launch.nonce}:${observed.target}`;
-					if (replyDisplayed.get(slug) !== key) {
-						replyDisplayed.set(slug, key);
-						show({
-							type: 'notice',
-							message: `${agent.name} replied to Room #${observed.target}. Checkpoint coverage is still uncommitted.`,
-						});
-					}
-				}
-				continue;
+			const replies = replyTargets(latestEvents, slug);
+			const { answered, overdue } = observed;
+			const verified = answered.filter(({ id }) => id > committed && replies.has(id));
+			if (verified.length) {
+				const recorded = replyRecorded.get(slug) ?? new Set<number>();
+				replyRecorded.set(slug, recorded);
+				for (const id of recorded) if (id <= committed) recorded.delete(id);
+				for (const { id } of verified)
+					if (active.get(slug)?.target === id) active.delete(slug);
+				const pending = verified.filter(({ id }) => !recorded.has(id));
+				if (pending.length)
+					await recordReplies(agent, pending, recorded, team.startedAt).catch(
+						() => undefined,
+					);
 			}
+			if (!overdue || overdue.target <= committed || replies.has(overdue.target)) continue;
 			let pending = active.get(slug);
-			const { target, condition, detail, freshSubmission } = observed;
+			const { target, condition, detail, freshSubmission } = overdue;
 			const diagnosis: Pick<Episode, 'target' | 'condition' | 'detail'> = {
 				target,
 				detail,
 				condition: pause ?? condition,
 			};
-			if (pending?.target === observed.target) {
+			if (pending?.target === target) {
+				if (pending.condition === diagnosis.condition) {
+					display(pending, show, displayed);
+					continue;
+				}
 				pending = { ...pending, ...diagnosis, name: agent.name };
 				active.set(slug, pending);
 			} else {
@@ -287,30 +296,30 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 		}
 		if (inventory)
 			for (const slug of active.keys()) if (!running.has(slug)) active.delete(slug);
-		for (const slug of replyDisplayed.keys())
-			if (!running.has(slug)) replyDisplayed.delete(slug);
+		for (const slug of replyRecorded.keys()) if (!running.has(slug)) replyRecorded.delete(slug);
 		for (const pending of outbox.values()) {
 			if (closing() || (await communicationState()).paused) break;
-			if (!pending.body) {
-				if (!inventory) continue;
-				const agent = agents.find(({ slug }) => slug === pending.slug);
-				const events = await cachedLocalEvents().catch(() => undefined);
-				if (!events) continue;
-				const committed = await wakeRoomReadThrough(pending.slug);
-				if (
-					!agent ||
-					pending.target <= committed ||
-					!roomTargets(events, agent, roster, pending.target - 1).some(
-						({ id }) => id === pending.target,
-					) ||
-					replyTargets(events, pending.slug).has(pending.target)
-				) {
-					outbox.delete(pending.id);
-					if (active.get(pending.slug)?.id === pending.id) active.delete(pending.slug);
-					continue;
-				}
-			}
 			try {
+				if (!pending.body) {
+					if (!inventory) continue;
+					const agent = agents.find(({ slug }) => slug === pending.slug);
+					const events = await cachedLocalEvents().catch(() => undefined);
+					if (!events) continue;
+					const committed = await wakeRoomReadThrough(pending.slug);
+					if (
+						!agent ||
+						pending.target <= committed ||
+						!roomTargets(events, agent, roster, pm, pending.target - 1).some(
+							({ id }) => id === pending.target,
+						) ||
+						replyTargets(events, pending.slug).has(pending.target)
+					) {
+						outbox.delete(pending.id);
+						if (active.get(pending.slug)?.id === pending.id)
+							active.delete(pending.slug);
+						continue;
+					}
+				}
 				await publish(pending, team.startedAt, recipient, save);
 				outbox.delete(pending.id);
 				await save();
@@ -333,6 +342,34 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 	};
 }
 
+async function recordReplies(
+	agent: TeamAgent,
+	replied: readonly LocalEvent[],
+	recorded: Set<number>,
+	startedAt: string,
+): Promise<void> {
+	const { entries } = await readRuntimeFaults({ limit: Infinity, member: agent.slug });
+	for (const { id } of replied) {
+		const observation = ` replied to Room #${id}. Checkpoint coverage is still uncommitted.`;
+		if (
+			!entries.some(
+				(fault) => fault.source === replySource && fault.text.endsWith(observation),
+			)
+		) {
+			await appendRuntimeFault(
+				{
+					level: 'warning',
+					source: replySource,
+					member: agent.slug,
+					text: agent.name + observation,
+				},
+				startedAt,
+			);
+		}
+		recorded.add(id);
+	}
+}
+
 const alertText = (pending: Episode) => `${pending.detail} Episode ${pending.id}.`;
 
 function display(
@@ -340,23 +377,23 @@ function display(
 	show: (event: TeamEvent) => void,
 	displayed: Map<string, string>,
 ) {
-	let action = 'Check the committed Room cursor and the latest receiver decision.';
+	let action = 'A notice may not have reached them. Check whether their window is responding.';
 	switch (pending.condition) {
 		case 'head-down':
 			action =
-				'Their notices are held during head-down. Check whether they need to return to Normal.';
+				"Their notices are held while they're head-down. Check whether they can return to Normal.";
 			break;
 		case 'rest':
-			action = 'Their notices are held while they rest. Check whether they need to be woken.';
+			action = 'Their notices are held while they rest. Check whether they need waking.';
 			break;
 		case 'checkpoint':
-			action = 'Their checkpoint is still open. Check whether they can finish it.';
+			action = "They've started reading the Room but haven't finished. Check their pane.";
 			break;
 		case 'submitted':
-			action = 'A notice was submitted. Check whether the Room checkpoint can be completed.';
+			action = 'A notice was sent. Check whether their window is responding.';
 			break;
 	}
-	const message = `${pending.detail} ${action}`;
+	const message = `Room post #${pending.target} has been waiting for ${pending.name} for at least 15 minutes. ${action}`;
 	if (displayed.get(pending.id) === message) return;
 	show({
 		type: 'error',

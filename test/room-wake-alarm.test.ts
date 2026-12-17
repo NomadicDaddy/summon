@@ -21,8 +21,9 @@ import { currentSlotRequest, slotGrantFile } from '../src/slot-grant.ts';
 import { newRecord } from '../src/store.ts';
 import { saveTeamSettings } from '../src/team-settings.ts';
 import { wakeCompactionInputs } from '../src/wake-compaction-inputs.ts';
+import { latestWakeDecision, saveWakeDecision } from '../src/wake-decision.ts';
 import { unresolvedWakeIndex } from '../src/wake-delivery-index.ts';
-import { outcomePath, saveWakeOutcome, wakeDeliveryRetained } from '../src/wake-delivery-store.ts';
+import { outcomePath, reconcileWakeDelivery, saveWakeOutcome } from '../src/wake-delivery-store.ts';
 import { wakeRoomReadThrough } from '../src/wake-read-boundary.ts';
 import { operatorPost, readRoomThrough } from './fixtures/coalesce-receiver.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
@@ -76,7 +77,10 @@ test('the Window alarms under head-down and releases delivery after three observ
 	expect(shown).toHaveLength(1);
 	const alarm = shown[0];
 	if (alarm?.type !== 'error') throw new Error('Expected a Window alarm.');
-	expect(alarm.message).toContain('held during head-down');
+	expect(alarm.message).toContain(
+		`Room post #${target.id} has been waiting for ${seat.agent.name} for at least 15 minutes.`,
+	);
+	expect(alarm.message).toContain('held while');
 	await scanAt(30);
 	await writeRestTurn(fixture.records, 'claude', 'alpha', nonce, 'busy');
 	await scanAt(60);
@@ -184,10 +188,16 @@ test('the same Window episode updates as covering delivery and checkpoint eviden
 		through,
 		ids: [],
 	});
+	const decision = { stage: 'delivery', result: 'no eligible input' };
+	await saveWakeDecision('alpha', nonce, decision);
 	await scan(load, overdue);
-	expect(shown.at(-1)).toContain(
-		'Check the committed Room cursor and the latest receiver decision.',
+	const lastDecision = await latestWakeDecision('alpha', nonce);
+	await Bun.sleep(5);
+	await saveWakeDecision('alpha', nonce, decision);
+	expect((await latestWakeDecision('alpha', nonce))?.lastAt).toBeGreaterThan(
+		lastDecision?.lastAt ?? 0,
 	);
+	expect(shown.at(-1)).toContain('Check whether their window is responding.');
 	const mail = await sendMessage('beta', 'alpha', 'Unrelated mail.');
 	await submit(room(previous.id));
 	await scan(load, overdue + 30_000);
@@ -200,16 +210,16 @@ test('the same Window episode updates as covering delivery and checkpoint eviden
 	await submit({ source: 'mail', key: 'inbox', through: 0, ids: [mail] });
 	await submit(room(previous.id));
 	await scan(load, overdue + 60_000);
-	expect(shown.at(-1)).toContain('A notice was submitted.');
+	expect(shown.at(-1)).toContain('A notice was sent.');
 	expect((await unresolvedWakeIndex('alpha')).map(({ id }) => id)).toEqual([covered]);
-	await wakeDeliveryRetained('alpha', nonce);
+	await reconcileWakeDelivery('alpha', nonce);
 	expect(await unresolvedWakeIndex('alpha')).toEqual([]);
 	expect(await fixture.read(`runtime/alpha/${nonce}.room-wake-delivery`)).toBe(covered);
 	const options = { SUMMON_NONCE: nonce };
 	const first = await fixture.run(['--checkpoint'], 'alpha', options);
 	expect(first.code).toBe(0);
 	await scan(load, overdue + 90_000);
-	expect(shown.at(-1)).toContain('Their checkpoint is still open.');
+	expect(shown.at(-1)).toContain('started reading the Room');
 	const page = JSON.parse(first.out) as { receipt: string };
 	const last = await fixture.run(['--checkpoint', page.receipt], 'alpha', options);
 	expect(last.code).toBe(0);
@@ -263,24 +273,30 @@ test('the Window observes an exact reply and still alarms for later addressed wo
 
 	await scan(load, overdue);
 	await scan(load, overdue + 30_000);
-	expect(shown).toEqual([
-		{
-			type: 'notice',
-			message: `${seat.agent.name} replied to Room #${target.id}. Checkpoint coverage is still uncommitted.`,
-		},
-	]);
-	expect((await readRuntimeFaults({ member: 'alpha', limit: 10 })).entries).toEqual([]);
+	expect(shown).toEqual([]);
+	const replyFaults = () => readRuntimeFaults({ member: 'alpha', limit: 10 });
+	const beforeRestart = await replyFaults();
+	expect(beforeRestart.entries).toHaveLength(1);
+	expect(beforeRestart.entries[0]?.source).toBe('room-wake-reply');
+	expect(beforeRestart.entries[0]?.text).toContain(
+		`replied to Room #${target.id}. Checkpoint coverage is still uncommitted.`,
+	);
+	await createRoomWakeAlarm(team, (event) => shown.push(event))(load, overdue + 60_000);
+	expect(shown).toEqual([]);
+	expect((await replyFaults()).retainedOccurrences).toBe(1);
 	expect(await pendingMessages('beta')).toEqual([]);
 
 	const later = await operatorPost('@alpha Later assigned post.');
 	await reply('beta', later.id);
 	await reply('alpha', elsewhere.id);
-	await scan(load, overdue + 60_000);
-	expect(shown).toHaveLength(2);
-	const alarm = shown[1];
+	await scan(load, overdue + 90_000);
+	expect(shown).toHaveLength(1);
+	const alarm = shown[0];
 	if (alarm?.type !== 'error') throw new Error('Expected an alarm for later addressed work.');
 	expect(alarm.message).toContain(`#${later.id}`);
-	const faults = (await readRuntimeFaults({ member: 'alpha', limit: 10 })).entries;
+	const faults = (await replyFaults()).entries.filter(
+		({ source }) => source === 'room-wake-alarm',
+	);
 	expect(faults).toHaveLength(1);
 	expect(faults[0]?.text).toContain(
 		'Sampled alarm pause: none. Latest receiver decision: absent.',
@@ -290,19 +306,78 @@ test('the Window observes an exact reply and still alarms for later addressed wo
 	expect(inputs).toEqual([]);
 });
 
-test('only Steward alarms on an operator post without a named recipient or parent', async () => {
+test.each([
+	['alpha', 'beta'],
+	['beta', 'alpha'],
+] as const)(
+	'initial scan emits replies and outstanding alarms in seat order %p %p',
+	async (first, second) => {
+		const { team } = terminalHarness();
+		await team.start('alpha', false);
+		await team.start('beta', false);
+		const seats = [first, second].map((name) => {
+			const seat = team.sessions.get(name);
+			if (!seat) throw new Error('Expected both owned launches.');
+			return seat;
+		});
+		for (const seat of seats) await initializeActivity(seat.agent.slug, seat.launch.nonce);
+		const replied = await operatorPost('@alpha Earlier request.');
+		await appendLocalEvent({
+			sender: { kind: 'agent', id: 'alpha' },
+			text: 'Responded here.',
+			replyTo: replied.id,
+			source: 'local',
+		});
+		const unanswered = await operatorPost('@alpha @beta Other request.');
+		const shown: TeamEvent[] = [];
+		const scan = createRoomWakeAlarm(team, (event) => shown.push(event));
+		await scan(
+			() => Promise.resolve(seats.map(({ agent }) => agent)),
+			Date.parse(unanswered.at) + 16 * 60_000,
+		);
+		const faults = (await readRuntimeFaults({ member: 'alpha', limit: 10 })).entries;
+		const reply = faults.find(({ source }) => source === 'room-wake-reply');
+		expect(reply?.text).toContain(
+			`replied to Room #${replied.id}. Checkpoint coverage is still uncommitted.`,
+		);
+		const alarms = shown.filter((event) => event.type === 'error');
+		expect(alarms.map(({ slug }) => slug)).toEqual([first, second]);
+		for (const alarm of alarms) expect(alarm.message).toContain(`#${unanswered.id}`);
+	},
+);
+
+test.each([
+	{ second: undefined, recipient: 'coordinator' },
+	{ second: 'planner', recipient: undefined },
+	{ second: 'steward', recipient: 'steward' },
+])('an unaddressed operator post uses the selected PM %p', async ({ second, recipient }) => {
 	await atomicWrite(
-		join(fixture.records, 'steward.json'),
-		JSON.stringify({ ...newRecord('steward', fixture.root, 'claude'), memberType: 'pm' }),
+		join(fixture.records, 'coordinator.json'),
+		JSON.stringify({
+			...newRecord('coordinator', fixture.root, 'claude'),
+			memberType: 'pm',
+		}),
 	);
+	if (second) {
+		await atomicWrite(
+			join(fixture.records, second + '.json'),
+			JSON.stringify({
+				...newRecord(second, fixture.root, 'claude'),
+				memberType: 'pm',
+			}),
+		);
+	}
 	const { team, inputs } = terminalHarness();
 	await team.start('alpha', false);
-	await team.start('steward', false);
+	await team.start('coordinator', false);
+	if (second) await team.start(second, false);
 	const alpha = team.sessions.get('alpha');
-	const steward = team.sessions.get('steward');
-	if (!alpha || !steward) throw new Error('Expected both owned launches.');
+	const coordinator = team.sessions.get('coordinator');
+	if (!alpha || !coordinator) throw new Error('Expected both owned launches.');
 	await initializeActivity('alpha', alpha.launch.nonce);
-	await initializeActivity('steward', steward.launch.nonce);
+	await initializeActivity('coordinator', coordinator.launch.nonce);
+	const other = second ? team.sessions.get(second) : undefined;
+	if (other) await initializeActivity(other.agent.slug, other.launch.nonce);
 	const named = await operatorPost('@alpha A named request.');
 	await appendLocalEvent({
 		sender: { kind: 'user', id: 'operator' },
@@ -312,7 +387,7 @@ test('only Steward alarms on an operator post without a named recipient or paren
 	});
 	const shown: TeamEvent[] = [];
 	const scan = createRoomWakeAlarm(team, (event) => shown.push(event));
-	const load = () => Promise.resolve([alpha.agent, steward.agent]);
+	const load = () => Promise.resolve([...team.sessions.values()].map(({ agent }) => agent));
 	const overdue = Date.parse(named.at) + 16 * 60_000;
 
 	await scan(load, overdue);
@@ -324,11 +399,13 @@ test('only Steward alarms on an operator post without a named recipient or paren
 
 	const topLevel = await operatorPost('An unaddressed top-level operator check-in.');
 	await scan(load, overdue + 30_000);
-	expect(shown).toHaveLength(2);
-	const stewardAlarm = shown[1];
-	if (stewardAlarm?.type !== 'error') throw new Error('Expected the alarm for Steward.');
-	expect(stewardAlarm.slug).toBe('steward');
-	expect(stewardAlarm.message).toContain(`#${topLevel.id}`);
+	expect(shown).toHaveLength(recipient ? 2 : 1);
+	if (!recipient) return;
+	const coordinatorAlarm = shown[1];
+	if (coordinatorAlarm?.type !== 'error')
+		throw new Error('Expected the alarm for the selected PM.');
+	expect(coordinatorAlarm.slug).toBe(recipient);
+	expect(coordinatorAlarm.message).toContain(`#${topLevel.id}`);
 	expect(inputs).toEqual([]);
 });
 

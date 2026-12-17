@@ -3,11 +3,12 @@ import { messageBodyArgs } from './message-body-file.ts';
 import { roomCursor } from './room-cursor.ts';
 import { askRoom } from './room-question-access.ts';
 import { sendRoomReply, telegramCommand } from './telegram.ts';
+import { reconcileReadWakeOutcomes } from './wake-delivery-store.ts';
 
 const usage =
 	'Usage: summon --room read [cursor] | ack <cursor> | send [--to-user] <text> | reply [--to-user] <id> <text>';
 export async function localRoomCommand(args: string[]): Promise<void> {
-	await localAgent();
+	const name = await localAgent();
 	if (args[0] === 'send' || args[0] === 'reply')
 		args = await messageBodyArgs(
 			args,
@@ -29,6 +30,7 @@ export async function localRoomCommand(args: string[]): Promise<void> {
 		console.log(JSON.stringify(await readLocalRoom(value)));
 	} else if (command === 'ack' && value !== undefined && args.length === 2) {
 		const cursor = await ackLocalRoom(value);
+		await reconcileReadWakeOutcomes(name).catch(() => undefined);
 		console.log(`Local room read through ${cursor}; not proof of completed work.`);
 	} else if (command === 'send' && value !== undefined && args.length === 2) {
 		console.log(JSON.stringify(await sendLocal(value)));

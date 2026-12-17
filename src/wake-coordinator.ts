@@ -28,7 +28,7 @@ import { roomWakePolicy } from './room-wake-policy.ts';
 import { processSlotGrant } from './slot-grant-notice.ts';
 import { pollWakeTelegram, prepareTelegramNotice } from './telegram-live.ts';
 import { saveWakeDecision } from './wake-decision.ts';
-import { wakeDeliveryRetained } from './wake-delivery-store.ts';
+import { reconcileWakeDelivery, wakeDeliveryRetained } from './wake-delivery-store.ts';
 import { deliverWakeParts } from './wake-delivery.ts';
 import { recoverWakeError, retainWakeError, wakeErrors } from './wake-errors.ts';
 import { activeWakeReadBoundary, wakePartCovered } from './wake-read-boundary.ts';
@@ -345,6 +345,7 @@ export function createWakeCoordinator(
 							? 'revalidation or retained outcome'
 							: 'no eligible input',
 		);
+		await reconcileWakeDelivery(name, nonce);
 		const retained = await wakeDeliveryRetained(name, nonce);
 		const uncertain = result === 'uncertain' || retained.uncertain;
 		failed ||= retained.failed;

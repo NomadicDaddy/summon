@@ -238,7 +238,9 @@ test('historical unresolved rows cannot hide the current launch outcome or hold 
 	await markReady('beta', nonce);
 	await eventually(async () => (await deliveryStatus('beta', nonce)).state === 'live');
 	await sendMessage('beta', 'beta', 'Current uncertainty control.');
-	await eventually(async () => (await wakeDeliveryStatus('beta', nonce)).total === 1);
+	await eventually(
+		async () => (await wakeDeliveryStatus('beta', nonce)).unresolved[0]?.state === 'uncertain',
+	);
 	expect(await wakeDeliveryStatus('beta', nonce)).toMatchObject({
 		unresolved: [{ nonce, state: 'uncertain' }],
 		total: 1,
