@@ -264,6 +264,7 @@ window.team.onEvent((event) => {
 		teammateMenu.reset(event.slug);
 	} else if (event.type === 'output') panes.open(event.slug).terminal.write(event.data);
 	else if (event.type === 'board') updateBoard();
+	else if (event.type === 'notice') errorBanner.display(event.message, 'notice');
 	else noteFault(faults, event, errorBanner, () => render(snapshot));
 });
 void window.team

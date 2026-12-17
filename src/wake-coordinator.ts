@@ -47,20 +47,6 @@ const inventoryStages = new Set<WakeStage>([
 	'checkpoint inventory',
 ]);
 
-/** What the retained delivery outcomes still say, apart from this cycle's own result. */
-function retainedOutcome(delivery: Awaited<ReturnType<typeof wakeDeliveryRetained>>): {
-	failed: boolean;
-	uncertain: boolean;
-} {
-	return {
-		failed: delivery.unresolved.some((value) => value.state === 'not-sent'),
-		uncertain:
-			delivery.unresolved.some(
-				(value) => value.state === 'uncertain' || value.state === 'attempted',
-			) || delivery.more,
-	};
-}
-
 /** One serialized cycle per receiver lease; independent inventory failures preserve healthy wakes. */
 export function createWakeCoordinator(
 	name: string,
@@ -109,7 +95,7 @@ export function createWakeCoordinator(
 			)
 		)
 			return inventoryReason;
-		const retained = retainedOutcome(await wakeDeliveryRetained(name, nonce));
+		const retained = await wakeDeliveryRetained(name, nonce);
 		if (retained.failed) return unsentReason;
 		if (retained.uncertain) return uncertainReason;
 		return undefined;
@@ -359,7 +345,7 @@ export function createWakeCoordinator(
 							? 'revalidation or retained outcome'
 							: 'no eligible input',
 		);
-		const retained = retainedOutcome(await wakeDeliveryRetained(name, nonce));
+		const retained = await wakeDeliveryRetained(name, nonce);
 		const uncertain = result === 'uncertain' || retained.uncertain;
 		failed ||= retained.failed;
 		if (!failed && !uncertain) {

@@ -8,7 +8,7 @@ import { ownMailbox } from './mail-identity.ts';
 import { responseMailInventory } from './response-watchdog-mail.ts';
 import { localCursorPath, roomCursor } from './room-cursor.ts';
 import { receivesRoutineRoom } from './room-wake-policy.ts';
-import { roomWakeImmediate } from './room-wake.ts';
+import { roomWorkAddresses } from './room-wake.ts';
 import { optionalTelegramConfig } from './telegram-api.ts';
 import { roomCursorPath } from './telegram-live.ts';
 import { roomEvents } from './telegram-room.ts';
@@ -69,10 +69,9 @@ export async function responseInventory(name: string, nonce: string, addressedOn
 				event.source === 'local' &&
 				!(event.sender.kind === 'agent' && event.sender.id === name),
 		);
-		if (!unread.length || (!routine && !roomWakeImmediate(name, unread, own))) return [];
 		// Each eligible bound keeps its own age when newer traffic arrives.
 		return unread
-			.filter((event) => routine || roomWakeImmediate(name, [event], own))
+			.filter((event) => routine || roomWorkAddresses(event, name, own))
 			.map((event) => ({ source: 'room', key: 'local', through: event.id, ids: [] }));
 	});
 	await collect('telegram', async () => {
@@ -91,7 +90,7 @@ export async function responseInventory(name: string, nonce: string, addressedOn
 				(event) =>
 					event.sequence > read &&
 					!(event.sender.kind === 'agent' && event.sender.id === name) &&
-					(routine || roomWakeImmediate(name, [event], own)),
+					(routine || roomWorkAddresses(event, name, own)),
 			)
 			.map((event) => ({ source: 'telegram', key, through: event.sequence, ids: [] }));
 	});

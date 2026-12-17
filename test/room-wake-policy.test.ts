@@ -95,6 +95,10 @@ test('two explicitly selected PM names receive routine local and Telegram notice
 		const inventory = await responseInventory(name, nonce);
 		expect(inventory.targets.filter((item) => item.source === 'room')).toHaveLength(1);
 		expect(inventory.targets.filter((item) => item.source === 'telegram')).toHaveLength(1);
+		const addressed = await responseInventory(name, nonce, true);
+		expect(
+			addressed.targets.filter(({ source }) => source === 'room' || source === 'telegram'),
+		).toEqual([]);
 	}
 	process.env.SUMMON_AGENT = 'steward';
 	expect(await prepareLocalRoomNotice('steward', nonce)).toBeUndefined();

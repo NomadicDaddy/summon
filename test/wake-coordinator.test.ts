@@ -202,6 +202,7 @@ test('historical unresolved rows cannot hide the current launch outcome or hold 
 	const nonce = 'current-wake-launch';
 	await seed(nonce);
 	const past = new Date().toISOString();
+	const historicalStates = ['attempted', 'not-sent', 'uncertain'] as const;
 	for (let index = 1; index <= 21; index++) {
 		const historical = `historic-${index}`;
 		const targets = [{ source: 'room' as const, key: 'local', through: index, ids: [] }];
@@ -211,7 +212,7 @@ test('historical unresolved rows cannot hide the current launch outcome or hold 
 			owner: 'beta',
 			nonce: historical,
 			targets,
-			state: 'uncertain',
+			state: historicalStates[index < 8 ? 0 : index < 15 ? 1 : 2],
 			stage: 'notification delivery',
 			attempts: 1,
 			retryAt: 0,
@@ -233,6 +234,7 @@ test('historical unresolved rows cannot hide the current launch outcome or hold 
 		async () =>
 			(await wakeDeliveryStatus('beta', nonce)).latest?.state === 'provider-submitted',
 	);
+	await eventually(async () => (await deliveryStatus('beta', nonce)).state === 'unconfirmed');
 	await markReady('beta', nonce);
 	await eventually(async () => (await deliveryStatus('beta', nonce)).state === 'live');
 	await sendMessage('beta', 'beta', 'Current uncertainty control.');
@@ -244,6 +246,39 @@ test('historical unresolved rows cannot hide the current launch outcome or hold 
 	});
 	expect((await wakeDeliveryStatus('beta', 'historic-21')).total).toBe(1);
 }, 15000);
+
+test('a current unsent outcome controls status beyond the diagnostic page', async () => {
+	const nonce = 'current-wake-page';
+	await seed(nonce);
+	const now = Date.now();
+	const at = new Date(now).toISOString();
+	for (let index = 1; index <= 21; index++) {
+		const targets = [{ source: 'room' as const, key: 'local', through: index + 100, ids: [] }];
+		await saveWakeOutcome({
+			version: 1,
+			id: checkpointHash(['beta', nonce, targets]),
+			owner: 'beta',
+			nonce,
+			targets,
+			state: index === 21 ? 'not-sent' : 'uncertain',
+			stage: 'notification delivery',
+			attempts: 1,
+			retryAt: now + 60_000,
+			createdAt: at,
+			updatedAt: at,
+		});
+	}
+	const diagnostic = await wakeDeliveryStatus('beta', nonce);
+	expect(diagnostic.total).toBe(21);
+	expect(diagnostic.unresolved).toHaveLength(20);
+	expect(diagnostic.unresolved.every(({ state }) => state === 'uncertain')).toBe(true);
+	stop = await startMailWatcher('beta', nonce, () => Promise.resolve());
+	await eventually(async () =>
+		(await deliveryStatus('beta', nonce)).reason.includes('remains unsent'),
+	);
+	expect((await deliveryStatus('beta', nonce)).state).toBe('queued-only');
+	expect(await wakeDeliveryStatus('beta', nonce)).toMatchObject({ total: 21, more: true });
+}, 15_000);
 
 test('a retained receiver-cycle error changes live status until a healthy unpaused scan', async () => {
 	const nonce = 'cycle-status-recovery';

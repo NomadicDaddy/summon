@@ -150,7 +150,7 @@ test('the same Window episode updates as covering delivery and checkpoint eviden
 	await initializeActivity('alpha', nonce);
 	const previous = await operatorPost('Earlier completed work.');
 	await readRoomThrough(previous.id);
-	const target = await operatorPost('Oldest unread work.');
+	const target = await operatorPost('@alpha Oldest unread work.');
 	const overdue = Date.parse(target.at) + 16 * 60_000;
 	const shown: string[] = [];
 	const scan = createRoomWakeAlarm(team, (event) => {
@@ -185,7 +185,9 @@ test('the same Window episode updates as covering delivery and checkpoint eviden
 		ids: [],
 	});
 	await scan(load, overdue);
-	expect(shown.at(-1)).toContain('Their notices may not be arriving.');
+	expect(shown.at(-1)).toContain(
+		'Check the committed Room cursor and the latest receiver decision.',
+	);
 	const mail = await sendMessage('beta', 'alpha', 'Unrelated mail.');
 	await submit(room(previous.id));
 	await scan(load, overdue + 30_000);
@@ -198,7 +200,7 @@ test('the same Window episode updates as covering delivery and checkpoint eviden
 	await submit({ source: 'mail', key: 'inbox', through: 0, ids: [mail] });
 	await submit(room(previous.id));
 	await scan(load, overdue + 60_000);
-	expect(shown.at(-1)).toContain('A notice was sent.');
+	expect(shown.at(-1)).toContain('A notice was submitted.');
 	expect((await unresolvedWakeIndex('alpha')).map(({ id }) => id)).toEqual([covered]);
 	await wakeDeliveryRetained('alpha', nonce);
 	expect(await unresolvedWakeIndex('alpha')).toEqual([]);
@@ -224,6 +226,112 @@ test('the same Window episode updates as covering delivery and checkpoint eviden
 	).toMatchObject({ resolved: true, references: ['room-submission-pointer'] });
 });
 
+test('the Window observes an exact reply and still alarms for later addressed work', async () => {
+	const { team, inputs } = terminalHarness();
+	await team.start('alpha', false);
+	const seat = team.sessions.get('alpha');
+	if (!seat) throw new Error('Expected an owned launch.');
+	await initializeActivity('alpha', seat.launch.nonce);
+	await saveTeamSettings({ roomWakeFaultRecipient: 'beta' });
+	const ordinary = await operatorPost('A routine operator update.');
+	const target = await operatorPost('@alpha First assigned post.');
+	const reply = (id: string, replyTo: number) =>
+		appendLocalEvent({
+			sender: { kind: 'agent', id },
+			text: 'Fixture reply.',
+			replyTo,
+			source: 'local',
+		});
+	const elsewhere = await appendLocalEvent({
+		sender: { kind: 'agent', id: 'beta' },
+		text: 'A different thread.',
+		replyTo: null,
+		source: 'local',
+	});
+	await appendLocalEvent({
+		sender: { kind: 'user', id: 'operator' },
+		text: 'A reply in the other thread.',
+		replyTo: elsewhere.id,
+		source: 'local',
+	});
+	await reply('alpha', target.id);
+	const shown: TeamEvent[] = [];
+	const scan = createRoomWakeAlarm(team, (event) => shown.push(event));
+	const load = () => Promise.resolve([seat.agent]);
+	const overdue = Date.parse(ordinary.at) + 16 * 60_000;
+	const cursor = await wakeRoomReadThrough('alpha');
+
+	await scan(load, overdue);
+	await scan(load, overdue + 30_000);
+	expect(shown).toEqual([
+		{
+			type: 'notice',
+			message: `${seat.agent.name} replied to Room #${target.id}. Checkpoint coverage is still uncommitted.`,
+		},
+	]);
+	expect((await readRuntimeFaults({ member: 'alpha', limit: 10 })).entries).toEqual([]);
+	expect(await pendingMessages('beta')).toEqual([]);
+
+	const later = await operatorPost('@alpha Later assigned post.');
+	await reply('beta', later.id);
+	await reply('alpha', elsewhere.id);
+	await scan(load, overdue + 60_000);
+	expect(shown).toHaveLength(2);
+	const alarm = shown[1];
+	if (alarm?.type !== 'error') throw new Error('Expected an alarm for later addressed work.');
+	expect(alarm.message).toContain(`#${later.id}`);
+	const faults = (await readRuntimeFaults({ member: 'alpha', limit: 10 })).entries;
+	expect(faults).toHaveLength(1);
+	expect(faults[0]?.text).toContain(
+		'Sampled alarm pause: none. Latest receiver decision: absent.',
+	);
+	expect(await pendingMessages('beta')).toHaveLength(1);
+	expect(await wakeRoomReadThrough('alpha')).toBe(cursor);
+	expect(inputs).toEqual([]);
+});
+
+test('only Steward alarms on an operator post without a named recipient or parent', async () => {
+	await atomicWrite(
+		join(fixture.records, 'steward.json'),
+		JSON.stringify({ ...newRecord('steward', fixture.root, 'claude'), memberType: 'pm' }),
+	);
+	const { team, inputs } = terminalHarness();
+	await team.start('alpha', false);
+	await team.start('steward', false);
+	const alpha = team.sessions.get('alpha');
+	const steward = team.sessions.get('steward');
+	if (!alpha || !steward) throw new Error('Expected both owned launches.');
+	await initializeActivity('alpha', alpha.launch.nonce);
+	await initializeActivity('steward', steward.launch.nonce);
+	const named = await operatorPost('@alpha A named request.');
+	await appendLocalEvent({
+		sender: { kind: 'user', id: 'operator' },
+		text: 'A reply to the named request.',
+		replyTo: named.id,
+		source: 'local',
+	});
+	const shown: TeamEvent[] = [];
+	const scan = createRoomWakeAlarm(team, (event) => shown.push(event));
+	const load = () => Promise.resolve([alpha.agent, steward.agent]);
+	const overdue = Date.parse(named.at) + 16 * 60_000;
+
+	await scan(load, overdue);
+	expect(shown).toHaveLength(1);
+	const namedAlarm = shown[0];
+	if (namedAlarm?.type !== 'error') throw new Error('Expected the alarm for Alpha.');
+	expect(namedAlarm.slug).toBe('alpha');
+	expect(namedAlarm.message).toContain(`#${named.id}`);
+
+	const topLevel = await operatorPost('An unaddressed top-level operator check-in.');
+	await scan(load, overdue + 30_000);
+	expect(shown).toHaveLength(2);
+	const stewardAlarm = shown[1];
+	if (stewardAlarm?.type !== 'error') throw new Error('Expected the alarm for Steward.');
+	expect(stewardAlarm.slug).toBe('steward');
+	expect(stewardAlarm.message).toContain(`#${topLevel.id}`);
+	expect(inputs).toEqual([]);
+});
+
 test('the Window alerts for the oldest unread Room target and replays a pending fault copy once', async () => {
 	const { team, inputs } = terminalHarness();
 	await team.start('alpha', false);
@@ -235,7 +343,7 @@ test('the Window alerts for the oldest unread Room target and replays a pending 
 	await readRoomThrough(first.id);
 	const target = await appendLocalEvent({
 		sender: { kind: 'cli', id: 'Summon' },
-		text: 'PRIVATE_OLDEST_WAITING_BODY',
+		text: '@alpha PRIVATE_OLDEST_WAITING_BODY',
 		replyTo: null,
 		source: 'local',
 	});

@@ -112,6 +112,7 @@ export type TeamEvent =
 	| { type: 'output'; slug: string; data: string }
 	/** The board file changed under us. Carries no payload; the renderer re-reads it. */
 	| { type: 'board' }
+	| { type: 'notice'; message: string }
 	| {
 			type: 'error';
 			message: string;

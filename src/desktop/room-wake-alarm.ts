@@ -7,11 +7,13 @@ import type { TeamAgent, TeamEvent } from './types.ts';
 import { readActivity } from '../agent-activity.ts';
 import { automaticNoticeSuppression } from '../automatic-notice.ts';
 import { communicationState } from '../communication-state.ts';
-import { cachedLocalEvents } from '../local-room.ts';
+import { cachedLocalEvents, type LocalEvent } from '../local-room.ts';
 import { atomicWrite, optionalText } from '../mail-files.ts';
 import { sendMessage } from '../mailbox.ts';
 import { idleTurnEvidence } from '../provider-turn.ts';
-import { roomWakeImmediate, roomWorkAddresses } from '../room-wake.ts';
+import { addressableText } from '../room-address.ts';
+import { mentionedGroups } from '../room-groups.ts';
+import { explicitNames, roomWorkAddresses } from '../room-wake.ts';
 import { appendRuntimeFault, readRuntimeFaults } from '../runtime-faults.ts';
 import { readRoomWakeFaultRecipient } from '../team-settings.ts';
 import { teamWindowRuntime } from '../team-startup.ts';
@@ -50,28 +52,74 @@ const episodes = z.object({
 });
 type Episodes = z.infer<typeof episodes>;
 
-async function inspect(
-	session: NonNullable<ReturnType<Team['sessions']['get']>>,
-	slug: string,
-	events: Awaited<ReturnType<typeof cachedLocalEvents>>,
-	now: number,
-	paused: boolean,
+function operatorPostForSteward(event: LocalEvent, agent: TeamAgent, roster: readonly string[]) {
+	return (
+		agent.slug === 'steward' &&
+		agent.memberType === 'pm' &&
+		event.sender.kind === 'user' &&
+		event.sender.id === 'operator' &&
+		event.replyTo === null &&
+		!Object.keys(event.groups ?? {}).length &&
+		!mentionedGroups(addressableText(event.text)).length &&
+		!explicitNames({ text: addressableText(event.text) }, roster).length
+	);
+}
+
+function replyTargets(events: readonly LocalEvent[], slug: string): Set<number> {
+	return new Set(
+		events.flatMap((event) =>
+			event.source === 'local' &&
+			event.sender.kind === 'agent' &&
+			event.sender.id === slug &&
+			event.replyTo !== null &&
+			event.id > event.replyTo
+				? [event.replyTo]
+				: [],
+		),
+	);
+}
+
+function roomTargets(
+	events: readonly LocalEvent[],
+	agent: TeamAgent,
+	roster: readonly string[],
+	after: number,
 ) {
-	const nonce = session.launch.nonce;
-	const committed = await wakeRoomReadThrough(slug);
 	const own = new Set(
 		events
-			.filter((event) => event.sender.kind === 'agent' && event.sender.id === slug)
+			.filter((event) => event.sender.kind === 'agent' && event.sender.id === agent.slug)
 			.map(({ id }) => id),
 	);
-	const oldest = events.find(
+	return events.filter(
 		(event) =>
-			event.id > committed &&
+			event.id > after &&
 			event.source === 'local' &&
 			!own.has(event.id) &&
-			(paused ? roomWorkAddresses(event, slug, own) : roomWakeImmediate(slug, [event], own)),
+			(roomWorkAddresses(event, agent.slug, own) ||
+				operatorPostForSteward(event, agent, roster)),
 	);
-	if (!oldest || now - Date.parse(oldest.at) < ageMs) return;
+}
+
+async function inspect(
+	session: NonNullable<ReturnType<Team['sessions']['get']>>,
+	agent: TeamAgent,
+	roster: readonly string[],
+	events: readonly LocalEvent[],
+	now: number,
+	pause: 'head-down' | 'rest' | undefined,
+) {
+	const slug = agent.slug;
+	const nonce = session.launch.nonce;
+	const committed = await wakeRoomReadThrough(slug);
+	const targets = roomTargets(events, agent, roster, committed).filter(
+		(event) => now - Date.parse(event.at) >= ageMs,
+	);
+	const replies = replyTargets(events, slug);
+	const oldest = targets.find((event) => !replies.has(event.id));
+	if (!oldest) {
+		const replied = targets[0];
+		return replied ? { kind: 'reply' as const, target: replied.id } : undefined;
+	}
 	const [delivery, packet, decision] = await Promise.all([
 		coveringRoomWakeOutcome(slug, nonce, oldest.id).catch(() => null),
 		activeWakeReadBoundary(slug, Date.parse(session.launch.since)).catch(() => undefined),
@@ -101,11 +149,15 @@ async function inspect(
 		? `${decision.check.stage} / ${decision.check.result} at ${new Date(decision.lastAt).toISOString()}`
 		: 'absent';
 	return {
+		kind: 'overdue' as const,
 		target: oldest.id,
 		condition,
 		freshSubmission: delivery?.state === 'provider-submitted' && now - delivery.at < ageMs,
-		detail: `${slug} has addressed Room work at #${oldest.id}, waiting at least 15 minutes. Committed through #${committed}. ${evidence}. Latest receiver decision: ${check}.`,
-	} satisfies Pick<Episode, 'target' | 'condition' | 'detail'> & { freshSubmission: boolean };
+		detail: `${agent.name} has addressed Room work at #${oldest.id}, waiting at least 15 minutes. Committed through #${committed}. ${evidence}. Sampled alarm pause: ${pause ?? 'none'}. Latest receiver decision: ${check}.`,
+	} satisfies Pick<Episode, 'target' | 'condition' | 'detail'> & {
+		kind: 'overdue';
+		freshSubmission: boolean;
+	};
 }
 
 /** Window-owned inspection and durable escalation. It never supplies input to a seat. */
@@ -113,6 +165,7 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 	const path = teamWindowRuntime('room-wake-alarm.json');
 	let lastScan = 0;
 	const displayed = new Map<string, string>();
+	const replyDisplayed = new Map<string, string>();
 	const reported = new Set<string>();
 	const closing = () => team.closing;
 	const idleHeadDown = observeIdleHeadDown(team);
@@ -139,7 +192,9 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 				outbox: Object.fromEntries(outbox),
 			});
 		const save = () => atomicWrite(path, serialize());
-		for (const agent of inventory?.[0] ?? []) {
+		const agents = inventory?.[0] ?? [];
+		const roster = agents.map(({ slug }) => slug);
+		for (const agent of agents) {
 			const slug = agent.slug;
 			await idleHeadDown(agent, now).catch((error: unknown) =>
 				team.error(error, slug, source),
@@ -175,7 +230,7 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 				continue;
 			const observed =
 				inventory &&
-				(await inspect(session, slug, inventory[1], now, pause !== undefined).catch(
+				(await inspect(session, agent, roster, inventory[1], now, pause).catch(
 					() => undefined,
 				));
 			if (!observed) continue;
@@ -187,11 +242,29 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 				(await automaticNoticeSuppression(slug)) !== pause
 			)
 				continue;
+			const latestEvents = await cachedLocalEvents().catch(() => undefined);
+			if (!latestEvents) continue;
+			const replied = replyTargets(latestEvents, slug).has(observed.target);
+			if (observed.kind === 'reply' || replied) {
+				if (replied && active.get(slug)?.target === observed.target) active.delete(slug);
+				if (replied && observed.kind === 'reply') {
+					const key = `${session.launch.nonce}:${observed.target}`;
+					if (replyDisplayed.get(slug) !== key) {
+						replyDisplayed.set(slug, key);
+						show({
+							type: 'notice',
+							message: `${agent.name} replied to Room #${observed.target}. Checkpoint coverage is still uncommitted.`,
+						});
+					}
+				}
+				continue;
+			}
 			let pending = active.get(slug);
-			const { freshSubmission, ...evidence } = observed;
+			const { target, condition, detail, freshSubmission } = observed;
 			const diagnosis: Pick<Episode, 'target' | 'condition' | 'detail'> = {
-				...evidence,
-				condition: pause ?? evidence.condition,
+				target,
+				detail,
+				condition: pause ?? condition,
 			};
 			if (pending?.target === observed.target) {
 				pending = { ...pending, ...diagnosis, name: agent.name };
@@ -214,9 +287,29 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 		}
 		if (inventory)
 			for (const slug of active.keys()) if (!running.has(slug)) active.delete(slug);
+		for (const slug of replyDisplayed.keys())
+			if (!running.has(slug)) replyDisplayed.delete(slug);
 		for (const pending of outbox.values()) {
 			if (closing() || (await communicationState()).paused) break;
-			if (!displayed.has(pending.id)) display(pending, show, displayed);
+			if (!pending.body) {
+				if (!inventory) continue;
+				const agent = agents.find(({ slug }) => slug === pending.slug);
+				const events = await cachedLocalEvents().catch(() => undefined);
+				if (!events) continue;
+				const committed = await wakeRoomReadThrough(pending.slug);
+				if (
+					!agent ||
+					pending.target <= committed ||
+					!roomTargets(events, agent, roster, pending.target - 1).some(
+						({ id }) => id === pending.target,
+					) ||
+					replyTargets(events, pending.slug).has(pending.target)
+				) {
+					outbox.delete(pending.id);
+					if (active.get(pending.slug)?.id === pending.id) active.delete(pending.slug);
+					continue;
+				}
+			}
 			try {
 				await publish(pending, team.startedAt, recipient, save);
 				outbox.delete(pending.id);
@@ -247,7 +340,7 @@ function display(
 	show: (event: TeamEvent) => void,
 	displayed: Map<string, string>,
 ) {
-	let action = 'Their notices may not be arriving. Check whether their window is responding.';
+	let action = 'Check the committed Room cursor and the latest receiver decision.';
 	switch (pending.condition) {
 		case 'head-down':
 			action =
@@ -260,10 +353,10 @@ function display(
 			action = 'Their checkpoint is still open. Check whether they can finish it.';
 			break;
 		case 'submitted':
-			action = 'A notice was sent. Check whether their window is responding.';
+			action = 'A notice was submitted. Check whether the Room checkpoint can be completed.';
 			break;
 	}
-	const message = `${pending.name} has Room posts waiting for at least 15 minutes (oldest #${pending.target}). ${action}`;
+	const message = `${pending.detail} ${action}`;
 	if (displayed.get(pending.id) === message) return;
 	show({
 		type: 'error',

@@ -305,9 +305,13 @@ export async function wakeDeliverySnapshot(name: string, nonce: string) {
 	};
 }
 
-/** The receiver's per-cycle read: the same retained outcomes, without opening failure notes. */
+/** Read receiver status across the full current launch before paginating diagnostic details. */
 export async function wakeDeliveryRetained(name: string, nonce: string) {
-	return retainedOutcomes(name, nonce, (value) => Promise.resolve(compact(value)));
+	const { unresolved } = await retainedRows(name, nonce);
+	return {
+		failed: unresolved.some(({ state }) => state === 'not-sent'),
+		uncertain: unresolved.some(({ state }) => state === 'attempted' || state === 'uncertain'),
+	};
 }
 
 /** The receiver needs a timer for definite failures, never for uncertain submissions. */
@@ -330,6 +334,16 @@ async function retainedOutcomes<T>(
 	nonce: string,
 	project: (value: WakeOutcome) => Promise<T>,
 ) {
+	const { value, unresolved } = await retainedRows(name, nonce);
+	return {
+		latest: value ? await project(value) : null,
+		unresolved: await Promise.all(unresolved.slice(0, 20).map(project)),
+		total: unresolved.length,
+		more: unresolved.length > 20,
+	};
+}
+
+async function retainedRows(name: string, nonce: string) {
 	ownMailbox(name);
 	if (!/^[a-z0-9-]+$/i.test(nonce)) throw new Error('Invalid launch nonce.');
 	const id = await optionalText(pointerPath(name, nonce));
@@ -338,12 +352,7 @@ async function retainedOutcomes<T>(
 	const value = id === undefined ? undefined : await loadWakeOutcome(name, nonce, id);
 	const unresolved = await unresolvedWakeDeliveries(name, nonce, value);
 	if (id !== undefined && !value) throw new Error('Wake delivery outcome is missing.');
-	return {
-		latest: value ? await project(value) : null,
-		unresolved: await Promise.all(unresolved.slice(0, 20).map(project)),
-		total: unresolved.length,
-		more: unresolved.length > 20,
-	};
+	return { value, unresolved };
 }
 
 function compact(value: WakeOutcome) {

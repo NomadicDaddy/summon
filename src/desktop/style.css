@@ -640,6 +640,18 @@ dialog::backdrop {
 #error-dismiss:hover {
 	background: var(--danger-bg-5);
 }
+#error[data-tone='notice'] {
+	background: var(--info-bg);
+	color: var(--text);
+}
+#error[data-tone='notice'] #error-dismiss {
+	border-color: var(--info);
+	background: transparent;
+	color: inherit;
+}
+#error[data-tone='notice'] #error-dismiss:hover {
+	background: var(--info-bg);
+}
 /* The journal's own notice: quieter than an error, because the error it concerns is on screen. */
 #fault-notice {
 	margin: 0;

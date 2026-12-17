@@ -83,6 +83,18 @@ test('five exact sources clear independently; old hold fingerprint cannot cover 
 		sender: { kind: 'user', id: '456' },
 		replyTo: null,
 	});
+	const directRoom = await appendLocalEvent({
+		sender: { kind: 'user', id: 'operator' },
+		text: '@alpha Room request',
+		replyTo: null,
+		source: 'local',
+	});
+	await recordRoomEvent(config, {
+		messageId: 2,
+		text: '@alpha Telegram request',
+		sender: { kind: 'user', id: '456' },
+		replyTo: null,
+	});
 	const hold: Hold = {
 		id: randomUUID(),
 		agent: 'alpha',
@@ -100,15 +112,20 @@ test('five exact sources clear independently; old hold fingerprint cannot cover 
 		JSON.stringify(hold),
 	);
 	await evaluate();
+	const targets = Object.values((await status())?.targets ?? {});
+	expect(new Set(targets.map(({ source }) => source)).size).toBe(5);
+	expect(targets.filter(({ source }) => source === 'room').map(({ through }) => through)).toEqual(
+		[directRoom.id],
+	);
 	expect(
-		new Set(Object.values((await status())?.targets ?? {}).map((item) => item.source)).size,
-	).toBe(5);
+		targets.filter(({ source }) => source === 'telegram').map(({ through }) => through),
+	).toEqual([2]);
 	await atomicWrite(join(fixture.records, 'runtime/alpha/proof-fixture.ready'), 'proof-fixture');
 	await evaluate();
 	expect((await status())?.expectations).toHaveLength(4);
 	await readOwnChunk('alpha', mail, 0, 32768);
-	await atomicWrite(join(fixture.records, 'runtime/alpha/room.cursor'), '1');
-	await atomicWrite(roomCursorPath(config, 'alpha'), '1');
+	await atomicWrite(join(fixture.records, 'runtime/alpha/room.cursor'), String(directRoom.id));
+	await atomicWrite(roomCursorPath(config, 'alpha'), '2');
 	await evaluate();
 	expect(Object.values((await status())?.targets ?? {}).map((item) => item.source)).toEqual([
 		'holds',
