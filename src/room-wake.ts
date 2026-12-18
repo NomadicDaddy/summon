@@ -76,7 +76,7 @@ export function addressedTo(event: Pick<WakeEvent, 'text' | 'groups'>, name: str
  * groupWakeTargets. An agent's group or @all post still ends a running member's rest through
  * addressedTo.
  */
-export function addressedToStopped(
+function addressedToStopped(
 	event: Pick<WakeEvent, 'sender' | 'text' | 'groups'>,
 	name: string,
 ): boolean {
