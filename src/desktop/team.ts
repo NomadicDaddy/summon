@@ -21,6 +21,11 @@ import { isAgentRunning } from '../session-lock.ts';
 import { sessionStorageArguments, sessionStorageEnvironment } from '../storage-launch.ts';
 import { loadAgent, slugFor } from '../store.ts';
 import {
+	codexExitClusters,
+	isConsoleInterruptExit,
+	reportCodexExitCluster,
+} from './codex-exit-clusters.ts';
+import {
 	canDispatchCodexRecovery,
 	type CodexRecoveryRequest,
 	recoverCodexExit,
@@ -72,6 +77,18 @@ export class Team {
 	private readonly reported = new Set<string>();
 	private readonly dimensions = new Map<string, { cols: number; rows: number }>();
 	private readonly selectMember = teamSelection(this, (event) => this.emit(event));
+	private readonly codexClusters = codexExitClusters(
+		(cluster) =>
+			reportCodexExitCluster(cluster, (message) =>
+				this.error(message, undefined, 'codex.exit.cluster'),
+			),
+		() =>
+			this.error(
+				'Codex exit cluster reporting could not complete. Check the Window fault history.',
+				undefined,
+				'codex.exit.cluster.report',
+			),
+	);
 	private readonly history = sessionTransitions(this.startedAt, () =>
 		this.error(
 			'Session history could not be saved; lifecycle evidence is incomplete.',
@@ -299,6 +316,7 @@ export class Team {
 
 	private ended(slug: string, session: Session, exitCode?: number): void {
 		if (this.sessions.get(slug) !== session || session.agent.status !== 'running') return;
+		const endedAt = Date.now();
 		session.stopCodexRecoveryHoldAlarm?.();
 		void this.history.ended(session, exitCode);
 		this.emit({
@@ -313,14 +331,18 @@ export class Team {
 			void retainEndedLaunch(this, slug, session).catch((error: unknown) =>
 				this.error(error, slug, 'launch'),
 			);
-		if (!session.stopRequested && session.agent.provider === 'codex')
-			void recoverCodexExit(this, slug, session).catch(() =>
+		if (!session.stopRequested && session.agent.provider === 'codex') {
+			const heldForReview = recoverCodexExit(this, slug, session).catch(() => {
 				this.error(
 					'Codex recovery could not verify dispatch.',
 					slug,
 					'codex.exit.recovery',
-				),
-			);
+				);
+				return false;
+			});
+			if (!this.closing && isConsoleInterruptExit(exitCode))
+				this.codexClusters.observe(slug, endedAt, heldForReview);
+		}
 	}
 
 	resize(slug: string, cols: number, rows: number): void {
@@ -356,7 +378,7 @@ export class Team {
 				),
 			]);
 		} finally {
-			await this.history.flush();
+			await Promise.all([this.history.flush(), this.codexClusters.flush()]);
 		}
 	}
 

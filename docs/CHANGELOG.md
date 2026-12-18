@@ -6,6 +6,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Added
 
+- The Team Window raises one alert when two or more Codex terminals exit within two seconds
+  with an unexplained Windows console interrupt. The alert lists the affected seats and
+  records that automatic restart was held for review.
 - Summon checks team drains and quiet slots before new schedule claims and managed commit checks.
   `summon --admission status` explains waiting work and reports timing observations.
   The managed commit check requires the Smokestack pre-commit delivery with the early hook.

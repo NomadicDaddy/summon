@@ -135,8 +135,12 @@ async function copyFaultToJeb(team: Team, slug: string, nonce: string, text: str
 	}
 }
 
-/** The PTY's wrapper status alone is insufficient to relaunch a provider. */
-export async function recoverCodexExit(team: Team, slug: string, session: Session) {
+/** Report whether ambiguity held the seat for review. Wrapper status alone cannot permit relaunch. */
+export async function recoverCodexExit(
+	team: Team,
+	slug: string,
+	session: Session,
+): Promise<boolean> {
 	const nonce = session.launch.nonce;
 	const evidence = await readCodexChildEvidence(slug, nonce);
 	const exit = evidence?.exit;
@@ -169,13 +173,14 @@ export async function recoverCodexExit(team: Team, slug: string, session: Sessio
 	else if (ambiguous) message += ' The cause is ambiguous. Review the exit before relaunching.';
 	team.error(message, slug, 'codex.exit');
 	void copyFaultToJeb(team, slug, nonce, message);
-	if (!owned || exhausted || ambiguous) return;
+	if (!owned || exhausted || ambiguous) return ambiguous;
 	const thread = await codexLaunchBinding(slug, nonce);
-	if (!thread) return;
+	if (!thread) return false;
 	const request = {
 		previous: session,
 		binding: { fromNonce: nonce, thread, expiresAt: exitAt + codexRecoveryWindowMs },
 	};
 	if (await canDispatchCodexRecovery(team, slug, request))
 		await team.start(slug, false, 'codex-exit-recovery', request);
+	return false;
 }

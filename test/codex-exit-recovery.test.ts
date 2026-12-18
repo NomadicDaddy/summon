@@ -44,7 +44,7 @@ afterEach(async () => {
 	await fixture.dispose();
 });
 
-function harness() {
+function harness(stopCode = 0) {
 	const events: TeamEvent[] = [];
 	const launches: { args: string[]; pid: number; exit: (code: number) => void }[] = [];
 	const team = new Team(
@@ -65,16 +65,66 @@ function harness() {
 				},
 				write: () => {},
 				resize: () => {},
-				kill: () => exit(0),
+				kill: () => exit(stopCode),
 			};
 		},
 		(pid) => {
-			launches.find((launch) => launch.pid === pid)?.exit(0);
+			launches.find((launch) => launch.pid === pid)?.exit(stopCode);
 			return Promise.resolve();
 		},
 	);
 	return { team, launches, events };
 }
+
+test('clustered ambiguous console exits alert once and keep manual restart required', async () => {
+	for (const manager of ['coordinator', 'lead']) {
+		await saveAgent(manager, {
+			...newRecord(manager, fixture.root, 'claude'),
+			memberType: 'pm',
+		});
+	}
+	const { team, launches, events } = harness();
+	try {
+		await team.start('alpha', false);
+		await team.start('beta', false);
+		await team.start('jeb', false);
+		launches[0]?.exit(-1073741510);
+		launches[0]?.exit(-1073741510);
+		launches[1]?.exit(0xc000013a);
+		launches[2]?.exit(-1073741510);
+		await waitFor(async () => (await pendingMessages('coordinator')).length === 1);
+		await waitFor(async () => (await pendingMessages('lead')).length === 1);
+		const alerts = events.filter(
+			(event) => event.type === 'error' && event.source === 'codex.exit.cluster',
+		);
+		expect(alerts).toHaveLength(1);
+		const alert = alerts[0];
+		expect(alert?.type === 'error' && alert.message).toContain('alpha, beta, jeb');
+		expect(await pendingMessages('jeb')).toHaveLength(3);
+		await team.start('alpha', false, 'mention');
+		expect(launches).toHaveLength(3);
+	} finally {
+		await team.shutdown();
+	}
+});
+
+test('a requested stop and a different exit code do not join the cluster', async () => {
+	const { team, launches, events } = harness(-1073741510);
+	try {
+		await team.start('alpha', false);
+		await team.start('beta', false);
+		await team.start('jeb', false);
+		await team.stop('alpha');
+		launches[1]?.exit(-1073741510);
+		launches[2]?.exit(1);
+		await waitFor(async () => (await pendingMessages('jeb')).length === 2);
+	} finally {
+		await team.shutdown();
+	}
+	expect(
+		events.filter((event) => event.type === 'error' && event.source === 'codex.exit.cluster'),
+	).toHaveLength(0);
+});
 
 async function waitFor(check: () => boolean | Promise<boolean>): Promise<void> {
 	const deadline = performance.now() + 3500;
