@@ -83,17 +83,21 @@ test('readiness refusal clears only the proved empty own mark and permits new wo
 	if (!session) throw new Error('Missing fixture terminal.');
 	await sendMessage('beta', 'alpha', 'PRIVATE_FIRST');
 	await until(() => Promise.resolve(h.inputs.some((input) => input.startsWith(PASTE))), 'paste');
+	const first = (await wakeDeliveryStatus('alpha', nonce)).latest;
+	if (!first) throw new Error('Missing original outcome.');
 	session.stopRequested = true;
 	await nativeDraft(true);
 	await nativeDraft(false);
 	finishPaste();
-	await until(
-		async () => (await wakeDeliveryStatus('alpha', nonce)).latest?.state === 'uncertain',
-		'uncertain outcome',
-	);
-	const first = (await wakeDeliveryStatus('alpha', nonce)).latest;
-	if (!first) throw new Error('Missing original outcome.');
-	expect(first.failure?.category).toBe('send-uncertain');
+	// The outcome is persisted before the separate failure diagnostic.
+	await until(async () => {
+		const latest = (await wakeDeliveryStatus('alpha', nonce)).latest;
+		return (
+			latest?.id === first.id &&
+			latest.state === 'uncertain' &&
+			latest.failure?.category === 'send-uncertain'
+		);
+	}, 'original uncertain outcome and its diagnostic');
 	expect(await loadWakeOutcome('alpha', nonce, first.id)).toMatchObject({
 		state: 'uncertain',
 		attempts: 1,

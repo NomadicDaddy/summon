@@ -13,6 +13,8 @@ import { unexpectedChromiumStderr } from './fixtures/chromium-stderr.ts';
 // at once (Phillip #52435, Yes #52441). The fixture throws on the first case that fails.
 test('Room reading advances the read marker under its stated conditions', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'summon-room-auto-read-'));
+	const removeFixture = () =>
+		rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 	const desktop = fileURLToPath(new URL('../src/desktop/', import.meta.url));
 	try {
 		for (const name of await readdir(desktop)) {
@@ -142,7 +144,11 @@ test('Room reading advances the read marker under its stated conditions', async 
 			stalled.kill();
 			await stalled.exited;
 		}
-	} finally {
-		await rm(root, { recursive: true, force: true });
+	} catch (cause) {
+		await removeFixture().catch((error: unknown) => {
+			console.error('Room auto-read fixture cleanup also failed:', error);
+		});
+		throw cause;
 	}
+	await removeFixture();
 }, 120_000);
