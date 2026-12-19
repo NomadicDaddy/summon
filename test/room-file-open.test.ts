@@ -3,6 +3,8 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
 
+import { fileSymlinkTest } from './fixtures/file-symlink.ts';
+
 // The main-process half of Room file links: the drive boundary, link resolution, Notepad's
 // loader-reported location and the launch, called directly and through the IPC handler.
 type Handler = (event: unknown, ...args: unknown[]) => unknown;
@@ -102,7 +104,7 @@ test('an existing file opens in Notepad as its single resolved argument', async 
 	expect(launches).toEqual([[notepad(), file]]);
 });
 
-test('a link resolving to a remote target is refused before any launch', async () => {
+fileSymlinkTest('a link resolving to a remote target is refused before any launch', async () => {
 	launches.length = 0;
 	const link = join(root, 'remote.txt');
 	await symlink('\\\\localhost\\C$\\Windows\\win.ini', link, 'file');

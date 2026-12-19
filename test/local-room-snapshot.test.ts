@@ -11,6 +11,7 @@ import {
 	localPage,
 	localRoomPath,
 } from '../src/local-room.ts';
+import { fileSymlinkTest } from './fixtures/file-symlink.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
 // The receiver snapshot (Summon v1.2 read load): extended on appends and rotations, rebuilt on
@@ -118,7 +119,7 @@ test('a changed live prefix, an archive removed or replaced, and a truncated liv
 	await matchesFreshRead();
 });
 
-test('with a snapshot held, a linked archive or archive folder is refused as the full reader refuses it', async () => {
+fileSymlinkTest('with a snapshot held, a linked archive file is refused', async () => {
 	await archive(1, 50);
 	await live(51, 60);
 	await matchesFreshRead();
@@ -131,7 +132,11 @@ test('with a snapshot held, a linked archive or archive folder is refused as the
 	await symlink(outside, linked);
 	await live(56, 60);
 	expect(await cachedLocalEvents().catch(String)).toContain('Invalid room archive file');
-	await rm(linked);
+	expect(await localEvents().catch(String)).toContain('Invalid room archive file');
+});
+
+test('with a snapshot held, a linked archive folder is refused', async () => {
+	await archive(1, 50);
 	await live(51, 60);
 	await matchesFreshRead();
 	// The archive folder swapped for a link to an identical copy.

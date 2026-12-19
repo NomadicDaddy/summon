@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 
 import { initializeActivity } from '../src/agent-activity.ts';
 import { newRecord, providers } from '../src/store.ts';
+import { fileSymlinkTest } from './fixtures/file-symlink.ts';
 
 const before = process.env.SUMMON_HOME;
 let root: string | undefined;
@@ -79,13 +80,18 @@ for (const provider of providers) {
 	}, 20_000);
 }
 
-test('missing-notes creation refuses redirected storage and nonregular targets', async () => {
+async function notesSafetyHome() {
 	root = await mkdtemp(join(tmpdir(), 'summon-notes-safety-'));
 	const home = join(root, 'home');
 	await mkdir(home);
 	process.env.SUMMON_HOME = home;
 	await writeFile(join(home, 'alpha.json'), JSON.stringify(newRecord('alpha', home, 'codex')));
 	await initializeActivity('alpha', 'current');
+	return { home, root };
+}
+
+test('missing-notes creation refuses redirected storage, directories and hard links', async () => {
+	const { home, root } = await notesSafetyHome();
 	const redirected = join(root, 'redirected');
 	await symlink(home, redirected, 'junction');
 	expect((await request(redirected, 'write', 'blocked')).error).toContain(
@@ -102,10 +108,21 @@ test('missing-notes creation refuses redirected storage and nonregular targets',
 	expect((await request(home, 'write', 'blocked', revision('peer'))).error).toContain(
 		'regular file',
 	);
-	await rm(target);
-	await symlink(peer, target);
-	expect((await request(home, 'write', 'blocked', revision('peer'))).error).toContain(
-		'regular file',
-	);
 	expect(await readFile(peer, 'utf8')).toBe('peer');
 }, 20_000);
+
+fileSymlinkTest(
+	'missing-notes creation refuses a symbolic link to peer notes',
+	async () => {
+		const { home } = await notesSafetyHome();
+		const peer = join(home, 'beta.md');
+		const target = join(home, 'alpha.md');
+		await writeFile(peer, 'peer');
+		await symlink(peer, target);
+		expect((await request(home, 'write', 'blocked', revision('peer'))).error).toContain(
+			'regular file',
+		);
+		expect(await readFile(peer, 'utf8')).toBe('peer');
+	},
+	20_000,
+);

@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 
 import { withRetentionPaths } from '../src/mail-retention-access.ts';
 import { retentionInventory } from '../src/mail-retention-inventory.ts';
+import { fileSymlinkTest } from './fixtures/file-symlink.ts';
 
 let root: string;
 const windowsTest = test.skipIf(process.platform !== 'win32');
@@ -78,33 +79,44 @@ windowsTest(
 	},
 );
 
-windowsTest(
-	'pin ancestor and final-component redirects are refused before body access',
+windowsTest('pin ancestor redirects are refused before body access', async () => {
+	const own = join(root, 'own');
+	const foreign = join(root, 'foreign');
+	await mkdir(own);
+	await mkdir(foreign);
+	const pins = join(own, 'pins.json');
+	await writeFile(pins, 'own pins');
+	await writeFile(join(foreign, 'pins.json'), 'foreign pins');
+	let observations = 0;
+	const observe = async () => {
+		observations += 1;
+		await readFile(pins);
+	};
+	await rename(own, `${own}-original`);
+	await symlink(foreign, own, 'junction');
+	await refuses(withRetentionPaths([pins], observe));
+	expect(observations).toBe(0);
+	await rm(own);
+});
+
+fileSymlinkTest(
+	'pin final-component redirects are refused before body access',
 	async () => {
-		const own = join(root, 'own');
-		const foreign = join(root, 'foreign');
-		await mkdir(own);
-		await mkdir(foreign);
-		const pins = join(own, 'pins.json');
-		const foreignPins = join(foreign, 'pins.json');
-		await writeFile(pins, 'own pins');
+		const pins = join(root, 'pins.json');
+		const foreignPins = join(root, 'foreign.json');
 		await writeFile(foreignPins, 'foreign pins');
-		let observations = 0;
-		const observe = async () => {
-			observations += 1;
-			await readFile(pins);
-		};
-		await rename(own, `${own}-original`);
-		await symlink(foreign, own, 'junction');
-		await refuses(withRetentionPaths([pins], observe));
-		expect(observations).toBe(0);
-		await rm(own);
-		await rename(`${own}-original`, own);
-		await rename(pins, `${pins}-original`);
 		await symlink(foreignPins, pins);
-		await refuses(withRetentionPaths([pins], observe));
+		let observations = 0;
+		await refuses(
+			withRetentionPaths([pins], async () => {
+				observations += 1;
+				await readFile(pins);
+			}),
+		);
 		expect(observations).toBe(0);
 	},
+	undefined,
+	true,
 );
 
 windowsTest(

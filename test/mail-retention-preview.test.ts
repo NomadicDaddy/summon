@@ -4,6 +4,8 @@ import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 
+import { fileSymlinkTest } from './fixtures/file-symlink.ts';
+
 let root: string;
 const owner = 'fixture-codex';
 const id = '759cf15b-a91c-4c3a-9537-5ed0dbb9d732';
@@ -170,19 +172,30 @@ retentionTest(
 	},
 );
 
-retentionTest(
-	'oversized and linked artifacts are retained without hashing their contents',
+retentionTest('oversized artifacts are retained without hashing their contents', async () => {
+	await message(id, 'inbox', 'x'.repeat(1_000_001));
+	const run = await invoke();
+	expect(run.code).toBe(0);
+	expect(result(run.stdout).rows.map(({ path, sha256 }) => ({ path, sha256 }))).toEqual([
+		{ path: `inbox/${id}.md`, sha256: null },
+	]);
+});
+
+fileSymlinkTest(
+	'linked artifacts are retained without hashing their contents',
 	async () => {
-		await message(id, 'inbox', 'x'.repeat(1_000_001));
 		const foreign = join(root, 'foreign.txt');
 		await writeFile(foreign, 'must not follow');
 		await symlink(foreign, join(root, 'mailboxes', owner, 'inbox', `${secondId}.md`));
 		const run = await invoke();
 		expect(run.code).toBe(0);
-		const value = result(run.stdout);
-		expect(value.rows.every((row) => row.sha256 === null)).toBe(true);
+		expect(result(run.stdout).rows.map(({ path, sha256 }) => ({ path, sha256 }))).toEqual([
+			{ path: `inbox/${secondId}.md`, sha256: null },
+		]);
 		expect(run.stdout).not.toContain('must not follow');
 	},
+	undefined,
+	true,
 );
 
 retentionTest(

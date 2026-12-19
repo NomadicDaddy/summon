@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 
 import { initializeActivity } from '../src/agent-activity.ts';
 import { newRecord } from '../src/store.ts';
+import { fileSymlinkTest } from './fixtures/file-symlink.ts';
 
 const before = process.env.SUMMON_HOME;
 let root: string | undefined;
@@ -15,14 +16,14 @@ afterEach(async () => {
 	if (root) await rm(root, { recursive: true, force: true });
 });
 
-test('named notes edits preserve peers and reject stale, redirected and delete requests', async () => {
+async function notesFixture() {
 	root = await mkdtemp(join(tmpdir(), 'summon-notes-'));
 	process.env.SUMMON_HOME = root;
 	await writeFile(join(root, 'alpha.json'), JSON.stringify(newRecord('alpha', root, 'codex')));
 	await writeFile(join(root, 'alpha.md'), 'old notes');
 	await writeFile(join(root, 'beta.md'), 'peer notes');
 	await initializeActivity('alpha', 'fixture-nonce');
-	const request = async (args: string[], input = '', nonce = 'fixture-nonce') => {
+	return async (args: string[], input = '', nonce = 'fixture-nonce') => {
 		const child = Bun.spawn([process.execPath, resolve('src/cli.ts'), '--notes', ...args], {
 			env: { ...process.env, SUMMON_AGENT: 'alpha', SUMMON_NONCE: nonce },
 			stdin: new Blob([input]),
@@ -36,6 +37,11 @@ test('named notes edits preserve peers and reject stale, redirected and delete r
 		]);
 		return { code, out, error };
 	};
+}
+
+test('named notes edits preserve peers and reject stale and delete requests', async () => {
+	const request = await notesFixture();
+	if (!root) throw new Error('Notes fixture was not created');
 	const original = await request(['read']);
 	expect(original.code).toBe(0);
 	const oldRevision = createHash('sha256').update('old notes').digest('hex');
@@ -99,8 +105,17 @@ test('named notes edits preserve peers and reject stale, redirected and delete r
 		).code,
 	).toBe(0);
 	expect(await readFile(join(root, 'alpha.md'), 'utf8')).toBe('new');
-	await rm(join(root, 'alpha.md'));
-	await symlink(join(root, 'beta.md'), join(root, 'alpha.md'));
-	expect((await request(['read'])).code).toBe(1);
-	expect(await readFile(join(root, 'beta.md'), 'utf8')).toBe('peer notes');
 }, 20_000);
+
+fileSymlinkTest(
+	'named notes reads refuse a redirected file',
+	async () => {
+		const request = await notesFixture();
+		if (!root) throw new Error('Notes fixture was not created');
+		await rm(join(root, 'alpha.md'));
+		await symlink(join(root, 'beta.md'), join(root, 'alpha.md'));
+		expect((await request(['read'])).code).toBe(1);
+		expect(await readFile(join(root, 'beta.md'), 'utf8')).toBe('peer notes');
+	},
+	20_000,
+);
