@@ -51,6 +51,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Fixed
 
+- The Windows x64 Electron installer identifies a missing Visual C++ runtime before extraction
+  and links to the Microsoft download. The installation guide lists the external prerequisite.
+
 - Wake delivery status evaluates every unresolved outcome for the current launch, even beyond
   the diagnostic page. Earlier launch outcomes remain available in their own diagnostics.
 - Team Window Room wake alarms recognize directly addressed work and exact replies. A reply

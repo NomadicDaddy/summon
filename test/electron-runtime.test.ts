@@ -51,26 +51,52 @@ test('matching stale package and runtime refuse when Summon pins a different Ele
 	expect(error).toContain('matching Summon installer');
 });
 
-test('installer wrapper preserves child failure and reports the Windows lock recovery', async () => {
+async function runInstallerFixture(runtimePresent: boolean) {
 	const scripts = join(root, 'scripts');
 	const packageRoot = join(root, 'node_modules', 'electron');
+	const systemRoot = join(root, 'windows');
+	const systemDirectory = join(systemRoot, 'System32');
 	await mkdir(scripts);
 	await mkdir(packageRoot, { recursive: true });
+	await mkdir(systemDirectory, { recursive: true });
+	if (runtimePresent) await writeFile(join(systemDirectory, 'vcruntime140.dll'), '');
 	await writeFile(
 		join(packageRoot, 'package.json'),
 		JSON.stringify({ name: 'electron', version: '44.5.0' }),
 	);
-	await writeFile(join(packageRoot, 'install.js'), 'process.exit(7);');
+	await writeFile(
+		join(packageRoot, 'install.js'),
+		'console.error("fixture installer ran"); process.exit(7);',
+	);
 	const wrapper = join(scripts, 'install-electron.ts');
 	await writeFile(wrapper, await readFile(resolve('scripts/install-electron.ts'), 'utf8'));
 	const child = Bun.spawn([process.execPath, wrapper], {
+		env: { ...process.env, SystemRoot: systemRoot },
 		stdout: 'pipe',
 		stderr: 'pipe',
 		stdin: 'ignore',
 		windowsHide: true,
 	});
 	const [code, error] = await Promise.all([child.exited, new Response(child.stderr).text()]);
+	return { code, error };
+}
+
+test('installer wrapper preserves child failure and reports the Windows lock recovery', async () => {
+	const { code, error } = await runInstallerFixture(true);
 	expect(code).toBe(7);
+	expect(error).toContain('fixture installer ran');
 	expect(error).toContain('Electron runtime was not installed');
 	expect(error).toContain('close all Team Windows');
 });
+
+test.skipIf(process.platform !== 'win32' || process.arch !== 'x64')(
+	'installer wrapper reports a missing x64 Visual C++ runtime before starting Electron',
+	async () => {
+		const { code, error } = await runInstallerFixture(false);
+		expect(code).toBe(1);
+		expect(error).toContain('Visual C++ v14 Redistributable (x64)');
+		expect(error).toContain('vcruntime140.dll');
+		expect(error).toContain('https://aka.ms/vc14/vc_redist.x64.exe');
+		expect(error).not.toContain('fixture installer ran');
+	},
+);

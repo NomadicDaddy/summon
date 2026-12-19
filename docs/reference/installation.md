@@ -8,7 +8,11 @@ Summon needs [Bun 1.4.3 or later](https://bun.com/docs/installation) and
 Windows PowerShell 5.1 does not qualify, and version checks require stable releases; Bun canary and
 PowerShell preview builds are not accepted.
 
-Setup checks both on its **Dependencies** page. A current one is shown as found and cannot be
+On Windows x64, install the
+[Microsoft Visual C++ v14 Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe)
+before installing Summon. Its native components need the runtime, which you install separately.
+
+Setup checks Bun and PowerShell on its **Dependencies** page. A current one is shown as found and cannot be
 selected; a missing, too old or unreadable one is pre-checked, and you can clear it to install it
 yourself. Checked items are installed during setup, after Summon's own files:
 
@@ -92,7 +96,8 @@ docs or version-label-only change does not invalidate unaffected installed accep
 ### Source installation
 
 Install Bun 1.4.3 or later, PowerShell 7.6 or later and the CLI you want to use (`claude`, `codex`, `grok`, or `kilo`),
-using the official prerequisite links above. Authenticate that CLI
+using the official prerequisite links above. On Windows x64, install the Visual C++ Redistributable
+linked above before running `bun install`. Authenticate your provider CLI
 before using summon, and keep it, `bun` and `pwsh` on your `PATH`. summon does not install the provider
 CLIs or manage their credentials.
 
