@@ -13,7 +13,7 @@ import { Team } from '../src/desktop/team.ts';
 import { setHibernation } from '../src/hibernation.ts';
 import { appendLocalEvent } from '../src/local-room.ts';
 import { locked } from '../src/mail-files.ts';
-import { readRest } from '../src/rest.ts';
+import { finishRestWake, readRest } from '../src/rest.ts';
 import { loadAgent, saveAgent } from '../src/store.ts';
 import { initialMentionCursor, saveMentionCursor } from '../src/team-mentions.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
@@ -445,6 +445,58 @@ test('hibernation cancels a deferred start and preserves the unread Room event',
 		await h.timers.scanMentions();
 		expect(started).not.toHaveBeenCalled();
 	} finally {
+		await h.timers.stop();
+		started.mockRestore();
+		await h.team.shutdown();
+	}
+});
+
+test('an uncertain rest outcome blocks a deferred Room start and startup recovery', async () => {
+	const alpha = await loadAgent('alpha');
+	if (!alpha) throw new Error('Missing fixture seat');
+	await saveAgent('alpha', { ...alpha, provider: 'kilo' });
+	expect((await fixture.run(['--rest', 'ready'], 'alpha')).code).toBe(0);
+	const state = await readRest('alpha');
+	if (!state) throw new Error('Missing rest confirmation');
+	const restPath = join(fixture.records, 'runtime', 'alpha', 'rest.json');
+	const h = harness(stopHarness().team);
+	const started = spyOn(h.team, 'start');
+	const entered = Promise.withResolvers<undefined>();
+	const release = Promise.withResolvers<undefined>();
+	const holding = locked(`${restPath}.lock`, async () => {
+		entered.resolve(undefined);
+		await release.promise;
+		await writeFile(restPath, JSON.stringify({ ...state, mode: 'waking', resume: true }));
+	});
+	try {
+		await entered.promise;
+		const event = await appendLocalEvent({
+			sender: { kind: 'user', id: 'operator' },
+			text: '@alpha Fixture addressed work',
+			replyTo: null,
+			source: 'local',
+		});
+		await h.timers.scanMentions();
+		expect((await mentionWakes.readPendingMentionWake('alpha'))?.start?.id).toBe(event.id);
+		release.resolve(undefined);
+		await holding;
+		await finishRestWake('alpha', state.id, 'Fixture uncertain rest wake');
+		await h.timers.scanMentions();
+		expect(started).not.toHaveBeenCalled();
+		expect((await mentionWakes.readPendingMentionWake('alpha'))?.start).toBeUndefined();
+		expect((await readRest('alpha'))?.mode).toBe('uncertain');
+
+		const since = new Date(Date.parse(event.at) - 1000).toISOString();
+		const restarted = harness(h.team, since, event.id);
+		try {
+			await restarted.timers.scanMentions();
+			expect(started).not.toHaveBeenCalled();
+		} finally {
+			await restarted.timers.stop();
+		}
+	} finally {
+		release.resolve(undefined);
+		await holding;
 		await h.timers.stop();
 		started.mockRestore();
 		await h.team.shutdown();

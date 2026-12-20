@@ -275,6 +275,7 @@ export async function restMentionStartGate(name: string): Promise<'clear' | 'res
 		if (
 			state?.mode === 'ready' ||
 			state?.mode === 'stopped' ||
+			state?.mode === 'uncertain' ||
 			(state?.resume === true && (state.mode === 'wake-requested' || state.mode === 'waking'))
 		)
 			return 'rest';
