@@ -1,6 +1,7 @@
 import type { BoardItem, BoardSnapshot } from '../board-model.ts';
 import type { BoardActions } from './board-card.ts';
 import type { BoardSelection } from './board-search-view.ts';
+import type { TeamBridge } from './types.ts';
 
 import { boardStates } from '../board-states.ts';
 import { laneHelp, showLaneHelp } from './board-action-help.ts';
@@ -19,6 +20,7 @@ import { updateWorkPanelDivider } from './work-panel.ts';
  * to state, so an archived card keeps the state it finished in and simply stops being shown.
  */
 const LANES = boardStates;
+type ArchiveReads = Pick<TeamBridge, 'boardItem' | 'boardRetiredSearch'>;
 
 /**
  * A lane names a state, which says what the card is but not who is expected to act on it.
@@ -100,24 +102,86 @@ function buildLane(
  */
 function setupBoard(
 	actions: BoardActions,
+	archive?: ArchiveReads,
 ): (snapshot: BoardSnapshot, selectedOwner: null | string, shown?: null | string) => void {
 	const found = document.getElementById('board');
 	if (found === null) return () => undefined;
 	const root: HTMLElement = found;
 	let held: null | { owner: null | string; shown: null | string; snapshot: BoardSnapshot } = null;
 	let drawn = '';
+	let archiveTerm = '';
+	let retired: BoardItem[] = [];
+	let cursor: string | null = null;
+	let requested = false;
+	let archiveNotice = '';
+	let generation = 0;
+	const capacity = document.createElement('p');
+	capacity.className = 'board-status';
+	capacity.hidden = true;
+	const findRetired = document.createElement('button');
+	findRetired.type = 'button';
+	findRetired.className = 'board-view-toggle';
+	findRetired.hidden = true;
 	const search = setupBoardSearch(() => {
 		draw();
 	});
+	search.root.append(findRetired, capacity);
 	root.append(search.root);
+	findRetired.addEventListener('click', () => {
+		if (!archive || (requested && cursor === null)) return;
+		const query = archiveTerm;
+		const ticket = ++generation;
+		findRetired.disabled = true;
+		void archive
+			.boardRetiredSearch(query, cursor)
+			.then((page) => {
+				if (ticket !== generation || search.state().query.trim() !== query) return;
+				retired = page.items;
+				cursor = page.next;
+				requested = true;
+				archiveNotice =
+					cursor === null ? ' · End of retired cards' : ' · More retired cards available';
+			})
+			.catch(() => {
+				if (ticket !== generation) return;
+				retired = [];
+				cursor = null;
+				requested = false;
+				archiveNotice = ' · Retired search could not continue. Search again.';
+			})
+			.finally(() => {
+				if (ticket !== generation) return;
+				findRetired.disabled = false;
+				drawn = '';
+				draw();
+			});
+	});
 	function draw(): void {
 		if (held === null) return;
 		const { owner, shown, snapshot } = held;
 		const state = search.state();
-		const key = JSON.stringify([snapshot.revision, owner, state, shown]);
+		const term = state.withArchived ? state.query.trim() : '';
+		if (archiveTerm !== term) {
+			archiveTerm = term;
+			generation++;
+			findRetired.disabled = false;
+			requested = false;
+			cursor = null;
+			retired = [];
+			archiveNotice = '';
+		}
+		findRetired.hidden = archive === undefined || !term || (requested && cursor === null);
+		findRetired.textContent = requested ? 'More retired results' : 'Find retired cards';
+		capacity.textContent = snapshot.capacityWarning ?? '';
+		capacity.hidden = !snapshot.capacityWarning;
+		const items = [
+			...snapshot.items,
+			...retired.filter((item) => !snapshot.items.some(({ id }) => id === item.id)),
+		];
+		const key = JSON.stringify([snapshot.revision, owner, state, shown, snapshot.items.length]);
 		if (key === drawn) return;
 		drawn = key;
-		const selection = selectBoardCards(snapshot.items, owner, state, shown);
+		const selection = selectBoardCards(items, owner, state, shown);
 		const lanes = LANES.map((lane) =>
 			buildLane(
 				lane,
@@ -131,7 +195,7 @@ function setupBoard(
 			),
 		);
 		replaceBoardLanes(root, lanes);
-		search.report(boardSearchStatus(state, selection));
+		search.report(boardSearchStatus(state, selection) + archiveNotice);
 	}
 	return (snapshot, selectedOwner, shown = null) => {
 		held = { owner: selectedOwner, shown, snapshot };
@@ -148,11 +212,12 @@ export function setupBoardToggle(
 	read: () => Promise<BoardSnapshot | null>,
 	selectedOwner: () => null | string,
 	actions: BoardActions,
+	archive?: ArchiveReads,
 ): () => void {
 	const panel = document.getElementById('board');
 	const toggle = document.getElementById('board-toggle');
 	if (panel === null || toggle === null) return () => undefined;
-	const render = setupBoard(actions);
+	const render = setupBoard(actions, archive);
 	let open = false;
 	// The card Jump asked for, and the teammate selected when it did. It stays shown through
 	// refreshes and is let go when the selection moves or the Board closes.
@@ -166,11 +231,23 @@ export function setupBoardToggle(
 		toggle.setAttribute('aria-pressed', String(open));
 		if (!open || shown?.owner !== selectedOwner()) shown = null;
 		if (!open) return;
-		void read().then((snapshot) => {
-			if (snapshot === null) return;
-			render(snapshot, selectedOwner(), shown?.id ?? null);
-			if (reveal && shown) revealBoardCard(panel, shown.id);
-		});
+		const requested = shown;
+		const current = (): boolean => open && shown === requested;
+		void read()
+			.then(async (snapshot) => {
+				if (snapshot === null || !current()) return;
+				if (requested && archive && !snapshot.items.some(({ id }) => id === requested.id)) {
+					const card = await archive.boardItem(requested.id);
+					if (!current()) return;
+					if (card) snapshot = { ...snapshot, items: [...snapshot.items, card] };
+				}
+				render(snapshot, selectedOwner(), requested?.id ?? null);
+				if (reveal && shown) revealBoardCard(panel, shown.id);
+			})
+			.catch(() => {
+				if (requested && current())
+					toggle.title = 'The requested Board card could not be loaded.';
+			});
 	};
 	// Jump asks from outside the panel, so it asks with an event rather than an import: the Board
 	// then owns how a card is brought into view, and Jump owns only what was typed.

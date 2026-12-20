@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import type { AgentRecord } from './store.ts';
 
 import { initializeActivity } from './agent-activity.ts';
+import { recordSeatBoardCapability } from './board-capability.ts';
 import { claudeEnvironment } from './claude-config.ts';
 import {
 	CLAUDE_CHANNEL_NOTICE,
@@ -127,6 +128,7 @@ async function runLockedSession(
 		await retainCodexPredecessor(slug, nonce, recovery.fromNonce);
 	}
 	await initializeActivity(slug, nonce, launchNonce === undefined ? undefined : record.provider);
+	await recordSeatBoardCapability(slug, lock.nonce, nonce);
 	const initialProviderEnv =
 		record.provider === 'kilo'
 			? kiloAgentVariant(

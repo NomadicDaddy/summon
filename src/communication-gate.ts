@@ -7,6 +7,7 @@ type CommunicationOperation =
 	| 'add the Board comment'
 	| 'post the Room question'
 	| 'save the Board change'
+	| 'retire completed Board cards'
 	| 'save the Diary entry'
 	| 'send the mail message'
 	| 'send the Room post'

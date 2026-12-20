@@ -1,3 +1,5 @@
+import type { BoardItem } from '../board-model.ts';
+import type { RetiredBoardPage } from '../board-retirement-search.ts';
 import type { CommunicationStatus } from '../communication-state.ts';
 import type { DiaryPage } from '../diary.ts';
 import type { HeadDownView } from '../head-down-model.ts';
@@ -26,6 +28,7 @@ import type {
 	TelegramSettingsView,
 } from '../telegram-settings.ts';
 import type { CliStatus } from './cli-status.ts';
+import type { JumpCard } from './jump-resolve.ts';
 import type { PaneSwitchDiagnostic } from './mention-scan-metrics.ts';
 import type { NotificationPauseView } from './notification-pause.ts';
 import type { PageState } from './page-state.ts';
@@ -198,6 +201,9 @@ export interface TeamBridge {
 	roomSend: (text: string, replyTo: number | null, image?: string) => Promise<LocalEvent>;
 	roomAnswer: (id: number, choice: number | null, text?: string) => Promise<LocalEvent>;
 	boardRead: () => Promise<BoardSnapshot>;
+	boardItem: (id: string) => Promise<BoardItem | null>;
+	boardRetiredSearch: (query: string, cursor: string | null) => Promise<RetiredBoardPage>;
+	boardRetiredPrefix: (prefix: string) => Promise<JumpCard[]>;
 	diaryRead: (before?: string, search?: string) => Promise<DiaryPage>;
 	notepadRead: () => Promise<NotepadSnapshot>;
 	notepadSave: (text: string, revision: string) => Promise<NotepadSnapshot>;

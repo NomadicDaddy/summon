@@ -26,6 +26,9 @@ Two controls appear beside the field while it holds a term. Each names the view 
   live card in place and marks the matches.
 - **With archived** also shows archived cards that match, tagged Archived, in the lane of the
   state they finished in. They carry no action buttons. Press it for **Live only**.
+- **Find retired cards** searches completed cards moved out of the live Board. Use **More retired
+  results** to continue, including when the current page has no matches. Jump and Diary links
+  can still open retired cards.
 
 A match in the title or owner is marked where it appears. When the match is in text the card
 keeps folded, the card says where ("Matches in description, comments") and the marks are inside
@@ -79,7 +82,8 @@ undo code, deployment or other completed actions.
 **Archive card** hides the card from every lane and the startable queue. It preserves its state,
 blocker, evidence, comments and history. In every lane it means hiding the record, not acceptance,
 rejection, cancellation or deletion. It sends no message and does not stop a running session.
-Archived records still count toward storage limits. Restore one through the operator CLI:
+Archived cards still count toward storage limits until retired. Restore a card that has yet to be
+retired through the operator CLI:
 
 ```text
 summon --board list
@@ -137,3 +141,45 @@ invoking it; verify the serialized input and the returned card when writing from
 
 Board history records the actor and before/after card revision. Comments are append-only and
 carry the revision they were made against. Archiving keeps both.
+
+## Free Board capacity
+
+The Board warns at 900 cards and refuses creation at 1,000. These counts include cards hidden by
+**Archive card**. The operator preview without IDs selects all eligible archived Done cards in
+that snapshot. Supply up to 100 explicit IDs to choose a different batch. Cards named as task
+blockers cannot be retired.
+
+```text
+summon --board retire preview [id ...]
+summon --board retire apply <plan> <backup-directory>
+summon --board show <id>
+summon --board history <id>
+summon --board search-retired <query> [cursor]
+```
+
+Before the first apply, pause Board writers, upgrade every reader and writer, and relaunch the
+Team Window and the seats that should be running. Resolve any missing or unverifiable capability
+before continuing. While writers are paused, copy `state.json` and the `history` directory from
+the selected team's `board` directory into a separate backup directory. Retain its checksums
+and review the exact preview before approval. Apply verifies the backup against current bytes
+and rechecks the revision, card eligibility and active reader capabilities. If the preview is
+stale, request a new preview. The preview reports reader readiness so the operator can resolve
+incompatible readers before apply. Each later retirement still requires a compatible Team Window
+and seats.
+
+Retired cards keep their final fields, comments, IDs and history, and are read-only. Ordinary
+Board snapshots and the work queue exclude them. Archived searches return a continuation that
+belongs to the current archive root. Start a fresh search if a retirement has changed that root.
+
+If an archive digest check fails, preserve the Board and the named object for diagnosis. Restore
+only bytes that verify against the expected digest, with writers paused. An operator can
+quarantine and rebuild a failed staging object after verifying that the published root does
+not reach it. A failure during apply does not establish that an object is unreachable.
+
+Retirement publishes storage version 2, which older readers refuse. For rollback after further
+Board changes, quiesce writers and run `summon --board export-v1 <new-file>` from the compatible
+build. The export merges the latest active and retired cards and their retained change history.
+Keep the existing legacy `board/history` directory with the export. If the original count or byte
+limit makes a lossless export impossible, keep the compatible build. Review the export and the
+current Board revision before any separate decision to replace live files and relaunch. Restoring
+the pre-retirement backup after new changes would lose those changes.

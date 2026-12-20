@@ -5,16 +5,8 @@ import { faultText, reportFault } from './fault-report.ts';
 import { HELD_ENTER, heldChoice, jumpKey, jumpLabel, resolveJump } from './jump-resolve.ts';
 
 /**
- * Jump (card e6619a2e): Ctrl+Shift+J opens one field, and what is typed there goes to a Room
- * message, a Board card or a teammate. jump-resolve.ts decides what an entry could mean; this file
- * is the box, its keys, and the going.
- *
- * It asks the rest of the window to do the going, the way a person would: a teammate is selected
- * by pressing their roster row, a message is shown by the room's own reference path, a card by the
- * Board's. So Jump holds no copy of how any of those work, and cannot drift from them.
- *
- * The roster is read from the sidebar and the Board through the call the Board panel already
- * makes. Nothing is fetched until the box opens, and nothing typed leaves the window.
+ * Ctrl+Shift+J opens Jump. The roster supplies people, the Board supplies card matches, and
+ * the selected destination handles navigation. Nothing is fetched until the box opens.
  */
 const element = (id: string): HTMLElement | null => document.getElementById(id);
 
@@ -107,6 +99,9 @@ export function setupJump(): void {
 	const HINT =
 		'A number is a Room message, the start of an id is a Board card, a name is a teammate.';
 	let cards: JumpCard[] = [];
+	let retired: JumpCard[] = [];
+	let archive: JumpBoard = 'ready';
+	let prefixRequest = 0;
 	// The Board is read afresh each time the box opens. Until that read returns the cards are not
 	// in hand, and the box says so rather than answering from the last opening or from nothing.
 	let board: JumpBoard = 'loading';
@@ -131,7 +126,8 @@ export function setupJump(): void {
 	/** @param keep Keep the highlighted match where it is: the list changed under the reader. */
 	const draw = (keep = false): void => {
 		const highlighted = keep ? keyOf(targets[active]) : '';
-		const answer = resolveJump(input.value, people(), cards, board);
+		const state = board === 'ready' ? archive : board;
+		const answer = resolveJump(input.value, people(), [...cards, ...retired], state);
 		targets = answer.targets;
 		pending = answer.pending;
 		active = Math.max(
@@ -188,12 +184,52 @@ export function setupJump(): void {
 			reportFault({ level: 'error', source: 'jump.go', text: faultText(cause) });
 		});
 	}
+	function settleChoice(): void {
+		draw(true);
+		const waited = held;
+		held = null;
+		const state = board === 'ready' ? archive : board;
+		const index = heldChoice(waited, targets.map(jumpKey), state);
+		if (index >= 0) choose(index);
+		else if (waited !== null && state === 'ready' && targets.length > 1)
+			status.textContent = 'More than one thing matches. Choose one.';
+	}
+	function findRetired(): void {
+		const prefix = input.value.trim().toLowerCase();
+		const ticket = ++prefixRequest;
+		retired = [];
+		archive = 'ready';
+		if (board !== 'ready' || !/^[a-f0-9-]{2,36}$/.test(prefix)) {
+			if (board === 'loading') draw();
+			else settleChoice();
+			return;
+		}
+		archive = 'loading';
+		draw();
+		void window.team
+			.boardRetiredPrefix(prefix)
+			.then((matches) => {
+				if (ticket !== prefixRequest || !dialog.open) return;
+				retired = matches.filter((match) => !cards.some(({ id }) => id === match.id));
+				archive = 'ready';
+				settleChoice();
+			})
+			.catch((cause: unknown) => {
+				if (ticket !== prefixRequest || !dialog.open) return;
+				archive = 'failed';
+				reportFault({ level: 'error', source: 'jump.board', text: faultText(cause) });
+				settleChoice();
+			});
+	}
 	const open = (): void => {
 		refocus = remembered();
 		jumped = false;
 		held = null;
 		input.value = '';
 		cards = [];
+		retired = [];
+		archive = 'ready';
+		prefixRequest++;
 		board = 'loading';
 		const ticket = ++opening;
 		draw();
@@ -219,22 +255,13 @@ export function setupJump(): void {
 			})
 			.finally(() => {
 				if (ticket !== opening || !dialog.open) return;
-				draw(true);
-				const waited = held;
-				held = null;
-				const index = heldChoice(waited, targets.map(jumpKey), board);
-				if (index >= 0) choose(index);
-				// The box stays open on purpose, so it says why: the reader pressed Enter and
-				// nothing went. A failed read already has its own line.
-				else if (waited !== null && board === 'ready' && targets.length > 1)
-					status.textContent =
-						'The Board is read and more than one thing matches. Choose one.';
+				findRetired();
 			});
 	};
 	input.addEventListener('input', () => {
 		// Typing on withdraws a held choice: the entry it was made on is no longer the entry.
 		held = null;
-		draw();
+		findRetired();
 	});
 	input.addEventListener('keydown', (event) => {
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {

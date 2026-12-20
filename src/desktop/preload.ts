@@ -105,6 +105,16 @@ const bridge: TeamBridge = {
 	roomAnswer: (id, choice, text) =>
 		ipcRenderer.invoke('team:room-answer', id, choice, text) as Promise<LocalEvent>,
 	boardRead: () => ipcRenderer.invoke('team:board-read') as Promise<BoardSnapshot>,
+	boardItem: (id) =>
+		ipcRenderer.invoke('team:board-item', id) as ReturnType<TeamBridge['boardItem']>,
+	boardRetiredSearch: (query, cursor) =>
+		ipcRenderer.invoke('team:board-retired-search', query, cursor) as ReturnType<
+			TeamBridge['boardRetiredSearch']
+		>,
+	boardRetiredPrefix: (prefix) =>
+		ipcRenderer.invoke('team:board-retired-prefix', prefix) as ReturnType<
+			TeamBridge['boardRetiredPrefix']
+		>,
 	diaryRead: (before, search) =>
 		ipcRenderer.invoke('team:diary-read', before, search) as Promise<DiaryPage>,
 	notepadRead: () => ipcRenderer.invoke('team:notepad-read') as Promise<NotepadSnapshot>,

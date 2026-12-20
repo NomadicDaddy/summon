@@ -1,10 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { stat } from 'node:fs/promises';
-import { join } from 'node:path';
 
 import type {
 	BoardChange,
-	BoardDocument,
 	BoardFields,
 	BoardItem,
 	BoardSnapshot,
@@ -12,66 +9,44 @@ import type {
 } from './board-model.ts';
 
 import { readActivity, withActiveSeatWrite } from './agent-activity.ts';
+import {
+	archiveRoot,
+	boardPath,
+	boardSnapshot,
+	readBoardDocument,
+	writeBoardDocument,
+} from './board-document.ts';
 import { archivedBoardHistory, completeBoardHistory, rotateBoardHistory } from './board-history.ts';
 import {
+	BOARD_ITEM_LIMIT,
+	BOARD_RETIRE_PREVIEW,
 	boardCommentSchema,
-	boardDocumentSchema,
 	boardFields,
 	boardSnapshotSchema,
 } from './board-model.ts';
+import { retiredBoardCard } from './board-retirement-archive.ts';
 import { communicationSend } from './communication-gate.ts';
 import { assertCommunicationsOpen } from './communication-state.ts';
-import { atomicWrite, locked, missing, optionalText } from './mail-files.ts';
+import { locked } from './mail-files.ts';
 import { currentAgent, messageId } from './mail-identity.ts';
 import { roomCache } from './room-cache.ts';
-import { loadAgent, slugFor, storageRoot } from './store.ts';
+import { loadAgent, slugFor } from './store.ts';
 
-const boardPath = (): string => join(storageRoot(), 'board', 'state.json');
-const MAX_BYTES = 16 * 1024 * 1024;
 const cachedSnapshot = roomCache<BoardSnapshot>();
-
-/**
- * Drop a `comments` key from history snapshots written before the snapshot shape excluded it.
- *
- * History briefly copied each card's comments into its before/after snapshots. Those entries are
- * already on disk and the snapshot schema is strict, so they have to be tolerated on read rather
- * than rejected — refusing them would make an existing board unreadable. Removing the key loses
- * nothing, because the comments themselves live on the card. The next write persists the normalised
- * form, so this only ever runs against a file written by the earlier shape.
- * @param value The parsed document, before validation.
- * @returns The same value with legacy snapshot keys removed.
- */
-function withoutLegacySnapshotKeys(value: unknown): unknown {
-	const history = (value as { history?: unknown } | null)?.history;
-	if (!Array.isArray(history)) return value;
-	for (const change of history) {
-		if (!change || typeof change !== 'object') continue;
-		for (const side of ['before', 'after'] as const) {
-			const snapshot = (change as Record<string, unknown>)[side];
-			if (snapshot && typeof snapshot === 'object')
-				delete (snapshot as Record<string, unknown>).comments;
-		}
-	}
-	return value;
-}
-async function document(): Promise<BoardDocument> {
-	const info = await stat(boardPath()).catch((error: unknown) => {
-		if (!missing(error)) throw error;
-		return undefined;
-	});
-	if (info && info.size > MAX_BYTES) throw new Error('Board storage exceeds its safety limit.');
-	const raw = await optionalText(boardPath());
-	if (!raw) return { version: 1, revision: 0, items: [], history: [] };
-	return boardDocumentSchema.parse(withoutLegacySnapshotKeys(JSON.parse(raw) as unknown));
-}
 
 export async function readBoard(): Promise<BoardSnapshot> {
 	return structuredClone(
-		await cachedSnapshot(boardPath(), async () => {
-			const data = await document();
-			return { revision: data.revision, items: data.items };
-		}),
+		await cachedSnapshot(boardPath(), async () => boardSnapshot(await readBoardDocument())),
 	);
+}
+
+export async function readBoardItem(id: string): Promise<BoardItem | null> {
+	messageId(id);
+	const data = await readBoardDocument();
+	const active = data.items.find((item) => item.id === id);
+	if (active) return active;
+	const retired = await retiredBoardCard(archiveRoot(data), id);
+	return retired ? { ...retired.item, archived: true } : null;
 }
 
 /** Run a revision-dependent operation while the Board cannot change. */
@@ -79,8 +54,7 @@ export async function withBoardSnapshot<T>(
 	action: (board: BoardSnapshot) => Promise<T>,
 ): Promise<T> {
 	return locked(`${boardPath()}.lock`, async () => {
-		const { revision, items } = await document();
-		return action({ revision, items });
+		return action(boardSnapshot(await readBoardDocument()));
 	});
 }
 
@@ -107,7 +81,7 @@ export async function boardWork(name?: string): Promise<BoardWork> {
 	const owner = name === undefined ? currentAgent() : slugFor(name);
 	if (!owner) throw new Error('Name whose work to list, or run this from a launched session.');
 	const lanes: BoardItem['state'][] = ['doing', 'ready'];
-	const items = (await document()).items
+	const items = (await readBoardDocument()).items
 		.filter((item) => item.owner === owner && !item.archived && lanes.includes(item.state))
 		.sort((left, right) => lanes.indexOf(left.state) - lanes.indexOf(right.state))
 		.map((item) => ({
@@ -123,9 +97,25 @@ export async function boardWork(name?: string): Promise<BoardWork> {
 export async function boardHistory(id: string): Promise<BoardChange[]> {
 	messageId(id);
 	return locked(`${boardPath()}.lock`, async () => {
-		const live = (await document()).history.filter((change) => change.itemId === id);
-		return completeBoardHistory([...(await archivedBoardHistory(id)), ...live]);
+		const data = await readBoardDocument();
+		const live = data.history.filter((change) => change.itemId === id);
+		const retired = data.items.some((item) => item.id === id)
+			? undefined
+			: await retiredBoardCard(archiveRoot(data), id);
+		return completeBoardHistory([
+			...(await archivedBoardHistory(id)),
+			...(retired?.history ?? []),
+			...live,
+		]);
 	});
+}
+
+async function missingItem(root: string | undefined, id: string): Promise<never> {
+	if (await retiredBoardCard(root, id))
+		throw new Error(
+			`Retired Board cards are read-only. Use summon --board show ${id} or history.`,
+		);
+	throw new Error('Board item not found.');
 }
 
 async function actor(): Promise<BoardChange['actor']> {
@@ -169,10 +159,13 @@ async function mutate(id: string | null, revision: number, value: unknown): Prom
 	return communicationSend('save the Board change', () =>
 		locked(`${boardPath()}.lock`, () =>
 			withActiveSeatWrite(async () => {
-				const data = await document();
-				await rotateBoardHistory(data);
+				const data = await readBoardDocument();
+				if (!id && data.items.length >= BOARD_ITEM_LIMIT)
+					throw new Error(
+						`Board card limit reached. Preview retirement: ${BOARD_RETIRE_PREVIEW}`,
+					);
 				const before = id ? data.items.find((item) => item.id === id) : undefined;
-				if (id && !before) throw new Error('Board item not found.');
+				if (id && !before) return missingItem(archiveRoot(data), id);
 				if (before && before.revision !== revision)
 					throw new Error('Board item changed; reload before saving.');
 				const patch = boardFields.partial().parse(value);
@@ -196,6 +189,12 @@ async function mutate(id: string | null, revision: number, value: unknown): Prom
 						'Agents may update only their own work; ownership changes require the operator.',
 					);
 				const itemId = id ?? randomUUID();
+				if (
+					!id &&
+					(data.items.some((item) => item.id === itemId) ||
+						(await retiredBoardCard(archiveRoot(data), itemId)))
+				)
+					throw new Error('Generated Board card ID is already in use. Retry creation.');
 				const at = new Date().toISOString();
 				// Approving a card from the board supplies no evidence, and the rule that done is never a
 				// bare assertion is worth keeping rather than carving an exception into. Record the
@@ -219,6 +218,7 @@ async function mutate(id: string | null, revision: number, value: unknown): Prom
 					updatedAt: at,
 					comments: before?.comments ?? [],
 				};
+				await rotateBoardHistory(data);
 				if (before) data.items[data.items.indexOf(before)] = after;
 				else data.items.push(after);
 				data.revision++;
@@ -231,13 +231,12 @@ async function mutate(id: string | null, revision: number, value: unknown): Prom
 					before: before ? snapshot(before) : null,
 					after: snapshot(after),
 				});
-				boardDocumentSchema.parse(data);
-				const serialized = JSON.stringify(data);
-				if (Buffer.byteLength(serialized) > MAX_BYTES)
-					throw new Error('Board storage limit reached; history was not discarded.');
 				await assertCommunicationsOpen();
-				await atomicWrite(boardPath(), serialized);
-				return { revision: data.revision, items: data.items };
+				await writeBoardDocument(
+					data,
+					'Board storage limit reached; history was not discarded.',
+				);
+				return boardSnapshot(data);
 			}),
 		),
 	);
@@ -260,10 +259,10 @@ export async function addBoardComment(id: string, body: unknown): Promise<BoardS
 	return communicationSend('add the Board comment', () =>
 		locked(`${boardPath()}.lock`, () =>
 			withActiveSeatWrite(async () => {
-				const data = await document();
-				await rotateBoardHistory(data);
+				const data = await readBoardDocument();
 				const item = data.items.find((candidate) => candidate.id === id);
-				if (!item) throw new Error('Board item not found.');
+				if (!item) return missingItem(archiveRoot(data), id);
+				await rotateBoardHistory(data);
 				item.comments.push(
 					boardCommentSchema.parse({
 						at: new Date().toISOString(),
@@ -273,13 +272,12 @@ export async function addBoardComment(id: string, body: unknown): Promise<BoardS
 					}),
 				);
 				data.revision++;
-				boardDocumentSchema.parse(data);
-				const serialized = JSON.stringify(data);
-				if (Buffer.byteLength(serialized) > MAX_BYTES)
-					throw new Error('Board storage limit reached; the comment was not added.');
 				await assertCommunicationsOpen();
-				await atomicWrite(boardPath(), serialized);
-				return { revision: data.revision, items: data.items };
+				await writeBoardDocument(
+					data,
+					'Board storage limit reached; the comment was not added.',
+				);
+				return boardSnapshot(data);
 			}),
 		),
 	);

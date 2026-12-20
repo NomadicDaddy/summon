@@ -100,16 +100,24 @@ export const boardChangeSchema = z
 	})
 	.strict();
 export type BoardChange = z.infer<typeof boardChangeSchema>;
-export const boardDocumentSchema = z
+export const BOARD_ITEM_LIMIT = 1000;
+export const BOARD_RETIRE_PREVIEW = 'summon --board retire preview';
+export const boardArchiveDigest = z.string().regex(/^[0-9a-f]{64}$/);
+const boardV1Schema = z
 	.object({
 		version: z.literal(1),
 		revision: z.number().int().nonnegative(),
-		items: z.array(boardItemSchema).max(1000),
+		items: z.array(boardItemSchema).max(BOARD_ITEM_LIMIT),
 		history: z.array(boardChangeSchema),
 	})
 	.strict();
+export const boardDocumentSchema = z.discriminatedUnion('version', [
+	boardV1Schema,
+	boardV1Schema.extend({ version: z.literal(2), archiveRoot: boardArchiveDigest }),
+]);
 export type BoardDocument = z.infer<typeof boardDocumentSchema>;
 export interface BoardSnapshot {
+	capacityWarning?: string;
 	revision: number;
 	items: BoardItem[];
 }

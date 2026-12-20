@@ -26,16 +26,16 @@ export function setupDiaryLinks(root: HTMLElement): void {
 	root.addEventListener('click', (event) => {
 		if (!(event.target instanceof Element)) return;
 		const link = event.target.closest<HTMLAnchorElement>('a[data-board-reference]');
-		if (!link) return;
+		const id = link?.dataset['boardReference'];
+		if (!id) return;
 		event.preventDefault();
 		const current = ++request;
 		content.textContent = 'Loading Board card…';
 		if (!dialog.open) dialog.showModal();
 		void window.team
-			.boardRead()
-			.then((snapshot) => {
+			.boardItem(id)
+			.then((card) => {
 				if (current !== request) return;
-				const card = snapshot.items.find((item) => item.id === link.dataset.boardReference);
 				if (!card) throw new Error('Board card not found.');
 				const title = document.createElement('h3');
 				title.textContent = card.title;

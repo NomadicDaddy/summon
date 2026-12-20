@@ -83,6 +83,7 @@ const updateBoard = setupBoardToggle(
 		() => updateBoard(),
 		() => snapshot.agents.map(({ name, slug }) => ({ name, slug })),
 	),
+	window.team,
 );
 let snapshot: TeamSnapshot = { agents: [], selected: '' };
 const sessionActions = teammateSessionActions(action, () => render(snapshot));

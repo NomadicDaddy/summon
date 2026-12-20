@@ -158,6 +158,11 @@ Board (does not launch a session):
   summon --board update <id> <revision> <json>
   summon --board comment <id> <text>
   summon --board history <id>
+  summon --board show <id>
+  summon --board search-retired <query> [cursor] [owner]
+  summon --board retire preview [id ...]
+  summon --board retire apply <plan> [backup-directory]
+  summon --board export-v1 <new-file>
 
 Schedules (agents manage their own; operator manages all):
   summon --rest ready|cancel|status  agent confirms readiness; operator stops via Zzz

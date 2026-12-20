@@ -39,6 +39,8 @@
 		"test/fixtures/attribute-holder.ts",
 		"test/fixtures/board-card-face-renderer.ts",
 		"test/fixtures/board-lanes-renderer.ts",
+		"test/fixtures/board-retirement-cli.ts",
+		"test/fixtures/board-retirement-renderer.ts",
 		"test/fixtures/board-ui-electron.ts",
 		"test/fixtures/capture-launch.ts",
 		"test/fixtures/checkpoint-inventory-result.ts",

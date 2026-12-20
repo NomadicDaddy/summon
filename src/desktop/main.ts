@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { TeamEvent } from './types.ts';
 
+import { recordWindowBoardCapability } from '../board-capability.ts';
 import { communicationStatus } from '../communication-state.ts';
 import { requireExecutable } from '../executable.ts';
 import { sendHuman } from '../local-room-access.ts';
@@ -82,6 +83,7 @@ if (!app.requestSingleInstanceLock()) {
 			const mentionCursor = await initialMentionCursor();
 			const previousTeamStart = await readTeamStartup();
 			await recordTeamStartup(team.startedAt);
+			await recordWindowBoardCapability(team.startedAt, receipt);
 			const timers = createTeamTimers({
 				team,
 				send: (event) => window.webContents.send('team:event', event),

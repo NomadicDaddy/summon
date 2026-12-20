@@ -1,5 +1,6 @@
 import type { BoardItem, BoardSnapshot } from '../../src/board-model.ts';
 import type { BoardActions } from '../../src/desktop/board-card.ts';
+import type { TeamBridge } from '../../src/desktop/types.ts';
 
 import { setupBoardToggle } from '../../src/desktop/board-panel.ts';
 
@@ -45,17 +46,26 @@ const actions: BoardActions = {
 };
 
 /** Opens the real Board on these cards, with the Room beside it when the address says `?room`. */
-export function showBoard(items: BoardItem[]): void {
+export function showBoard(
+	items: BoardItem[],
+	archive?: Pick<TeamBridge, 'boardItem' | 'boardRetiredSearch'>,
+	capacityWarning?: string,
+): void {
 	if (location.search === '?room') {
 		document.body.classList.add('room-open');
 		const room = document.getElementById('room');
 		if (room) room.hidden = false;
 	}
-	const snapshot: BoardSnapshot = { items, revision: 1 };
+	const snapshot: BoardSnapshot = {
+		items,
+		revision: 1,
+		...(capacityWarning ? { capacityWarning } : {}),
+	};
 	setupBoardToggle(
 		() => Promise.resolve(snapshot),
 		() => null,
 		actions,
+		archive,
 	);
 	document.getElementById('board-toggle')?.click();
 }

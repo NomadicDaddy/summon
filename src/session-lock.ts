@@ -8,6 +8,7 @@ import { parseOwner, processAlive, type ProcessOwner } from './process-owner.ts'
 import { startedAfterLock } from './process-start.ts';
 
 export interface SessionLock {
+	nonce: string;
 	setChild: (pid: number) => Promise<void>;
 	release: () => Promise<void>;
 }
@@ -76,6 +77,7 @@ export async function acquireSessionLock(slug: string): Promise<SessionLock | un
 		await rm(candidate, { recursive: true, force: true });
 	}
 	return {
+		nonce: owner.nonce,
 		setChild: async (pid) => {
 			owner.childPid = pid;
 			await atomicWrite(join(target, 'owner.json'), JSON.stringify(owner));
