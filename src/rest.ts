@@ -268,14 +268,16 @@ export async function restSuppressed(name: string): Promise<boolean> {
 }
 
 /** A rest confirmation or resume owns this seat's wake. The Room scan must never wait for it. */
-export async function restMentionStartGate(name: string): Promise<'clear' | 'rest' | 'busy'> {
+export async function restMentionStartGate(
+	name: string,
+): Promise<'clear' | 'rest' | 'uncertain' | 'busy'> {
 	ownMailbox(name);
 	try {
 		const state = await locked(`${path(name)}.lock`, () => readRest(name), 1);
+		if (state?.mode === 'uncertain' && state.resume) return 'uncertain';
 		if (
 			state?.mode === 'ready' ||
 			state?.mode === 'stopped' ||
-			state?.mode === 'uncertain' ||
 			(state?.resume === true && (state.mode === 'wake-requested' || state.mode === 'waking'))
 		)
 			return 'rest';
@@ -284,6 +286,24 @@ export async function restMentionStartGate(name: string): Promise<'clear' | 'res
 		if (error instanceof LockBusyError) return 'busy';
 		throw error;
 	}
+}
+
+/** Only a new operator-started session resolves a failed automatic resume. */
+export async function resolveRestAfterManualStart(name: string, nonce: string): Promise<void> {
+	operatorOnly();
+	const observed = await readRest(name);
+	if (observed?.mode !== 'uncertain' || !observed.resume) return;
+	await withRestLock(name, async () => {
+		const current = await readRest(name);
+		if (current?.mode !== 'uncertain' || !current.resume || current.id !== observed.id) return;
+		await save(name, {
+			...current,
+			mode: 'awake',
+			nonce,
+			resume: false,
+			reason: 'Operator started a new session',
+		});
+	});
 }
 
 export async function restCommand(args: string[]): Promise<void> {
@@ -469,7 +489,7 @@ function finishedRestWake(state: RestState, failure?: string): RestState {
 	return {
 		...state,
 		mode: failure ? 'uncertain' : 'awake',
-		resume: false,
+		resume: Boolean(failure) && state.resume,
 		reason: failure ?? state.reason,
 	};
 }

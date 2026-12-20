@@ -16,6 +16,7 @@ import { claudeConfigDirectory } from '../claude-config.ts';
 import { claudeDelivery } from '../claude-delivery.ts';
 import { isHibernated, setHibernation } from '../hibernation.ts';
 import { memberLabel } from '../member-role.ts';
+import { resolveRestAfterManualStart } from '../rest.ts';
 import { isAgentRunning } from '../session-lock.ts';
 import { sessionStorageArguments, sessionStorageEnvironment } from '../storage-launch.ts';
 import { loadAgent, slugFor } from '../store.ts';
@@ -273,6 +274,10 @@ export class Team {
 				this.ended(slug, session, exitCode);
 			});
 			await recorded;
+			if (reason === 'operator' || reason === 'unhibernate')
+				await resolveRestAfterManualStart(slug, launch.nonce).catch((error: unknown) =>
+					this.error(error, slug),
+				);
 			if (!select) await this.publish();
 		} finally {
 			this.starting.delete(slug);

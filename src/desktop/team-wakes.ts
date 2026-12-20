@@ -91,14 +91,19 @@ export async function startRoomTarget(
 		return 'deferred';
 	}
 	const session = team.sessions.get(slug);
-	if (
-		(await humanOrHeadDownSteering(event, slug)) &&
-		session?.agent.status === 'running' &&
-		record?.provider === 'kilo'
-	) {
+	const running = session?.agent.status === 'running';
+	if (gate === 'uncertain' && !running) {
+		team.error(
+			`${slug} was not woken: inspect the failed rest resume and start the seat manually.`,
+			slug,
+		);
+		return 'handled';
+	}
+	if ((await humanOrHeadDownSteering(event, slug)) && running && record?.provider === 'kilo') {
 		const cursor = roomCursor((await optionalText(localCursorPath(slug))) ?? '0');
 		if (cursor < event.id) await queueMentionWake(slug, event.id);
 	}
+	if (gate === 'uncertain') return 'running';
 	await team.start(slug, false, reason);
 	return team.sessions.get(slug)?.agent.status === 'running' ? 'running' : 'handled';
 }
@@ -137,7 +142,8 @@ async function flushTarget(team: Team, slug: string): Promise<boolean> {
 	}
 	const cursor = roomCursor((await optionalText(localCursorPath(slug))) ?? '0');
 	if (cursor >= pending.through) {
-		if ((await restMentionStartGate(slug)) !== 'clear') return false;
+		const gate = await restMentionStartGate(slug);
+		if (gate === 'rest' || gate === 'busy') return false;
 		await clearMentionWake(slug, cursor);
 		return true;
 	}

@@ -459,7 +459,8 @@ test('an uncertain rest outcome blocks a deferred Room start and startup recover
 	const state = await readRest('alpha');
 	if (!state) throw new Error('Missing rest confirmation');
 	const restPath = join(fixture.records, 'runtime', 'alpha', 'rest.json');
-	const h = harness(stopHarness().team);
+	const owned = stopHarness();
+	const h = harness(owned.team);
 	const started = spyOn(h.team, 'start');
 	const entered = Promise.withResolvers<undefined>();
 	const release = Promise.withResolvers<undefined>();
@@ -485,6 +486,13 @@ test('an uncertain rest outcome blocks a deferred Room start and startup recover
 		expect(started).not.toHaveBeenCalled();
 		expect((await mentionWakes.readPendingMentionWake('alpha'))?.start).toBeUndefined();
 		expect((await readRest('alpha'))?.mode).toBe('uncertain');
+		expect(
+			owned.events.some(
+				(report) =>
+					report.type === 'error' &&
+					report.message.includes('inspect the failed rest resume'),
+			),
+		).toBe(true);
 
 		const since = new Date(Date.parse(event.at) - 1000).toISOString();
 		const restarted = harness(h.team, since, event.id);
@@ -502,3 +510,55 @@ test('an uncertain rest outcome blocks a deferred Room start and startup recover
 		await h.team.shutdown();
 	}
 });
+
+test('a running seat can receive steering after a failed resume and manual start clears the hold', async () => {
+	const alpha = await loadAgent('alpha');
+	if (!alpha) throw new Error('Missing fixture seat');
+	await saveAgent('alpha', { ...alpha, provider: 'kilo' });
+	expect((await fixture.run(['--rest', 'ready'], 'alpha')).code).toBe(0);
+	const state = await readRest('alpha');
+	if (!state) throw new Error('Missing rest confirmation');
+	const h = harness(stopHarness().team);
+	const started = spyOn(h.team, 'start');
+	try {
+		await h.team.start('alpha', false, 'rest-work');
+		await writeFile(
+			join(fixture.records, 'runtime', 'alpha', 'rest.json'),
+			JSON.stringify({ ...state, mode: 'waking', resume: true }),
+		);
+		await finishRestWake('alpha', state.id, 'Fixture notice failed after the resume launched');
+		const steering = await appendLocalEvent({
+			sender: { kind: 'user', id: 'operator' },
+			text: '@alpha Fixture steering',
+			replyTo: null,
+			source: 'local',
+		});
+		await h.timers.scanMentions();
+		expect((await mentionWakes.readPendingMentionWake('alpha'))?.through).toBe(steering.id);
+		expect(started.mock.calls.map(([, , reason]) => reason)).toEqual(['rest-work']);
+		expect((await readRest('alpha'))?.mode).toBe('uncertain');
+
+		await h.team.stop('alpha');
+		await h.team.start('alpha', false, 'operator');
+		const nonce = h.team.sessions.get('alpha')?.launch.nonce;
+		expect(await readRest('alpha')).toMatchObject({ mode: 'awake', nonce, resume: false });
+		await h.team.stop('alpha');
+		await appendLocalEvent({
+			sender: { kind: 'user', id: 'operator' },
+			text: '@alpha New work after manual recovery',
+			replyTo: null,
+			source: 'local',
+		});
+		await h.timers.scanMentions();
+		expect(started.mock.calls.map(([, , reason]) => reason)).toEqual([
+			'rest-work',
+			'operator',
+			'mention',
+		]);
+		expect(h.team.sessions.get('alpha')?.agent.status).toBe('running');
+	} finally {
+		await h.timers.stop();
+		started.mockRestore();
+		await h.team.shutdown();
+	}
+}, 30000);
