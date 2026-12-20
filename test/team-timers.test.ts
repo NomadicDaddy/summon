@@ -7,9 +7,10 @@ import type { TeamEvent } from '../src/desktop/types.ts';
 
 import { createBoardItem } from '../src/board.ts';
 import { setCommunicationPause } from '../src/communication-state.ts';
-import { readPendingMentionWake } from '../src/desktop/mention-wakes.ts';
+import * as mentionWakes from '../src/desktop/mention-wakes.ts';
 import { createTeamTimers } from '../src/desktop/team-timers.ts';
 import { Team } from '../src/desktop/team.ts';
+import { setHibernation } from '../src/hibernation.ts';
 import { appendLocalEvent } from '../src/local-room.ts';
 import { locked } from '../src/mail-files.ts';
 import { readRest } from '../src/rest.ts';
@@ -331,7 +332,7 @@ test('a held rest lock retains the addressed start while later Room work advance
 		expect(finished).toBe(true);
 		expect(await initialMentionCursor()).toBe(2);
 		expect(started.mock.calls.map(([name]) => name)).toEqual(['beta']);
-		expect((await readPendingMentionWake('alpha'))?.start).toEqual({
+		expect((await mentionWakes.readPendingMentionWake('alpha'))?.start).toEqual({
 			id: 1,
 			reason: 'mention',
 		});
@@ -344,7 +345,7 @@ test('a held rest lock retains the addressed start while later Room work advance
 			await restarted.timers.scanMentions();
 			await restarted.timers.scanMentions();
 			expect(started.mock.calls.map(([name]) => name)).toEqual(['beta', 'alpha']);
-			expect((await readPendingMentionWake('alpha'))?.start).toBeUndefined();
+			expect((await mentionWakes.readPendingMentionWake('alpha'))?.start).toBeUndefined();
 		} finally {
 			await restarted.timers.stop();
 		}
@@ -356,3 +357,96 @@ test('a held rest lock retains the addressed start while later Room work advance
 		await h.team.shutdown();
 	}
 }, 15000);
+
+test.each(['mention', 'recovery'] as const)(
+	'%s retries the exact start after its first durable write fails',
+	async (reason) => {
+		const alpha = await loadAgent('alpha');
+		if (!alpha) throw new Error('Missing fixture seat');
+		await saveAgent('alpha', { ...alpha, provider: 'kilo' });
+		const event = await appendLocalEvent({
+			sender: { kind: 'user', id: 'operator' },
+			text: '@alpha Fixture addressed work',
+			replyTo: null,
+			source: 'local',
+		});
+		const cursor = reason === 'recovery' ? event.id : 0;
+		const since = reason === 'recovery' ? new Date(Date.now() - 60_000).toISOString() : null;
+		await saveMentionCursor(cursor);
+		const h = harness(stopHarness().team, since, cursor);
+		const started = spyOn(h.team, 'start');
+		const queue = spyOn(mentionWakes, 'queueMentionWake').mockRejectedValueOnce(
+			new Error('Fixture deferred-start write failure'),
+		);
+		const entered = Promise.withResolvers<undefined>();
+		const release = Promise.withResolvers<undefined>();
+		const holding = locked(
+			join(fixture.records, 'runtime', 'alpha', 'rest.json.lock'),
+			async () => {
+				entered.resolve(undefined);
+				await release.promise;
+			},
+		);
+		try {
+			await entered.promise;
+			await h.timers.scanMentions();
+			expect(await initialMentionCursor()).toBe(cursor);
+			expect(await mentionWakes.readPendingMentionWake('alpha')).toBeUndefined();
+			expect(started).not.toHaveBeenCalled();
+			expect(
+				h.diagnostics.some(
+					(record) => record.kind === 'scan' && record.outcome === 'failed',
+				),
+			).toBe(true);
+
+			await h.timers.scanMentions();
+			expect(await initialMentionCursor()).toBe(event.id);
+			expect((await mentionWakes.readPendingMentionWake('alpha'))?.start).toEqual({
+				id: event.id,
+				reason,
+			});
+			release.resolve(undefined);
+			await holding;
+			await h.timers.scanMentions();
+			expect(started.mock.calls.map(([name, , trigger]) => [name, trigger])).toEqual([
+				['alpha', reason],
+			]);
+			expect((await mentionWakes.readPendingMentionWake('alpha'))?.start).toBeUndefined();
+		} finally {
+			release.resolve(undefined);
+			await holding;
+			await h.timers.stop();
+			queue.mockRestore();
+			started.mockRestore();
+			await h.team.shutdown();
+		}
+	},
+);
+
+test('hibernation cancels a deferred start and preserves the unread Room event', async () => {
+	const event = await appendLocalEvent({
+		sender: { kind: 'user', id: 'operator' },
+		text: '@alpha Fixture addressed work',
+		replyTo: null,
+		source: 'local',
+	});
+	await saveMentionCursor(event.id);
+	await mentionWakes.queueMentionWake('alpha', event.id, false, 'mention');
+	const h = harness(stopHarness().team, null, event.id);
+	const started = spyOn(h.team, 'start');
+	try {
+		await setHibernation('alpha', true);
+		await h.timers.scanMentions();
+		expect(await mentionWakes.readPendingMentionWake('alpha')).toEqual({
+			through: event.id,
+			notify: false,
+		});
+		await setHibernation('alpha', false);
+		await h.timers.scanMentions();
+		expect(started).not.toHaveBeenCalled();
+	} finally {
+		await h.timers.stop();
+		started.mockRestore();
+		await h.team.shutdown();
+	}
+});

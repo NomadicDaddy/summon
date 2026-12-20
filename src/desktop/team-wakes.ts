@@ -14,6 +14,7 @@ import { listAgentSlugs, loadAgent } from '../store.ts';
 import {
 	clearMentionStart,
 	clearMentionWake,
+	MentionStartRetentionError,
 	queueMentionWake,
 	readPendingMentionWake,
 } from './mention-wakes.ts';
@@ -42,6 +43,10 @@ export async function wakeTeamMentions(team: Team, event: LocalEvent): Promise<v
 			if ((await startRoomTarget(team, slug, event, 'mention')) === 'running')
 				await clearWakeError(`${slug} mention wake`, slug);
 		} catch (error: unknown) {
+			if (error instanceof MentionStartRetentionError) {
+				failures.push(error);
+				continue;
+			}
 			try {
 				const notify = await humanOrHeadDownSteering(event, slug).catch(() => false);
 				await retainFailedMention(team, slug, event.id, error, notify);
@@ -62,24 +67,30 @@ export async function startRoomTarget(
 	reason: 'mention' | 'recovery',
 	retainOnBusy = true,
 ): Promise<'running' | 'handled' | 'deferred'> {
-	const gate = await restMentionStartGate(slug);
-	if (gate === 'rest') return 'handled';
-	if (gate === 'busy') {
-		if (retainOnBusy) await queueMentionWake(slug, event.id, false, reason);
-		return 'deferred';
-	}
 	const record = await loadAgent(slug);
+	if (record?.hibernation?.active) {
+		team.error(`${slug} was not woken: hibernated by the operator.`, slug);
+		return 'handled';
+	}
 	if (
 		reason === 'recovery' &&
 		(event.sender.kind === 'agent' ||
 			(record?.provider !== 'grok' && record?.provider !== 'kilo'))
 	)
 		return 'handled';
-	const session = team.sessions.get(slug);
-	if (record?.hibernation?.active) {
-		team.error(`${slug} was not woken: hibernated by the operator.`, slug);
-		return 'handled';
+	const gate = await restMentionStartGate(slug);
+	if (gate === 'rest') return 'handled';
+	if (gate === 'busy') {
+		if (retainOnBusy) {
+			try {
+				await queueMentionWake(slug, event.id, false, reason);
+			} catch (error: unknown) {
+				throw new MentionStartRetentionError(error);
+			}
+		}
+		return 'deferred';
 	}
+	const session = team.sessions.get(slug);
 	if (
 		(await humanOrHeadDownSteering(event, slug)) &&
 		session?.agent.status === 'running' &&
@@ -116,9 +127,14 @@ export async function flushTeamMentionWakes(team: Team): Promise<void> {
 }
 
 async function flushTarget(team: Team, slug: string): Promise<boolean> {
-	if (await automaticNoticePause(slug)) return false;
+	const pause = await automaticNoticePause(slug);
+	if (pause && pause !== 'hibernated') return false;
 	const pending = await readPendingMentionWake(slug);
 	if (!pending || pending.through === 0) return false;
+	if (pause === 'hibernated') {
+		if (pending.start) await clearMentionStart(slug, pending.start.id);
+		return false;
+	}
 	const cursor = roomCursor((await optionalText(localCursorPath(slug))) ?? '0');
 	if (cursor >= pending.through) {
 		if ((await restMentionStartGate(slug)) !== 'clear') return false;

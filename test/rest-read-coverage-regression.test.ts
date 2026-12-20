@@ -152,36 +152,16 @@ test('stable read markers are validated once and missing markers are rechecked',
 	}
 });
 
-test('a scan cache skips repeated rest evidence but rechecks a new addressed event', async () => {
+test('the notice guard rechecks rest evidence for newly addressed work', async () => {
 	await restCommand(['ready']);
-	const state = await readRest('alpha');
-	if (!state) throw new Error('Missing rest confirmation');
-	const cache = new Map([['alpha', state]]);
-	const originalReaddir = fs.readdir;
-	let mailboxListings = 0;
-	const readdir = spyOn(fs, 'readdir').mockImplementation(
-		new Proxy(originalReaddir, {
-			async apply(target, receiver: unknown, args: unknown[]) {
-				if (String(args[0]).includes('mailboxes')) mailboxListings++;
-				const result: unknown = Reflect.apply(target, receiver, args);
-				return await result;
-			},
-		}),
-	);
-	try {
-		expect(await restSuppressed('alpha', cache)).toBe(true);
-		expect(mailboxListings).toBe(0);
-		const event = await appendLocalEvent({
-			sender: { kind: 'user', id: 'operator' },
-			text: '@alpha new addressed work',
-			replyTo: null,
-			source: 'local',
-		});
-		expect(await restSuppressed('alpha', cache, event.id)).toBe(false);
-		expect(mailboxListings).toBeGreaterThan(0);
-	} finally {
-		readdir.mockRestore();
-	}
+	expect(await restSuppressed('alpha')).toBe(true);
+	await appendLocalEvent({
+		sender: { kind: 'user', id: 'operator' },
+		text: '@alpha new addressed work',
+		replyTo: null,
+		source: 'local',
+	});
+	expect(await restSuppressed('alpha')).toBe(false);
 });
 
 test('a slow polling evidence read does not hold the rest confirmation lock', async () => {

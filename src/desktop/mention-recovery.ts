@@ -6,7 +6,7 @@ import { groupWakeTargets } from '../room-groups.ts';
 import { answerRecipient } from '../room-question.ts';
 import { startableNames } from '../room-wake.ts';
 import { listAgentSlugs, loadAgent } from '../store.ts';
-import { queueMentionWake } from './mention-wakes.ts';
+import { MentionStartRetentionError, queueMentionWake } from './mention-wakes.ts';
 
 export async function recoverMissedMentionWakes(
 	events: readonly LocalEvent[],
@@ -50,6 +50,10 @@ export async function recoverMissedMentionWakes(
 				if (isRunning(slug)) await queueMentionWake(slug, event.id);
 				else await start(slug, event);
 			} catch (error: unknown) {
+				if (error instanceof MentionStartRetentionError) {
+					failures.push(error);
+					continue;
+				}
 				try {
 					await failed(slug, event.id, error);
 				} catch (persistError: unknown) {

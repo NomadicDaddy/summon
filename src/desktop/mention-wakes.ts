@@ -5,6 +5,12 @@ import { runtimePath } from '../mail-session.ts';
 
 type MentionStartReason = 'mention' | 'recovery';
 
+export class MentionStartRetentionError extends Error {
+	constructor(cause: unknown) {
+		super('Could not retain the deferred Room start.', { cause });
+	}
+}
+
 export interface PendingMentionWake {
 	through: number;
 	notifiedNonce?: string;

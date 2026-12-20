@@ -1,5 +1,3 @@
-import type { RestScanCache } from './rest.ts';
-
 import { automaticInterruptionReason } from './automatic-interruptions.ts';
 import { communicationState } from './communication-state.ts';
 import { isHibernated } from './hibernation.ts';
@@ -7,17 +5,14 @@ import { assertNotificationOpen, NotificationNotSentError } from './notification
 import { restSuppressed } from './rest.ts';
 
 /** All automatic transports retain their work while these operator/session gates are closed. */
-export async function automaticNoticeSuppressed(
-	name: string,
-	cache?: RestScanCache,
-): Promise<boolean> {
-	return (await automaticNoticeSuppression(name, cache)) !== undefined;
+export async function automaticNoticeSuppressed(name: string): Promise<boolean> {
+	return (await automaticNoticeSuppression(name)) !== undefined;
 }
 
-export async function automaticNoticeSuppression(name: string, cache?: RestScanCache) {
+export async function automaticNoticeSuppression(name: string) {
 	const pause = await automaticNoticePause(name);
 	if (pause) return pause;
-	if (await restSuppressed(name, cache)) return 'rest';
+	if (await restSuppressed(name)) return 'rest';
 	return undefined;
 }
 
