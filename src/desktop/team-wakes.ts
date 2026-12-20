@@ -3,7 +3,7 @@ import type { RestScanCache } from '../rest.ts';
 import type { Team } from './team.ts';
 
 import { humanOrHeadDownSteering } from '../automatic-interruptions.ts';
-import { automaticNoticeSuppressed } from '../automatic-notice.ts';
+import { automaticNoticePause } from '../automatic-notice.ts';
 import { cachedLocalEvents } from '../local-room.ts';
 import { optionalText } from '../mail-files.ts';
 import { restSuppressed } from '../rest.ts';
@@ -94,9 +94,9 @@ export async function flushTeamMentionWakes(team: Team, cache?: RestScanCache): 
 }
 
 async function flushTarget(slug: string, cache?: RestScanCache): Promise<boolean> {
+	if (await automaticNoticePause(slug)) return false;
 	const pending = await readPendingMentionWake(slug);
-	if (!pending || pending.through === 0 || (await automaticNoticeSuppressed(slug, cache)))
-		return false;
+	if (!pending || pending.through === 0 || (await restSuppressed(slug, cache))) return false;
 	const cursor = roomCursor((await optionalText(localCursorPath(slug))) ?? '0');
 	if (cursor >= pending.through) {
 		await clearMentionWake(slug, cursor);

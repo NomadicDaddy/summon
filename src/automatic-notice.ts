@@ -15,12 +15,16 @@ export async function automaticNoticeSuppressed(
 }
 
 export async function automaticNoticeSuppression(name: string, cache?: RestScanCache) {
-	if ((await communicationState()).paused) return 'communications halted';
-	if (await isHibernated(name)) return 'hibernated';
-	const interruption = await automaticInterruptionReason(name);
-	if (interruption) return interruption;
+	const pause = await automaticNoticePause(name);
+	if (pause) return pause;
 	if (await restSuppressed(name, cache)) return 'rest';
 	return undefined;
+}
+
+export async function automaticNoticePause(name: string) {
+	if ((await communicationState()).paused) return 'communications halted';
+	if (await isHibernated(name)) return 'hibernated';
+	return automaticInterruptionReason(name);
 }
 
 /** Recheck immediately before input; a blocked ordinary wake is definitely unsent. */
