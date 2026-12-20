@@ -17,6 +17,7 @@
 		"scripts/check-work-admission.ts",
 		// setup-hooks.ts calls the Bash wrapper through a resolved subprocess path.
 		"scripts/run-bash.ts",
+		"scripts/smokestack/hooks/hooks-outside-tree.ts",
 		// Installed CMD launcher runs this version guard before importing the CLI.
 		"scripts/installed-launch.ts",
 		// Bundled by setup:updater into a standing command outside the checkout.
