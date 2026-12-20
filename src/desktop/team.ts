@@ -198,13 +198,8 @@ export class Team {
 			else if (!(await loadAgent(slug))) throw new Error('Agent no longer exists.');
 			await this.stopping.get(slug);
 			this.ensureOpen();
-			if (
-				this.sessions.get(slug)?.agent.status === 'running' ||
-				(await isAgentRunning(slug))
-			) {
-				if (select) await this.publish();
-				return;
-			}
+			if (this.sessions.get(slug)?.agent.status === 'running') return;
+			if (await isAgentRunning(slug)) return;
 			const record = await loadAgent(slug);
 			if (!record) throw new Error('Agent no longer exists.');
 			const env = sessionStorageEnvironment(childEnvironment());
@@ -278,12 +273,16 @@ export class Team {
 			pty.onExit(({ exitCode }) => {
 				this.ended(slug, session, exitCode);
 			});
-			if (select) void this.publish().catch((error: unknown) => this.error(error, slug));
 			await recorded;
 			if (!select) await this.publish();
 		} finally {
 			this.starting.delete(slug);
 			reservation.resolve(undefined);
+			// Publish the current selection even when the launch failed or was already running.
+			if (select)
+				void this.publish(() => !this.closing).catch((error: unknown) =>
+					this.error(error, slug),
+				);
 		}
 	}
 

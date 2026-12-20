@@ -227,3 +227,42 @@ test('a roster timer that started before launch cannot replace the launched rost
 	expect(h.selections()).toEqual(['alpha']);
 	expect(timerEvents).toEqual([]);
 });
+
+test('a failed Start publishes the selection whose previous refresh it superseded', async () => {
+	const h = harness([], true);
+	const older = deferred();
+	const entered = Promise.withResolvers<undefined>();
+	h.snapshot.mockImplementationOnce(() => {
+		entered.resolve(undefined);
+		return older.promise;
+	});
+	h.spawn.mockImplementationOnce(() => {
+		throw new Error('Launch failed');
+	});
+	const selection = h.team.select('alpha');
+	try {
+		await entered.promise;
+		const failure = await h.team.start('alpha').catch((error: unknown) => error);
+		expect(String(failure)).toBe('Error: Launch failed');
+		expect(h.selections()).toEqual(['alpha']);
+	} finally {
+		older.resolve({ agents: [], selected: 'alpha' });
+		await selection;
+	}
+	expect(h.selections()).toEqual(['alpha']);
+});
+
+test('selecting a different seat during the launch refresh keeps the newer selection', async () => {
+	const h = harness([], true);
+	const older = deferred();
+	h.snapshot.mockImplementationOnce(() => older.promise);
+	try {
+		await h.team.start('alpha');
+		await h.team.select('beta');
+		expect(h.team.sessions.get('alpha')?.agent.status).toBe('running');
+	} finally {
+		older.resolve({ agents: [], selected: 'alpha' });
+		await older.promise;
+	}
+	expect(h.selections()).toEqual(['beta']);
+});
