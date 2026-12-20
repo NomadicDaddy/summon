@@ -36,7 +36,6 @@ export function createTeamTimers(deps: TimerDependencies): {
 	const roomWakeAlarm = createRoomWakeAlarm(team, deps.send);
 	let mentionCursor = deps.initialCursor;
 	let recoveredMentions = false;
-	let lastRoster = '';
 	let lastRevision = -1;
 	let stopped = false;
 	let intervals: ReturnType<typeof setInterval>[] = [];
@@ -157,11 +156,8 @@ export function createTeamTimers(deps: TimerDependencies): {
 	const checkRoster = (): Promise<void> =>
 		run('roster', async () => {
 			await syncTerminalReceivers(team);
-			const value = await team.snapshot();
-			const encoded = JSON.stringify(value);
-			if (!halted() && deps.canSend() && encoded !== lastRoster) {
-				lastRoster = encoded;
-				deps.send({ type: 'snapshot', value });
+			if (!halted() && deps.canSend()) {
+				await team.publish(() => !halted() && deps.canSend(), true);
 			}
 		});
 	// Other CLI processes write the Board. Its document revision includes comments, so roster

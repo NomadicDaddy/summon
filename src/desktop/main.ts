@@ -38,6 +38,7 @@ import { scheduleViewIpc } from './schedule-view-ipc.ts';
 import { detectShells } from './shells.ts';
 import { prepareTeamWindowStorage } from './startup-root.ts';
 import { defaultStopRoot } from './stop-root.ts';
+import { teamWindowsPty } from './team-snapshot.ts';
 import { createTeamTimers } from './team-timers.ts';
 import { Team } from './team.ts';
 import { watchWindowHealth } from './window-health.ts';
@@ -184,7 +185,7 @@ if (!app.requestSingleInstanceLock()) {
 				for (const message of events.splice(0))
 					window.webContents.send('team:event', message);
 				await focus().catch((error: unknown) => team.error(error));
-				return team.snapshot();
+				return teamWindowsPty();
 			});
 			ipcMain.handle('team:room-tail', async (event) => {
 				trusted(event);

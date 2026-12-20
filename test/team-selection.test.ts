@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 
 import type { TeamEvent, TeamSnapshot } from '../src/desktop/types.ts';
 
+import { createTeamTimers } from '../src/desktop/team-timers.ts';
 import { Team } from '../src/desktop/team.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
@@ -193,4 +194,36 @@ test('a failed post-launch roster does not fail Start', async () => {
 	expect(h.spawn).toHaveBeenCalledTimes(1);
 	await h.team.publish();
 	expect(h.selections()).toEqual(['alpha']);
+});
+
+test('a roster timer that started before launch cannot replace the launched roster', async () => {
+	const h = harness([], true);
+	h.team.selected = 'alpha';
+	const older = deferred();
+	const entered = Promise.withResolvers<undefined>();
+	h.snapshot.mockImplementationOnce(() => {
+		entered.resolve(undefined);
+		return older.promise;
+	});
+	const timerEvents: TeamEvent[] = [];
+	const timers = createTeamTimers({
+		team: h.team,
+		send: (event) => timerEvents.push(event),
+		canSend: () => true,
+		halted: () => false,
+		initialCursor: 0,
+		previousTeamStart: null,
+	});
+	const poll = timers.checkRoster();
+	try {
+		await entered.promise;
+		await h.team.start('alpha');
+		expect(h.selections()).toEqual(['alpha']);
+	} finally {
+		older.resolve({ agents: [], selected: 'alpha' });
+		await poll;
+		await timers.stop();
+	}
+	expect(h.selections()).toEqual(['alpha']);
+	expect(timerEvents).toEqual([]);
 });

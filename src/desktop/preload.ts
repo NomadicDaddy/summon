@@ -128,7 +128,7 @@ const bridge: TeamBridge = {
 	roomImage: (id) => ipcRenderer.invoke('team:room-image', id) as Promise<RoomImage>,
 	roomSend: (text, replyTo, image) =>
 		ipcRenderer.invoke('team:room-send', text, replyTo, image) as Promise<LocalEvent>,
-	ready: () => ipcRenderer.invoke('team:ready') as Promise<TeamSnapshot>,
+	ready: () => ipcRenderer.invoke('team:ready') as Promise<TeamSnapshot['windowsPty']>,
 	select: (slug, clickedAt) =>
 		ipcRenderer.invoke('team:select', slug, clickedAt) as Promise<SelectTiming>,
 	switchTiming: (record) => ipcRenderer.invoke('team:switch-timing', record) as Promise<void>,

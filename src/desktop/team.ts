@@ -79,6 +79,7 @@ export class Team {
 	private readonly selectMember = teamSelection(this);
 	private snapshotRequest = 0;
 	private publishedSnapshot = 0;
+	private lastRoster?: TeamSnapshot;
 	private readonly codexClusters = codexExitClusters(
 		(cluster) =>
 			reportCodexExitCluster(cluster, (message) =>
@@ -135,7 +136,7 @@ export class Team {
 		);
 	}
 
-	async publish(current?: () => boolean): Promise<void> {
+	async publish(current?: () => boolean, onlyChanged = false): Promise<void> {
 		const request = ++this.snapshotRequest;
 		const value = await this.snapshot();
 		if (
@@ -144,6 +145,8 @@ export class Team {
 			(current?.() ?? true)
 		) {
 			this.publishedSnapshot = request;
+			if (onlyChanged && JSON.stringify(value) === JSON.stringify(this.lastRoster)) return;
+			this.lastRoster = value;
 			this.emit({ type: 'snapshot', value });
 		}
 	}

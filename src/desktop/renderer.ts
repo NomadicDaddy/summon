@@ -268,10 +268,7 @@ window.team.onEvent((event) => {
 });
 void window.team
 	.ready()
-	.then((value) => {
-		render(switching.snapshot(value));
-		setupOperator(value.windowsPty, () => away.present('operator-shell'));
-	})
+	.then((windowsPty) => setupOperator(windowsPty, () => away.present('operator-shell')))
 	.catch(errorBanner.from('window.ready'));
 setupMacros();
 startElapsedTicker();

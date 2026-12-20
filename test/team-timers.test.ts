@@ -206,6 +206,7 @@ test('roster and Board polling deduplicate changes and respect readiness and hal
 		await h.timers.checkRoster();
 		await h.timers.checkBoard();
 		expect(h.sent.map((event) => event.type)).toEqual(['snapshot', 'board']);
+		h.team.selected = 'alpha';
 		snapshot.mockResolvedValue({ agents: [], selected: 'alpha' });
 		await createBoardItem({ title: 'Fixture task', owner: 'alpha' });
 		await h.timers.checkRoster();

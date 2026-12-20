@@ -62,6 +62,12 @@ async function addSnapshotMember(
 	}
 }
 
+export function teamWindowsPty(): TeamSnapshot['windowsPty'] {
+	const buildNumber = Number(release().split('.')[2]);
+	if (process.platform !== 'win32' || !Number.isSafeInteger(buildNumber)) return undefined;
+	return { backend: buildNumber >= 18309 ? 'conpty' : 'winpty', buildNumber };
+}
+
 export async function teamSnapshot(context: SnapshotContext): Promise<TeamSnapshot> {
 	const agents: TeamAgent[] = [];
 	const slugs = new Set([
@@ -83,18 +89,11 @@ export async function teamSnapshot(context: SnapshotContext): Promise<TeamSnapsh
 	);
 	for (const slug of slugs)
 		await addSnapshotMember(context, agents, slug, held, codexSessions, codex);
-	const buildNumber = Number(release().split('.')[2]);
+	const windowsPty = teamWindowsPty();
 	return {
 		startedAt: context.startedAt,
 		agents: pinManagers(agents),
 		selected: context.selected,
-		...(process.platform === 'win32' && Number.isSafeInteger(buildNumber)
-			? {
-					windowsPty: {
-						backend: buildNumber >= 18309 ? ('conpty' as const) : ('winpty' as const),
-						buildNumber,
-					},
-				}
-			: {}),
+		...(windowsPty ? { windowsPty } : {}),
 	};
 }

@@ -208,7 +208,7 @@ export interface TeamBridge {
 	reposOpen: (id: string, target: 'folder' | 'code') => Promise<void>;
 	boardMove: (id: string, expectedRevision: number, move: BoardMove) => Promise<BoardSnapshot>;
 	boardOwner: (id: string, expectedRevision: number, owner: string) => Promise<BoardSnapshot>;
-	ready: () => Promise<TeamSnapshot>;
+	ready: () => Promise<TeamSnapshot['windowsPty']>;
 	/** `clickedAt` is the operator's click (epoch ms), so main can time the IPC wait. */
 	select: (slug: string, clickedAt?: number) => Promise<SelectTiming>;
 	switchTiming: (record: PaneSwitchDiagnostic) => Promise<void>;
