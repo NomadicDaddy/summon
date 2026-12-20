@@ -5,7 +5,6 @@ import { randomUUID } from 'node:crypto';
 import type { OwnedLaunch } from '../launch-phase-model.ts';
 import type { LocalEvent } from '../local-room.ts';
 import type { OperatorAwayView } from '../operator-away.ts';
-import type { RestScanCache } from '../rest.ts';
 import type { SessionTransitionInput } from '../session-history.ts';
 import type { RoomNoticeTiming } from '../wake-part.ts';
 import type { NotificationPauseView } from './notification-pause.ts';
@@ -40,7 +39,7 @@ import { sessionTransitions } from './session-transitions.ts';
 import { publicTeamSnapshot } from './team-public-snapshot.ts';
 import { teamSelection } from './team-selection.ts';
 import { retainFailedMention } from './team-wake-errors.ts';
-import { flushTeamMentionWakes, wakeTeamMentions } from './team-wakes.ts';
+import { flushTeamMentionWakes, startRoomTarget, wakeTeamMentions } from './team-wakes.ts';
 import {
 	stopTerminalReceivers,
 	syncTerminalReceivers,
@@ -286,8 +285,8 @@ export class Team {
 		}
 	}
 
-	async wakeMentions(event: LocalEvent, cache?: RestScanCache): Promise<void> {
-		await wakeTeamMentions(this, event, cache);
+	async wakeMentions(event: LocalEvent): Promise<void> {
+		await wakeTeamMentions(this, event);
 	}
 
 	async recoverMissedMentionWakes(
@@ -298,15 +297,15 @@ export class Team {
 			events,
 			since,
 			(slug) => this.sessions.get(slug)?.agent.status === 'running',
-			(slug) => this.start(slug, false, 'recovery'),
+			(slug, event) => startRoomTarget(this, slug, event, 'recovery'),
 			(slug) => this.error(`${slug} was not woken: hibernated by the operator.`, slug),
 			(slug, through, error) => retainFailedMention(this, slug, through, error),
 		);
 		await this.flushPendingMentionWakes();
 	}
 
-	async flushPendingMentionWakes(cache?: RestScanCache): Promise<void> {
-		await flushTeamMentionWakes(this, cache);
+	async flushPendingMentionWakes(): Promise<void> {
+		await flushTeamMentionWakes(this);
 	}
 
 	async input(slug: string, data: string, humanInput = true): Promise<void> {

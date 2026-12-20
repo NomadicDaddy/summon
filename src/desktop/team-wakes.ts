@@ -1,35 +1,45 @@
 import type { LocalEvent } from '../local-room.ts';
-import type { RestScanCache } from '../rest.ts';
 import type { Team } from './team.ts';
 
 import { humanOrHeadDownSteering } from '../automatic-interruptions.ts';
 import { automaticNoticePause } from '../automatic-notice.ts';
 import { cachedLocalEvents } from '../local-room.ts';
 import { optionalText } from '../mail-files.ts';
-import { restSuppressed } from '../rest.ts';
+import { restMentionStartGate } from '../rest.ts';
 import { localCursorPath, roomCursor } from '../room-cursor.ts';
 import { groupWakeTargets } from '../room-groups.ts';
 import { answerRecipient } from '../room-question.ts';
 import { startableNames } from '../room-wake.ts';
 import { listAgentSlugs, loadAgent } from '../store.ts';
-import { clearMentionWake, queueMentionWake, readPendingMentionWake } from './mention-wakes.ts';
+import {
+	clearMentionStart,
+	clearMentionWake,
+	queueMentionWake,
+	readPendingMentionWake,
+} from './mention-wakes.ts';
 import { clearWakeError, reportWakeError, retainFailedMention } from './team-wake-errors.ts';
 
-export async function wakeTeamMentions(
+async function roomStartTargets(
 	team: Team,
 	event: LocalEvent,
-	cache?: RestScanCache,
-): Promise<void> {
-	const slugs = await listAgentSlugs();
-	const recipient = event.answer ? answerRecipient(event, await cachedLocalEvents()) : undefined;
+	slugs: string[],
+	history?: readonly LocalEvent[],
+): Promise<Set<string>> {
+	const recipient = event.answer
+		? answerRecipient(event, history ?? (await cachedLocalEvents()))
+		: undefined;
 	const targets = new Set(startableNames(event, slugs));
 	if (recipient && slugs.includes(recipient)) targets.add(recipient);
 	const running = (slug: string): boolean => team.sessions.get(slug)?.agent.status === 'running';
 	for (const slug of groupWakeTargets(event, slugs, running)) targets.add(slug);
+	return targets;
+}
+
+export async function wakeTeamMentions(team: Team, event: LocalEvent): Promise<void> {
 	const failures: unknown[] = [];
-	for (const slug of targets) {
+	for (const slug of await roomStartTargets(team, event, await listAgentSlugs())) {
 		try {
-			if (await wakeTarget(team, slug, event, cache))
+			if ((await startRoomTarget(team, slug, event, 'mention')) === 'running')
 				await clearWakeError(`${slug} mention wake`, slug);
 		} catch (error: unknown) {
 			try {
@@ -40,23 +50,35 @@ export async function wakeTeamMentions(
 			}
 		}
 	}
-	await team.flushPendingMentionWakes(cache);
+	await team.flushPendingMentionWakes();
 	if (failures.length)
 		throw new AggregateError(failures, 'Could not retain failed mention wakes.');
 }
 
-async function wakeTarget(
+export async function startRoomTarget(
 	team: Team,
 	slug: string,
 	event: LocalEvent,
-	cache?: RestScanCache,
-): Promise<boolean> {
-	if (await restSuppressed(slug, cache, event.id, true)) return false;
+	reason: 'mention' | 'recovery',
+	retainOnBusy = true,
+): Promise<'running' | 'handled' | 'deferred'> {
+	const gate = await restMentionStartGate(slug);
+	if (gate === 'rest') return 'handled';
+	if (gate === 'busy') {
+		if (retainOnBusy) await queueMentionWake(slug, event.id, false, reason);
+		return 'deferred';
+	}
 	const record = await loadAgent(slug);
+	if (
+		reason === 'recovery' &&
+		(event.sender.kind === 'agent' ||
+			(record?.provider !== 'grok' && record?.provider !== 'kilo'))
+	)
+		return 'handled';
 	const session = team.sessions.get(slug);
 	if (record?.hibernation?.active) {
 		team.error(`${slug} was not woken: hibernated by the operator.`, slug);
-		return false;
+		return 'handled';
 	}
 	if (
 		(await humanOrHeadDownSteering(event, slug)) &&
@@ -66,11 +88,11 @@ async function wakeTarget(
 		const cursor = roomCursor((await optionalText(localCursorPath(slug))) ?? '0');
 		if (cursor < event.id) await queueMentionWake(slug, event.id);
 	}
-	await team.start(slug, false, 'mention');
-	return team.sessions.get(slug)?.agent.status === 'running';
+	await team.start(slug, false, reason);
+	return team.sessions.get(slug)?.agent.status === 'running' ? 'running' : 'handled';
 }
 
-export async function flushTeamMentionWakes(team: Team, cache?: RestScanCache): Promise<void> {
+export async function flushTeamMentionWakes(team: Team): Promise<void> {
 	const failures: unknown[] = [];
 	try {
 		await team.syncHibernation();
@@ -79,7 +101,7 @@ export async function flushTeamMentionWakes(team: Team, cache?: RestScanCache): 
 	}
 	for (const slug of await listAgentSlugs()) {
 		try {
-			if (await flushTarget(slug, cache)) await clearWakeError(`${slug} pending wake`, slug);
+			if (await flushTarget(team, slug)) await clearWakeError(`${slug} pending wake`, slug);
 		} catch (error: unknown) {
 			const pending = await readPendingMentionWake(slug).catch(() => undefined);
 			try {
@@ -93,14 +115,29 @@ export async function flushTeamMentionWakes(team: Team, cache?: RestScanCache): 
 		throw new AggregateError(failures, 'Could not retain pending wake errors.');
 }
 
-async function flushTarget(slug: string, cache?: RestScanCache): Promise<boolean> {
+async function flushTarget(team: Team, slug: string): Promise<boolean> {
 	if (await automaticNoticePause(slug)) return false;
 	const pending = await readPendingMentionWake(slug);
-	if (!pending || pending.through === 0 || (await restSuppressed(slug, cache))) return false;
+	if (!pending || pending.through === 0) return false;
 	const cursor = roomCursor((await optionalText(localCursorPath(slug))) ?? '0');
 	if (cursor >= pending.through) {
+		if ((await restMentionStartGate(slug)) !== 'clear') return false;
 		await clearMentionWake(slug, cursor);
 		return true;
+	}
+	const start = pending.start;
+	if (start) {
+		// Retry only a recorded start. Ordinary pending wakes still belong to the receiver.
+		if (cursor < start.id) {
+			const history = await cachedLocalEvents();
+			const event = history.find(({ id }) => id === start.id);
+			if (!event) throw new Error('Deferred Room start refers to an unavailable event.');
+			if ((await roomStartTargets(team, event, [slug], history)).has(slug)) {
+				const result = await startRoomTarget(team, slug, event, start.reason, false);
+				if (result === 'deferred') return false;
+			}
+		}
+		await clearMentionStart(slug, start.id);
 	}
 	// Every supported launch uses its receiver; pending mention retention clears only after reading.
 	return false;

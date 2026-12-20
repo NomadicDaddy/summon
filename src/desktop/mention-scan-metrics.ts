@@ -7,7 +7,6 @@ export type MentionScanStage =
 	| 'hibernation'
 	| 'communication'
 	| 'schedules'
-	| 'rest'
 	| 'recovery'
 	| 'events'
 	| 'settings'
@@ -30,7 +29,7 @@ export type MentionScanDiagnostic =
 			at: string;
 			durationMs: number;
 			rest?: RestScanDiagnostic;
-			skippedTicks: number;
+			overlappingTicks: number;
 			outcome: 'complete' | 'paused' | 'failed';
 	  }
 	| {

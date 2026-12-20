@@ -1,4 +1,3 @@
-import type { RestScanCache } from '../rest.ts';
 import type { MentionScanDiagnostic, MentionScanStage } from './mention-scan-metrics.ts';
 import type { RestScanDiagnostic } from './rest.ts';
 import type { Team } from './team.ts';
@@ -44,12 +43,12 @@ export function createTeamTimers(deps: TimerDependencies): {
 	let mentionStarted: number | null = null;
 	let mentionStage: MentionScanStage | null = null;
 	let skippedMentionTicks = 0;
-	let skippedRestTicks = 0;
+	let restTick = 0;
+	const activeRestScans = new Map<number, { overlappingTicks: number }>();
 	const halted = (): boolean => stopped || deps.halted() || team.closing;
 	const run = async (key: string, work: () => Promise<void>): Promise<void> => {
 		if (halted()) return;
 		if (pending.has(key)) {
-			if (key === 'rest') skippedRestTicks++;
 			if (key === 'mentions') {
 				skippedMentionTicks++;
 				deps.onMentionDiagnostic?.({
@@ -66,7 +65,6 @@ export function createTeamTimers(deps: TimerDependencies): {
 			return;
 		}
 		if (key === 'mentions') skippedMentionTicks = 0;
-		if (key === 'rest') skippedRestTicks = 0;
 		const task = Promise.resolve()
 			.then(work)
 			.catch((error: unknown) => team.error(error))
@@ -98,7 +96,6 @@ export function createTeamTimers(deps: TimerDependencies): {
 			};
 			const paused = async (): Promise<boolean> =>
 				(await measure('communication', communicationState)).paused;
-			const restCache: RestScanCache = new Map();
 			try {
 				await measure('hibernation', () => team.syncHibernation());
 				if (await paused()) {
@@ -124,7 +121,7 @@ export function createTeamTimers(deps: TimerDependencies): {
 						return;
 					}
 					if (await measure('settings', readWakeOnMention))
-						await measure('wake', () => team.wakeMentions(event, restCache));
+						await measure('wake', () => team.wakeMentions(event));
 					mentionCursor = event.id;
 					await measure('cursor', () => saveMentionCursor(mentionCursor));
 				}
@@ -133,7 +130,7 @@ export function createTeamTimers(deps: TimerDependencies): {
 					return;
 				}
 				if (await measure('settings', readWakeOnMention))
-					await measure('flush', () => team.flushPendingMentionWakes(restCache));
+					await measure('flush', () => team.flushPendingMentionWakes());
 			} catch (error: unknown) {
 				outcome = 'failed';
 				throw error;
@@ -151,15 +148,20 @@ export function createTeamTimers(deps: TimerDependencies): {
 			}
 		});
 	// Rest can wait on one seat's lock without holding up the Room cursor.
-	const scanRest = (): Promise<void> =>
-		run('rest', async () => {
+	const scanRest = (): Promise<void> => {
+		if (halted()) return Promise.resolve();
+		for (const current of activeRestScans.values()) current.overlappingTicks++;
+		const tick = ++restTick;
+		const sample = { overlappingTicks: 0 };
+		activeRestScans.set(tick, sample);
+		return run(`rest:${tick}`, async () => {
 			const started = performance.now();
 			let rest: RestScanDiagnostic | undefined;
 			let outcome: 'complete' | 'paused' | 'failed' = 'complete';
 			try {
 				if ((await communicationState()).paused) outcome = 'paused';
 				else
-					await tickRest(team, undefined, (diagnostic) => {
+					await tickRest(team, (diagnostic) => {
 						rest = diagnostic;
 					});
 			} catch (error: unknown) {
@@ -171,11 +173,12 @@ export function createTeamTimers(deps: TimerDependencies): {
 					at: new Date().toISOString(),
 					durationMs: Math.round(performance.now() - started),
 					...(rest ? { rest } : {}),
-					skippedTicks: skippedRestTicks,
+					overlappingTicks: sample.overlappingTicks,
 					outcome,
 				});
 			}
-		});
+		}).finally(() => activeRestScans.delete(tick));
+	};
 	const checkRoster = (): Promise<void> =>
 		run('roster', async () => {
 			await syncTerminalReceivers(team);

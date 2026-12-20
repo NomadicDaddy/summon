@@ -85,7 +85,7 @@ test.each([
 	const h = presenceTeam();
 	try {
 		let diagnostic: RestScanDiagnostic | undefined;
-		await tickRest(h.team, undefined, (value) => {
+		await tickRest(h.team, (value) => {
 			diagnostic = value;
 		});
 		expect(h.launched()).toBe(1);

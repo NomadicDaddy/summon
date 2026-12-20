@@ -1,6 +1,6 @@
 import type { CommunicationSendTiming } from '../communication-gate.ts';
 import type { RestRoomRead } from '../rest-evidence.ts';
-import type { RestRefreshTiming, RestScanCache } from '../rest.ts';
+import type { RestRefreshTiming } from '../rest.ts';
 import type { Team } from './team.ts';
 
 import { automaticInterruptionsPaused } from '../automatic-interruptions.ts';
@@ -14,7 +14,6 @@ import { processRestStops } from '../rest-stop.ts';
 import {
 	claimRestWake,
 	finishRestWake,
-	readRest,
 	recoverRestHeadDownConflict,
 	refreshRest,
 	REST_WAKE_INTERRUPTED,
@@ -55,19 +54,20 @@ function timeWakeStep<T>(
 }
 
 const REST_OWNER_WORKERS = 4;
+const restPolls = new WeakMap<Team, { owners: Set<string>; stopping: boolean }>();
 
 export interface RestScanDiagnostic {
 	sharedRoomReads: number;
 	stopRequestsMs: number;
 	listOwnersMs: number;
 	ownerCount: number;
+	ownersAlreadyChecking: number;
 	otherOwnersMs: number;
 	slowestOwners: {
 		name: string;
 		durationMs: number;
 		wakeMs: number;
 		wakeChecks?: RestWakeTiming;
-		cacheMs: number;
 		errorMs: number;
 		outcome: 'woken' | 'unchanged' | 'lock-busy' | 'failed';
 	}[];
@@ -76,19 +76,26 @@ export interface RestScanDiagnostic {
 /** Bounded, content-free timings for the existing mention-scan diagnostic. */
 export async function tickRest(
 	team: Team,
-	cache?: RestScanCache,
 	onDiagnostic?: (diagnostic: RestScanDiagnostic) => void,
 ): Promise<void> {
 	if (team.closing || (await communicationState()).paused) return;
+	let active = restPolls.get(team);
+	if (!active) {
+		active = { owners: new Set<string>(), stopping: false };
+		restPolls.set(team, active);
+	}
+	const polling = active;
 	const diagnostic: RestScanDiagnostic = {
 		sharedRoomReads: 0,
 		stopRequestsMs: 0,
 		listOwnersMs: 0,
 		ownerCount: 0,
+		ownersAlreadyChecking: 0,
 		otherOwnersMs: 0,
 		slowestOwners: [],
 	};
 	const owners: RestScanDiagnostic['slowestOwners'] = [];
+	const failures: unknown[] = [];
 	let room: ReturnType<RestRoomRead> | undefined;
 	const readRoom: RestRoomRead = () => {
 		if (!room) {
@@ -97,29 +104,35 @@ export async function tickRest(
 		}
 		return room;
 	};
-	try {
+	let stops: Promise<void> | undefined;
+	if (!polling.stopping) {
+		polling.stopping = true;
 		const stopStarted = performance.now();
-		try {
-			await processRestStops(
-				async (name, confirmation) => {
-					const session = team.sessions.get(name);
-					if (session?.agent.status !== 'running')
-						throw new Error(
-							`${name}: session is not running in this Team Window. External sessions are not stopped.`,
-						);
-					await stopForRest(
-						name,
-						confirmation,
-						(nonce) => stopRestSession(team, name, nonce),
-						session.agent.provider,
+		stops = processRestStops(
+			async (name, confirmation) => {
+				const session = team.sessions.get(name);
+				if (session?.agent.status !== 'running')
+					throw new Error(
+						`${name}: session is not running in this Team Window. External sessions are not stopped.`,
 					);
-				},
-				(error, name) => team.error(error, name),
-			);
-		} finally {
-			diagnostic.stopRequestsMs = Math.round(performance.now() - stopStarted);
-		}
-		const failures: unknown[] = [];
+				await stopForRest(
+					name,
+					confirmation,
+					(nonce) => stopRestSession(team, name, nonce),
+					session.agent.provider,
+				);
+			},
+			(error, name) => team.error(error, name),
+		)
+			.catch((error: unknown) => {
+				failures.push(error);
+			})
+			.finally(() => {
+				diagnostic.stopRequestsMs = Math.round(performance.now() - stopStarted);
+				polling.stopping = false;
+			});
+	}
+	try {
 		const listStarted = performance.now();
 		const names = await listAgentSlugs();
 		diagnostic.listOwnersMs = Math.round(performance.now() - listStarted);
@@ -130,7 +143,6 @@ export async function tickRest(
 				? { evidence: {} }
 				: undefined;
 			let wakeMs = 0;
-			let cacheMs = 0;
 			let errorMs = 0;
 			let outcome: (typeof owners)[number]['outcome'] = 'unchanged';
 			try {
@@ -144,12 +156,6 @@ export async function tickRest(
 					}
 				} finally {
 					wakeMs = Math.round(performance.now() - wakeStarted);
-				}
-				const cacheStarted = performance.now();
-				try {
-					cache?.set(name, await readRest(name));
-				} finally {
-					cacheMs = Math.round(performance.now() - cacheStarted);
 				}
 			} catch (error: unknown) {
 				// A concurrent ready/stop transaction is not a failed wake. The next tick retries.
@@ -171,22 +177,33 @@ export async function tickRest(
 					durationMs: Math.round(performance.now() - ownerStarted),
 					wakeMs,
 					...(wakeChecks ? { wakeChecks } : {}),
-					cacheMs,
 					errorMs,
 					outcome,
 				});
 			}
 		};
 		const queue = names.values();
+		diagnostic.ownersAlreadyChecking = polling.owners.size;
 		const workers = await Promise.allSettled(
-			Array.from({ length: Math.min(names.length, REST_OWNER_WORKERS) }, async () => {
-				for (const name of queue) await checkOwner(name);
-			}),
+			Array.from(
+				{ length: Math.min(names.length, REST_OWNER_WORKERS - polling.owners.size) },
+				async () => {
+					for (const name of queue) {
+						if (polling.owners.has(name)) continue;
+						polling.owners.add(name);
+						try {
+							await checkOwner(name);
+						} finally {
+							polling.owners.delete(name);
+						}
+					}
+				},
+			),
 		);
 		for (const worker of workers)
 			if (worker.status === 'rejected') failures.push(worker.reason);
-		if (failures.length) throw new AggregateError(failures, 'Rest owner scans failed.');
 	} finally {
+		await stops;
 		owners.sort(
 			(left, right) =>
 				right.durationMs - left.durationMs || left.name.localeCompare(right.name),
@@ -201,6 +218,7 @@ export async function tickRest(
 			team.error(error);
 		}
 	}
+	if (failures.length) throw new AggregateError(failures, 'Rest scans failed.');
 }
 
 async function tickRestOwner(

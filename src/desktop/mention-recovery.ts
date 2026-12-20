@@ -12,7 +12,7 @@ export async function recoverMissedMentionWakes(
 	events: readonly LocalEvent[],
 	since: string | null | undefined,
 	isRunning: (slug: string) => boolean,
-	start: (slug: string) => Promise<unknown>,
+	start: (slug: string, event: LocalEvent) => Promise<unknown>,
 	skipped: (slug: string) => void = () => {},
 	failed: (slug: string, through: number, error: unknown) => Promise<void> = (
 		_slug,
@@ -48,7 +48,7 @@ export async function recoverMissedMentionWakes(
 				const cursor = roomCursor((await optionalText(localCursorPath(slug))) ?? '0');
 				if (cursor >= event.id) continue;
 				if (isRunning(slug)) await queueMentionWake(slug, event.id);
-				else await start(slug);
+				else await start(slug, event);
 			} catch (error: unknown) {
 				try {
 					await failed(slug, event.id, error);

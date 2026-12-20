@@ -64,7 +64,7 @@ test.each(['claude', 'codex', 'grok', 'kilo'] as const)(
 		await sendHuman('@alpha fresh work after rest');
 		// Keep the preceding launch's activity until the newly owned child initializes.
 		let diagnostic: RestScanDiagnostic | undefined;
-		await tickRest(team, undefined, (value) => {
+		await tickRest(team, (value) => {
 			diagnostic = value;
 		});
 		await tickRest(team);

@@ -90,6 +90,29 @@ export interface RestRefreshTiming {
 	snapshotMs?: number;
 	evidenceMs?: number;
 	recheckMs?: number;
+	lockWaitMs?: number;
+}
+
+async function lockRestRefresh<T>(
+	name: string,
+	timing: RestRefreshTiming | undefined,
+	action: () => Promise<T>,
+): Promise<T> {
+	if (!timing) return locked(`${path(name)}.lock`, action);
+	const started = performance.now();
+	const lock = { entered: false };
+	const recordWait = (): void => {
+		timing.lockWaitMs = (timing.lockWaitMs ?? 0) + Math.round(performance.now() - started);
+	};
+	try {
+		return await locked(`${path(name)}.lock`, () => {
+			lock.entered = true;
+			recordWait();
+			return action();
+		});
+	} finally {
+		if (!lock.entered) recordWait();
+	}
 }
 
 function refreshableRest(state: RestState | undefined): state is RestState {
@@ -128,7 +151,7 @@ export async function refreshRest(
 	}
 	// A short locked snapshot protects against an in-flight confirmation. The expensive evidence
 	// scan then runs outside the lock, so the Window poll cannot starve an explicit command.
-	const observed = await locked(`${path(name)}.lock`, async () => ({
+	const observed = await lockRestRefresh(name, timing, async () => ({
 		state: await readRest(name),
 		version: await restVersion(name),
 	}));
@@ -140,7 +163,7 @@ export async function refreshRest(
 	if (readRoom && next !== state && next.mode === 'wake-requested')
 		next = await refreshedState(name, state, timing?.evidence);
 	mark('evidenceMs');
-	const result = await locked(`${path(name)}.lock`, async () => {
+	const result = await lockRestRefresh(name, timing, async () => {
 		const current = await readRest(name);
 		if (
 			(await restVersion(name)) !== observed.version ||
@@ -255,21 +278,32 @@ export async function restSuppressed(
 	name: string,
 	cache?: RestScanCache,
 	eventId?: number,
-	forMentionStart = false,
 ): Promise<boolean> {
 	try {
 		// Permission to send must serialize with confirmation; a polling snapshot is insufficient.
 		const state = await refreshLockedRest(name, cache, eventId);
-		return (
-			state?.mode === 'ready' ||
-			state?.mode === 'stopped' ||
-			(forMentionStart &&
-				state?.resume === true &&
-				(state.mode === 'wake-requested' || state.mode === 'waking'))
-		);
+		return state?.mode === 'ready' || state?.mode === 'stopped';
 	} catch (error: unknown) {
 		// A concurrent confirmation/stop must settle before an automatic notice can proceed.
 		if (error instanceof LockBusyError) return true;
+		throw error;
+	}
+}
+
+/** A rest confirmation or resume owns this seat's wake. The Room scan must never wait for it. */
+export async function restMentionStartGate(name: string): Promise<'clear' | 'rest' | 'busy'> {
+	ownMailbox(name);
+	try {
+		const state = await locked(`${path(name)}.lock`, () => readRest(name), 1);
+		if (
+			state?.mode === 'ready' ||
+			state?.mode === 'stopped' ||
+			(state?.resume === true && (state.mode === 'wake-requested' || state.mode === 'waking'))
+		)
+			return 'rest';
+		return 'clear';
+	} catch (error: unknown) {
+		if (error instanceof LockBusyError) return 'busy';
 		throw error;
 	}
 }

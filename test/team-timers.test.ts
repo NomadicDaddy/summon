@@ -7,10 +7,13 @@ import type { TeamEvent } from '../src/desktop/types.ts';
 
 import { createBoardItem } from '../src/board.ts';
 import { setCommunicationPause } from '../src/communication-state.ts';
+import { readPendingMentionWake } from '../src/desktop/mention-wakes.ts';
 import { createTeamTimers } from '../src/desktop/team-timers.ts';
 import { Team } from '../src/desktop/team.ts';
 import { appendLocalEvent } from '../src/local-room.ts';
+import { locked } from '../src/mail-files.ts';
 import { readRest } from '../src/rest.ts';
+import { loadAgent, saveAgent } from '../src/store.ts';
 import { initialMentionCursor, saveMentionCursor } from '../src/team-mentions.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 import { stopHarness } from './fixtures/stop-harness.ts';
@@ -27,7 +30,7 @@ afterEach(async () => {
 	await fixture.dispose();
 });
 
-function harness(ownedTeam?: Team) {
+function harness(ownedTeam?: Team, previousTeamStart: string | null = null, initialCursor = 0) {
 	const sent: TeamEvent[] = [];
 	const diagnostics: MentionScanDiagnostic[] = [];
 	const team =
@@ -47,8 +50,8 @@ function harness(ownedTeam?: Team) {
 		send: (event) => sent.push(event),
 		canSend: () => canSend,
 		halted: () => halted,
-		initialCursor: 0,
-		previousTeamStart: null,
+		initialCursor,
+		previousTeamStart,
 		onMentionDiagnostic: (diagnostic) => diagnostics.push(diagnostic),
 	});
 	return {
@@ -101,7 +104,6 @@ test('mention polling persists each event cursor and recovers only once', async 
 		expect(firstOwner?.outcome).toBe('unchanged');
 		expect(Number.isFinite(firstOwner?.durationMs)).toBe(true);
 		expect(Number.isFinite(firstOwner?.wakeMs)).toBe(true);
-		expect(Number.isFinite(firstOwner?.cacheMs)).toBe(true);
 		expect(Number.isFinite(firstOwner?.errorMs)).toBe(true);
 		for (const stage of [
 			'hibernation',
@@ -234,8 +236,11 @@ test('roster and Board polling deduplicate changes and respect readiness and hal
 	}
 });
 
-test('Room and another owner progress while a claimed rest resume is still starting', async () => {
-	const h = harness(stopHarness().team);
+test('startup recovery leaves the claimed resume alone while other seats receive later work', async () => {
+	const alpha = await loadAgent('alpha');
+	if (!alpha) throw new Error('Missing fixture seat');
+	await saveAgent('alpha', { ...alpha, provider: 'kilo' });
+	const h = harness(stopHarness().team, new Date(Date.now() - 60_000).toISOString());
 	for (const name of ['alpha', 'beta']) {
 		expect((await fixture.run(['--rest', 'ready'], name)).code).toBe(0);
 		const state = await readRest(name);
@@ -247,7 +252,7 @@ test('Room and another owner progress while a claimed rest resume is still start
 	}
 	await appendLocalEvent({
 		sender: { kind: 'user', id: 'operator' },
-		text: '@alpha @beta Fixture addressed work',
+		text: '@alpha Fixture addressed work',
 		replyTo: null,
 		source: 'local',
 	});
@@ -264,13 +269,20 @@ test('Room and another owner progress while a claimed rest resume is still start
 	const rest = h.timers.scanRest();
 	try {
 		await alphaClaimed.promise;
-		await h.timers.scanRest();
+		expect((await readRest('beta'))?.mode).toBe('stopped');
+		await appendLocalEvent({
+			sender: { kind: 'user', id: 'operator' },
+			text: '@beta Work arriving on the next tick',
+			replyTo: null,
+			source: 'local',
+		});
 		await h.timers.scanMentions();
-		expect(await initialMentionCursor()).toBe(1);
+		expect(await initialMentionCursor()).toBe(2);
 		expect((await readRest('alpha'))?.mode).toBe('waking');
-		for (let attempt = 0; attempt < 100; attempt++) {
+		for (let attempt = 0; attempt < 20; attempt++) {
+			await h.timers.scanRest();
 			if ((await readRest('beta'))?.mode === 'awake') break;
-			await Bun.sleep(10);
+			await Bun.sleep(50);
 		}
 		expect((await readRest('beta'))?.mode).toBe('awake');
 		expect(started.mock.calls.filter(([name]) => name === 'alpha')).toHaveLength(1);
@@ -279,7 +291,68 @@ test('Room and another owner progress while a claimed rest resume is still start
 		await rest;
 		started.mockRestore();
 		await h.timers.stop();
+		await h.team.shutdown();
 	}
 	expect((await readRest('alpha'))?.mode).toBe('awake');
-	expect(h.diagnostics.find((record) => record.kind === 'rest-scan')?.skippedTicks).toBe(1);
+	expect(
+		h.diagnostics.some(
+			(record) => record.kind === 'rest-scan' && record.overlappingTicks === 1,
+		),
+	).toBe(true);
+}, 15000);
+
+test('a held rest lock retains the addressed start while later Room work advances', async () => {
+	const h = harness(stopHarness().team);
+	const started = spyOn(h.team, 'start');
+	const entered = Promise.withResolvers<undefined>();
+	const release = Promise.withResolvers<undefined>();
+	const holding = locked(
+		join(fixture.records, 'runtime', 'alpha', 'rest.json.lock'),
+		async () => {
+			entered.resolve(undefined);
+			await release.promise;
+		},
+	);
+	try {
+		await entered.promise;
+		for (const target of ['alpha', 'beta']) {
+			await appendLocalEvent({
+				sender: { kind: 'user', id: 'operator' },
+				text: `@${target} Fixture addressed work`,
+				replyTo: null,
+				source: 'local',
+			});
+		}
+		const scan = h.timers.scanMentions();
+		const finished = await Promise.race([
+			scan.then(() => true),
+			Bun.sleep(2000).then(() => false),
+		]);
+		expect(finished).toBe(true);
+		expect(await initialMentionCursor()).toBe(2);
+		expect(started.mock.calls.map(([name]) => name)).toEqual(['beta']);
+		expect((await readPendingMentionWake('alpha'))?.start).toEqual({
+			id: 1,
+			reason: 'mention',
+		});
+		await h.timers.stop();
+		release.resolve(undefined);
+		await holding;
+
+		const restarted = harness(h.team, null, await initialMentionCursor());
+		try {
+			await restarted.timers.scanMentions();
+			await restarted.timers.scanMentions();
+			expect(started.mock.calls.map(([name]) => name)).toEqual(['beta', 'alpha']);
+			expect((await readPendingMentionWake('alpha'))?.start).toBeUndefined();
+		} finally {
+			await restarted.timers.stop();
+		}
+	} finally {
+		release.resolve(undefined);
+		await holding;
+		await h.timers.stop();
+		started.mockRestore();
+		await h.team.shutdown();
+	}
 }, 15000);

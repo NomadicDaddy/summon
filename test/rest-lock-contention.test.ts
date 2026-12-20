@@ -51,7 +51,7 @@ test('roster observes a committed confirmation during contention; wakes wait wit
 	await locked(join(fixture.records, 'runtime/alpha/rest.json.lock'), async () => {
 		const [snapshot, tick, suppression] = await Promise.allSettled([
 			team.snapshot(),
-			tickRest(team, undefined, (value) => {
+			tickRest(team, (value) => {
 				diagnostic = value;
 			}),
 			restSuppressed('alpha'),
@@ -70,6 +70,7 @@ test('roster observes a committed confirmation during contention; wakes wait wit
 	const alpha = diagnostic?.slowestOwners.find((owner) => owner.name === 'alpha');
 	expect(alpha?.outcome).toBe('lock-busy');
 	expect(alpha?.wakeChecks?.hibernationMs).toBeGreaterThanOrEqual(0);
+	expect(alpha?.wakeChecks?.lockWaitMs).toBeGreaterThan(0);
 	expect(alpha?.wakeChecks?.refreshMs).toBeUndefined();
 	expect(alpha?.wakeChecks?.evidence).toEqual({});
 	expect((await refreshRest('alpha'))?.id).toBe(saved?.id);
@@ -91,7 +92,7 @@ test('rest diagnostics retain only the slowest eight owners and account for the 
 		},
 	);
 	let diagnostic: RestScanDiagnostic | undefined;
-	await tickRest(team, undefined, (value) => {
+	await tickRest(team, (value) => {
 		diagnostic = value;
 	});
 	if (!diagnostic) throw new Error('Missing rest diagnostic');
@@ -114,7 +115,7 @@ test('rest diagnostics separate snapshot, evidence and recheck for ready owners'
 		},
 	);
 	let diagnostic: RestScanDiagnostic | undefined;
-	await tickRest(team, undefined, (value) => {
+	await tickRest(team, (value) => {
 		diagnostic = value;
 	});
 	const alpha = diagnostic?.slowestOwners.find((owner) => owner.name === 'alpha');
@@ -123,9 +124,11 @@ test('rest diagnostics separate snapshot, evidence and recheck for ready owners'
 	expect(alpha?.wakeChecks?.evidenceMs).toBeGreaterThanOrEqual(0);
 	expect(alpha?.wakeChecks?.evidence.roomMs).toBeGreaterThanOrEqual(0);
 	expect(alpha?.wakeChecks?.recheckMs).toBeGreaterThanOrEqual(0);
+	expect(alpha?.wakeChecks?.lockWaitMs).toBeGreaterThanOrEqual(0);
 	expect(beta?.wakeChecks?.snapshotMs).toBeGreaterThanOrEqual(0);
 	expect(beta?.wakeChecks?.evidenceMs).toBeUndefined();
 	expect(beta?.wakeChecks?.recheckMs).toBeUndefined();
+	expect(beta?.wakeChecks?.lockWaitMs).toBeUndefined();
 	expect(await readRest('alpha')).toEqual(saved);
 });
 
@@ -207,7 +210,7 @@ test('unchanged rest observations share one large Room read across owners', asyn
 		},
 	);
 	let diagnostic: RestScanDiagnostic | undefined;
-	await tickRest(team, undefined, (value) => {
+	await tickRest(team, (value) => {
 		diagnostic = value;
 	});
 	expect(diagnostic?.sharedRoomReads).toBe(1);
