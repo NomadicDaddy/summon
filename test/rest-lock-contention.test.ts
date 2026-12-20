@@ -8,6 +8,7 @@ import type { RestScanDiagnostic } from '../src/desktop/rest.ts';
 import { initializeActivity } from '../src/agent-activity.ts';
 import { tickRest } from '../src/desktop/rest.ts';
 import { Team } from '../src/desktop/team.ts';
+import { appendLocalEvent, localRoomPath } from '../src/local-room.ts';
 import { locked, optionalText } from '../src/mail-files.ts';
 import { readRest, refreshRest, restCommand, restSuppressed } from '../src/rest.ts';
 import { loadAgent, newRecord, saveAgent } from '../src/store.ts';
@@ -182,4 +183,55 @@ test('absent and cancelled rest states do not acquire poll locks', async () => {
 	} finally {
 		links.mockRestore();
 	}
+});
+
+test('unchanged rest observations share one large Room read across owners', async () => {
+	const history = Array.from({ length: 1200 }, (_, index) => ({
+		id: index + 1,
+		at: new Date().toISOString(),
+		sender: { kind: 'agent', id: index % 2 ? 'alpha' : 'beta' },
+		text: 'Fixture ordinary Room history',
+		replyTo: null,
+		source: 'local',
+	}));
+	await mkdir(join(fixture.records, 'room'), { recursive: true });
+	await writeFile(localRoomPath(), JSON.stringify(history));
+	for (const owner of ['alpha', 'beta'])
+		expect((await fixture.run(['--rest', 'ready'], owner)).code).toBe(0);
+	const team = new Team(
+		'bun',
+		'cli.ts',
+		() => {},
+		() => {
+			throw new Error('Unexpected spawn');
+		},
+	);
+	let diagnostic: RestScanDiagnostic | undefined;
+	await tickRest(team, undefined, (value) => {
+		diagnostic = value;
+	});
+	expect(diagnostic?.sharedRoomReads).toBe(1);
+	expect(
+		diagnostic?.slowestOwners.map((owner) => owner.wakeChecks?.evidence.roomReads ?? 0),
+	).toEqual([0, 0]);
+	expect((await readRest('alpha'))?.mode).toBe('ready');
+	expect((await readRest('beta'))?.mode).toBe('ready');
+});
+
+test('a shared Room observation cannot authorize a wake absent from current Room history', async () => {
+	expect((await fixture.run(['--rest', 'ready'], 'alpha')).code).toBe(0);
+	const input = {
+		sender: { kind: 'user' as const, id: 'operator' },
+		text: '@alpha Fixture addressed work',
+		replyTo: null,
+		source: 'local',
+	};
+	const event = { ...input, id: 1, at: new Date().toISOString() };
+	expect((await refreshRest('alpha', undefined, () => Promise.resolve([event])))?.mode).toBe(
+		'ready',
+	);
+	await appendLocalEvent(input);
+	expect((await refreshRest('alpha', undefined, () => Promise.resolve([event])))?.mode).toBe(
+		'wake-requested',
+	);
 });

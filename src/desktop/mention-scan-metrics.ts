@@ -26,6 +26,14 @@ export type MentionScanDiagnostic =
 			outcome: 'complete' | 'paused' | 'failed';
 	  }
 	| {
+			kind: 'rest-scan';
+			at: string;
+			durationMs: number;
+			rest?: RestScanDiagnostic;
+			skippedTicks: number;
+			outcome: 'complete' | 'paused' | 'failed';
+	  }
+	| {
 			kind: 'overlap';
 			at: string;
 			activeStage: MentionScanStage | null;
@@ -143,7 +151,8 @@ export function createMentionScanRecorder(
 			// Overlaps, slow scans and every switch are written within a second. Switches are rare
 			// operator clicks, and the ones just before a restart are the ones wanted (Morticia #47619).
 			schedule(
-				diagnostic.kind !== 'scan' || diagnostic.durationMs >= 2_000
+				(diagnostic.kind !== 'scan' && diagnostic.kind !== 'rest-scan') ||
+					diagnostic.durationMs >= 2_000
 					? URGENT_WRITE_MS
 					: NORMAL_WRITE_MS,
 			);

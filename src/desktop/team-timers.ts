@@ -27,6 +27,7 @@ interface TimerDependencies {
 /** Polling belongs to the window lifecycle; no Electron import is needed to exercise it. */
 export function createTeamTimers(deps: TimerDependencies): {
 	scanMentions: () => Promise<void>;
+	scanRest: () => Promise<void>;
 	checkRoster: () => Promise<void>;
 	checkBoard: () => Promise<void>;
 	start: () => void;
@@ -43,10 +44,12 @@ export function createTeamTimers(deps: TimerDependencies): {
 	let mentionStarted: number | null = null;
 	let mentionStage: MentionScanStage | null = null;
 	let skippedMentionTicks = 0;
+	let skippedRestTicks = 0;
 	const halted = (): boolean => stopped || deps.halted() || team.closing;
 	const run = async (key: string, work: () => Promise<void>): Promise<void> => {
 		if (halted()) return;
 		if (pending.has(key)) {
+			if (key === 'rest') skippedRestTicks++;
 			if (key === 'mentions') {
 				skippedMentionTicks++;
 				deps.onMentionDiagnostic?.({
@@ -63,6 +66,7 @@ export function createTeamTimers(deps: TimerDependencies): {
 			return;
 		}
 		if (key === 'mentions') skippedMentionTicks = 0;
+		if (key === 'rest') skippedRestTicks = 0;
 		const task = Promise.resolve()
 			.then(work)
 			.catch((error: unknown) => team.error(error))
@@ -75,7 +79,6 @@ export function createTeamTimers(deps: TimerDependencies): {
 			const started = performance.now();
 			mentionStarted = started;
 			const stagesMs: Partial<Record<MentionScanStage, number>> = {};
-			let restDiagnostic: RestScanDiagnostic | undefined;
 			let outcome: 'complete' | 'paused' | 'failed' = 'complete';
 			const measure = async <T>(
 				stage: MentionScanStage,
@@ -104,11 +107,6 @@ export function createTeamTimers(deps: TimerDependencies): {
 				}
 				await measure('schedules', () =>
 					tickSchedules(team).catch((error: unknown) => team.error(error)),
-				);
-				await measure('rest', () =>
-					tickRest(team, restCache, (diagnostic) => {
-						restDiagnostic = diagnostic;
-					}).catch((error: unknown) => team.error(error)),
 				);
 				if (!recoveredMentions) {
 					if (await measure('settings', readWakeOnMention)) {
@@ -147,8 +145,33 @@ export function createTeamTimers(deps: TimerDependencies): {
 					at: new Date().toISOString(),
 					durationMs: Math.round(performance.now() - started),
 					stagesMs,
-					...(restDiagnostic ? { rest: restDiagnostic } : {}),
 					skippedTicks: skippedMentionTicks,
+					outcome,
+				});
+			}
+		});
+	// Rest can wait on one seat's lock without holding up the Room cursor.
+	const scanRest = (): Promise<void> =>
+		run('rest', async () => {
+			const started = performance.now();
+			let rest: RestScanDiagnostic | undefined;
+			let outcome: 'complete' | 'paused' | 'failed' = 'complete';
+			try {
+				if ((await communicationState()).paused) outcome = 'paused';
+				else
+					await tickRest(team, undefined, (diagnostic) => {
+						rest = diagnostic;
+					});
+			} catch (error: unknown) {
+				outcome = 'failed';
+				throw error;
+			} finally {
+				deps.onMentionDiagnostic?.({
+					kind: 'rest-scan',
+					at: new Date().toISOString(),
+					durationMs: Math.round(performance.now() - started),
+					...(rest ? { rest } : {}),
+					skippedTicks: skippedRestTicks,
 					outcome,
 				});
 			}
@@ -175,13 +198,14 @@ export function createTeamTimers(deps: TimerDependencies): {
 		});
 	return {
 		scanMentions,
+		scanRest,
 		checkRoster,
 		checkBoard,
 		start: () => {
 			if (intervals.length) return;
 			stopped = false;
-			intervals = [scanMentions, checkRoster, checkBoard, checkRoomWakes].map((poll) =>
-				setInterval(() => void poll(), 2000),
+			intervals = [scanMentions, scanRest, checkRoster, checkBoard, checkRoomWakes].map(
+				(poll) => setInterval(() => void poll(), 2000),
 			);
 		},
 		stop: async () => {

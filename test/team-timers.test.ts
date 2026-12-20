@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import type { MentionScanDiagnostic } from '../src/desktop/mention-scan-metrics.ts';
 import type { TeamEvent } from '../src/desktop/types.ts';
@@ -8,8 +10,10 @@ import { setCommunicationPause } from '../src/communication-state.ts';
 import { createTeamTimers } from '../src/desktop/team-timers.ts';
 import { Team } from '../src/desktop/team.ts';
 import { appendLocalEvent } from '../src/local-room.ts';
+import { readRest } from '../src/rest.ts';
 import { initialMentionCursor, saveMentionCursor } from '../src/team-mentions.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
+import { stopHarness } from './fixtures/stop-harness.ts';
 
 let fixture: Awaited<ReturnType<typeof mailHarness>>;
 const previous = process.env.SUMMON_HOME;
@@ -23,17 +27,19 @@ afterEach(async () => {
 	await fixture.dispose();
 });
 
-function harness() {
+function harness(ownedTeam?: Team) {
 	const sent: TeamEvent[] = [];
 	const diagnostics: MentionScanDiagnostic[] = [];
-	const team = new Team(
-		'bun',
-		'cli.ts',
-		(event) => sent.push(event),
-		() => {
-			throw new Error('Unexpected provider launch');
-		},
-	);
+	const team =
+		ownedTeam ??
+		new Team(
+			'bun',
+			'cli.ts',
+			(event) => sent.push(event),
+			() => {
+				throw new Error('Unexpected provider launch');
+			},
+		);
 	let halted = false;
 	let canSend = true;
 	const timers = createTeamTimers({
@@ -83,13 +89,15 @@ test('mention polling persists each event cursor and recovers only once', async 
 		const firstScan = h.diagnostics[0];
 		if (firstScan?.kind !== 'scan') throw new Error('Missing first scan diagnostic');
 		expect(firstScan.outcome).toBe('complete');
-		expect(firstScan.rest?.ownerCount).toBe(2);
-		expect(firstScan.rest?.slowestOwners.map((owner) => owner.name).sort()).toEqual([
+		await h.timers.scanRest();
+		const restScan = h.diagnostics.find((record) => record.kind === 'rest-scan');
+		expect(restScan?.rest?.ownerCount).toBe(2);
+		expect(restScan?.rest?.slowestOwners.map((owner) => owner.name).sort()).toEqual([
 			'alpha',
 			'beta',
 		]);
-		expect(firstScan.rest?.slowestOwners).toHaveLength(2);
-		const firstOwner = firstScan.rest?.slowestOwners[0];
+		expect(restScan?.rest?.slowestOwners).toHaveLength(2);
+		const firstOwner = restScan?.rest?.slowestOwners[0];
 		expect(firstOwner?.outcome).toBe('unchanged');
 		expect(Number.isFinite(firstOwner?.durationMs)).toBe(true);
 		expect(Number.isFinite(firstOwner?.wakeMs)).toBe(true);
@@ -99,7 +107,6 @@ test('mention polling persists each event cursor and recovers only once', async 
 			'hibernation',
 			'communication',
 			'schedules',
-			'rest',
 			'recovery',
 			'events',
 			'settings',
@@ -226,3 +233,53 @@ test('roster and Board polling deduplicate changes and respect readiness and hal
 		await h.timers.stop();
 	}
 });
+
+test('Room and another owner progress while a claimed rest resume is still starting', async () => {
+	const h = harness(stopHarness().team);
+	for (const name of ['alpha', 'beta']) {
+		expect((await fixture.run(['--rest', 'ready'], name)).code).toBe(0);
+		const state = await readRest(name);
+		if (!state) throw new Error('Missing fixture rest confirmation');
+		await writeFile(
+			join(fixture.records, 'runtime', name, 'rest.json'),
+			JSON.stringify({ ...state, mode: 'stopped' }),
+		);
+	}
+	await appendLocalEvent({
+		sender: { kind: 'user', id: 'operator' },
+		text: '@alpha @beta Fixture addressed work',
+		replyTo: null,
+		source: 'local',
+	});
+	const alphaClaimed = Promise.withResolvers<undefined>();
+	const resumeAlpha = Promise.withResolvers<undefined>();
+	const start = h.team.start.bind(h.team);
+	const started = spyOn(h.team, 'start').mockImplementation(async (name, select, reason) => {
+		if (name === 'alpha' && reason === 'rest-work') {
+			alphaClaimed.resolve(undefined);
+			await resumeAlpha.promise;
+		}
+		await start(name, select, reason);
+	});
+	const rest = h.timers.scanRest();
+	try {
+		await alphaClaimed.promise;
+		await h.timers.scanRest();
+		await h.timers.scanMentions();
+		expect(await initialMentionCursor()).toBe(1);
+		expect((await readRest('alpha'))?.mode).toBe('waking');
+		for (let attempt = 0; attempt < 100; attempt++) {
+			if ((await readRest('beta'))?.mode === 'awake') break;
+			await Bun.sleep(10);
+		}
+		expect((await readRest('beta'))?.mode).toBe('awake');
+		expect(started.mock.calls.filter(([name]) => name === 'alpha')).toHaveLength(1);
+	} finally {
+		resumeAlpha.resolve(undefined);
+		await rest;
+		started.mockRestore();
+		await h.timers.stop();
+	}
+	expect((await readRest('alpha'))?.mode).toBe('awake');
+	expect(h.diagnostics.find((record) => record.kind === 'rest-scan')?.skippedTicks).toBe(1);
+}, 15000);

@@ -1,5 +1,7 @@
 import { join } from 'node:path';
 
+import type { LocalEvent } from './local-room.ts';
+
 import { readActivity } from './agent-activity.ts';
 import { readBoard } from './board.ts';
 import { catchUpPending } from './checkpoint-skip-progress.ts';
@@ -17,12 +19,53 @@ import { restSchedules } from './schedules.ts';
 export interface RestEvidenceTiming {
 	boardMs?: number;
 	roomMs?: number;
+	roomReads?: number;
 	mailMs?: number;
 	headerMs?: number;
 	headerReads?: number;
 	activityMs?: number;
 	scheduleMs?: number;
 	catchUpMs?: number;
+}
+
+export type RestRoomRead = typeof cachedLocalEvents;
+
+const authorsByHistory = new WeakMap<readonly LocalEvent[], ReadonlyMap<number, string>>();
+
+function firstAddressed(
+	history: readonly LocalEvent[],
+	after: number,
+	name: string,
+	stopped: boolean,
+): LocalEvent | undefined {
+	if (!history.length || (history.at(-1)?.id ?? 0) <= after) return;
+	let authors = authorsByHistory.get(history);
+	if (!authors) {
+		const index = new Map<number, string>();
+		for (const { id, sender } of history) if (sender.kind === 'agent') index.set(id, sender.id);
+		authors = index;
+		authorsByHistory.set(history, authors);
+	}
+	// A retained Room history may have gaps in its stable IDs.
+	let low = 0;
+	let high = history.length;
+	while (low < high) {
+		const middle = low + Math.floor((high - low) / 2);
+		if ((history[middle]?.id ?? 0) <= after) low = middle + 1;
+		else high = middle;
+	}
+	const lookup = authors;
+	const own = { has: (id: number) => lookup.get(id) === name };
+	for (let index = low; index < history.length; index++) {
+		const event = history[index];
+		if (
+			event &&
+			!(event.sender.kind === 'agent' && event.sender.id === name) &&
+			roomWorkAddresses(event, name, own, stopped)
+		)
+			return event;
+	}
+	return undefined;
 }
 
 const READ_MARKER_BATCH = 32;
@@ -55,12 +98,15 @@ export async function restEvidence(
 	stopped = false,
 	waitingScheduleIds?: string[],
 	timing?: RestEvidenceTiming,
+	readRoom?: RestRoomRead,
 ) {
 	let started = timing ? performance.now() : 0;
-	const mark = (stage: Exclude<keyof RestEvidenceTiming, 'headerReads' | 'headerMs'>): void => {
+	const mark = (
+		stage: Exclude<keyof RestEvidenceTiming, 'headerReads' | 'headerMs' | 'roomReads'>,
+	): void => {
 		if (!timing) return;
 		const now = performance.now();
-		timing[stage] = Math.round(now - started);
+		timing[stage] = (timing[stage] ?? 0) + Math.round(now - started);
 		started = now;
 	};
 	const cards = (await readBoard()).items.filter((item) => item.owner === name && !item.archived);
@@ -69,19 +115,10 @@ export async function restEvidence(
 		decisions: (await ownHolds(name)).map((hold) => [hold.id, hold.decision]),
 	});
 	mark('boardMs');
-	const history = await cachedLocalEvents();
-	const own = new Set(
-		history
-			.filter((event) => event.sender.kind === 'agent' && event.sender.id === name)
-			.map((event) => event.id),
-	);
+	if (timing && !readRoom) timing.roomReads = (timing.roomReads ?? 0) + 1;
+	const history = await (readRoom ?? cachedLocalEvents)();
 	const after = since ?? roomCursor((await optionalText(localCursorPath(name))) ?? '0');
-	const addressed = history.find(
-		(event) =>
-			event.id > after &&
-			!(event.sender.kind === 'agent' && event.sender.id === name) &&
-			roomWorkAddresses(event, name, own, stopped),
-	);
+	const addressed = firstAddressed(history, after, name, stopped);
 	mark('roomMs');
 	let headerMs = 0;
 	let headerReads = 0;

@@ -90,7 +90,7 @@ function addressedToStopped(
 export function roomWorkAddresses(
 	event: WakeEvent,
 	name: string,
-	ownIds: ReadonlySet<number>,
+	ownIds: Pick<ReadonlySet<number>, 'has'>,
 	stopped = false,
 ): boolean {
 	return (

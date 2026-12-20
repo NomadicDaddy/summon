@@ -1,10 +1,12 @@
 import type { CommunicationSendTiming } from '../communication-gate.ts';
+import type { RestRoomRead } from '../rest-evidence.ts';
 import type { RestRefreshTiming, RestScanCache } from '../rest.ts';
 import type { Team } from './team.ts';
 
 import { automaticInterruptionsPaused } from '../automatic-interruptions.ts';
 import { communicationState } from '../communication-state.ts';
 import { isHibernated } from '../hibernation.ts';
+import { cachedLocalEvents } from '../local-room.ts';
 import { LockBusyError } from '../mail-files.ts';
 import { sendMessage } from '../mailbox.ts';
 import { processAlive } from '../process-owner.ts';
@@ -52,7 +54,10 @@ function timeWakeStep<T>(
 	});
 }
 
+const REST_OWNER_WORKERS = 4;
+
 export interface RestScanDiagnostic {
+	sharedRoomReads: number;
 	stopRequestsMs: number;
 	listOwnersMs: number;
 	ownerCount: number;
@@ -76,6 +81,7 @@ export async function tickRest(
 ): Promise<void> {
 	if (team.closing || (await communicationState()).paused) return;
 	const diagnostic: RestScanDiagnostic = {
+		sharedRoomReads: 0,
 		stopRequestsMs: 0,
 		listOwnersMs: 0,
 		ownerCount: 0,
@@ -83,6 +89,14 @@ export async function tickRest(
 		slowestOwners: [],
 	};
 	const owners: RestScanDiagnostic['slowestOwners'] = [];
+	let room: ReturnType<RestRoomRead> | undefined;
+	const readRoom: RestRoomRead = () => {
+		if (!room) {
+			diagnostic.sharedRoomReads++;
+			room = cachedLocalEvents();
+		}
+		return room;
+	};
 	try {
 		const stopStarted = performance.now();
 		try {
@@ -110,7 +124,7 @@ export async function tickRest(
 		const names = await listAgentSlugs();
 		diagnostic.listOwnersMs = Math.round(performance.now() - listStarted);
 		diagnostic.ownerCount = names.length;
-		for (const name of names) {
+		const checkOwner = async (name: string): Promise<void> => {
 			const ownerStarted = performance.now();
 			const wakeChecks: RestWakeTiming | undefined = onDiagnostic
 				? { evidence: {} }
@@ -122,7 +136,7 @@ export async function tickRest(
 			try {
 				const wakeStarted = performance.now();
 				try {
-					if (await tickRestOwner(team, name, wakeChecks)) {
+					if (await tickRestOwner(team, name, readRoom, wakeChecks)) {
 						outcome = 'woken';
 						await timeWakeStep(wakeChecks, 'clearWakeErrorMs', () =>
 							clearWakeError(`${name} rest wake`, name),
@@ -162,9 +176,16 @@ export async function tickRest(
 					outcome,
 				});
 			}
-		}
-		if (failures.length)
-			throw new AggregateError(failures, 'Could not retain rest wake errors.');
+		};
+		const queue = names.values();
+		const workers = await Promise.allSettled(
+			Array.from({ length: Math.min(names.length, REST_OWNER_WORKERS) }, async () => {
+				for (const name of queue) await checkOwner(name);
+			}),
+		);
+		for (const worker of workers)
+			if (worker.status === 'rejected') failures.push(worker.reason);
+		if (failures.length) throw new AggregateError(failures, 'Rest owner scans failed.');
 	} finally {
 		owners.sort(
 			(left, right) =>
@@ -182,7 +203,13 @@ export async function tickRest(
 	}
 }
 
-async function tickRestOwner(team: Team, name: string, timing?: RestWakeTiming): Promise<boolean> {
+async function tickRestOwner(
+	team: Team,
+	name: string,
+	readRoom: RestRoomRead,
+	timing?: RestWakeTiming,
+): Promise<boolean> {
+	if (team.closing || (await communicationState()).paused) return false;
 	let started = timing ? performance.now() : 0;
 	const mark = (stage: 'hibernationMs' | 'interruptionsMs' | 'nudgeMs' | 'refreshMs'): void => {
 		if (!timing) return;
@@ -199,7 +226,7 @@ async function tickRestOwner(team: Team, name: string, timing?: RestWakeTiming):
 	const hibernated = await isHibernated(name);
 	mark('hibernationMs');
 	if (hibernated) return false;
-	const state = await refreshRest(name, timing);
+	const state = await refreshRest(name, timing, readRoom);
 	mark('refreshMs');
 	if (state?.mode === 'waking' && !processAlive(state.wakePid ?? 0)) {
 		await timeWakeStep(timing, 'failureFinishMs', () =>

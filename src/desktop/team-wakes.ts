@@ -51,7 +51,7 @@ async function wakeTarget(
 	event: LocalEvent,
 	cache?: RestScanCache,
 ): Promise<boolean> {
-	if (await restSuppressed(slug, cache, event.id)) return false;
+	if (await restSuppressed(slug, cache, event.id, true)) return false;
 	const record = await loadAgent(slug);
 	const session = team.sessions.get(slug);
 	if (record?.hibernation?.active) {
@@ -94,9 +94,9 @@ export async function flushTeamMentionWakes(team: Team, cache?: RestScanCache): 
 }
 
 async function flushTarget(slug: string, cache?: RestScanCache): Promise<boolean> {
-	if (await automaticNoticeSuppressed(slug, cache)) return false;
 	const pending = await readPendingMentionWake(slug);
-	if (!pending || pending.through === 0) return false;
+	if (!pending || pending.through === 0 || (await automaticNoticeSuppressed(slug, cache)))
+		return false;
 	const cursor = roomCursor((await optionalText(localCursorPath(slug))) ?? '0');
 	if (cursor >= pending.through) {
 		await clearMentionWake(slug, cursor);

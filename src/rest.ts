@@ -3,10 +3,11 @@ import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 
-import type { RestEvidenceTiming } from './rest-evidence.ts';
+import type { RestEvidenceTiming, RestRoomRead } from './rest-evidence.ts';
 import type { Provider } from './store.ts';
 
 import { readActivity, setOwnActivity } from './agent-activity.ts';
+import { communicationState } from './communication-state.ts';
 import { headDownView } from './head-down-model.ts';
 import { isHibernated } from './hibernation.ts';
 import {
@@ -103,6 +104,7 @@ function refreshableRest(state: RestState | undefined): state is RestState {
 export async function refreshRest(
 	name: string,
 	timing?: RestRefreshTiming,
+	readRoom?: RestRoomRead,
 ): Promise<RestState | undefined> {
 	ownMailbox(name);
 	let started = timing ? performance.now() : 0;
@@ -133,7 +135,10 @@ export async function refreshRest(
 	mark('snapshotMs');
 	const state = observed.state;
 	if (!refreshableRest(state)) return state;
-	const next = await refreshedState(name, state, timing?.evidence);
+	let next = await refreshedState(name, state, timing?.evidence, readRoom);
+	// Shared evidence can avoid redundant observations, but cannot authorize a wake.
+	if (readRoom && next !== state && next.mode === 'wake-requested')
+		next = await refreshedState(name, state, timing?.evidence);
 	mark('evidenceMs');
 	const result = await locked(`${path(name)}.lock`, async () => {
 		const current = await readRest(name);
@@ -188,6 +193,7 @@ async function refreshedState(
 	name: string,
 	state: RestState,
 	timing?: RestEvidenceTiming,
+	readRoom?: RestRoomRead,
 ): Promise<RestState> {
 	const endedRest = await restEndedByHeadDown(name, state);
 	if (endedRest) return endedRest;
@@ -202,6 +208,7 @@ async function refreshedState(
 		state.mode === 'stopped',
 		state.waitingScheduleIds,
 		timing,
+		readRoom,
 	);
 	if (evidence.nonce !== state.nonce)
 		return {
@@ -248,11 +255,18 @@ export async function restSuppressed(
 	name: string,
 	cache?: RestScanCache,
 	eventId?: number,
+	forMentionStart = false,
 ): Promise<boolean> {
 	try {
 		// Permission to send must serialize with confirmation; a polling snapshot is insufficient.
 		const state = await refreshLockedRest(name, cache, eventId);
-		return state?.mode === 'ready' || state?.mode === 'stopped';
+		return (
+			state?.mode === 'ready' ||
+			state?.mode === 'stopped' ||
+			(forMentionStart &&
+				state?.resume === true &&
+				(state.mode === 'wake-requested' || state.mode === 'waking'))
+		);
 	} catch (error: unknown) {
 		// A concurrent confirmation/stop must settle before an automatic notice can proceed.
 		if (error instanceof LockBusyError) return true;
@@ -413,7 +427,12 @@ export async function claimRestWake(name: string, id: string): Promise<RestState
 	operatorOnly();
 	return locked(`${path(name)}.lock`, async () => {
 		const state = await readRest(name);
-		if (state?.mode !== 'wake-requested' || state.id !== id || (await isHibernated(name)))
+		if (
+			state?.mode !== 'wake-requested' ||
+			state.id !== id ||
+			(await communicationState()).paused ||
+			(await isHibernated(name))
+		)
 			return;
 		const endedRest = await restEndedByHeadDown(name, state);
 		if (endedRest) {
