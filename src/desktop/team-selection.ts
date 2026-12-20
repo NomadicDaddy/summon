@@ -1,20 +1,17 @@
-import type { TeamEvent, TeamSnapshot } from './types.ts';
-
 import { loadAgent, slugFor } from '../store.ts';
 
 interface SelectionTeam {
 	selected: string;
 	sessions: ReadonlyMap<string, { agent: { status: string } }>;
-	snapshot: () => Promise<TeamSnapshot>;
+	publish: (current: () => boolean) => Promise<void>;
 }
 
 /** Lookup and snapshot completion must not undo a newer operator selection. */
 export function teamSelection(
 	team: SelectionTeam,
-	emit: (event: TeamEvent) => void,
-): (name: string) => Promise<void> {
+): (name: string, publish?: boolean) => Promise<void> {
 	let latest = 0;
-	return async (name) => {
+	return async (name, publish = true) => {
 		const slug = slugFor(name);
 		const request = ++latest;
 		const exists =
@@ -22,8 +19,6 @@ export function teamSelection(
 		if (request !== latest) return;
 		if (!exists) throw new Error('Agent no longer exists.');
 		team.selected = slug;
-		const value = await team.snapshot();
-		if (request === latest && value.selected === slug && team.selected === slug)
-			emit({ type: 'snapshot', value });
+		if (publish) await team.publish(() => request === latest);
 	};
 }

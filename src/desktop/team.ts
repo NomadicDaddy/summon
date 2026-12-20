@@ -76,7 +76,9 @@ export class Team {
 	private readonly stopping = new Map<string, Promise<StopOutcome>>();
 	private readonly reported = new Set<string>();
 	private readonly dimensions = new Map<string, { cols: number; rows: number }>();
-	private readonly selectMember = teamSelection(this, (event) => this.emit(event));
+	private readonly selectMember = teamSelection(this);
+	private snapshotRequest = 0;
+	private publishedSnapshot = 0;
 	private readonly codexClusters = codexExitClusters(
 		(cluster) =>
 			reportCodexExitCluster(cluster, (message) =>
@@ -133,9 +135,17 @@ export class Team {
 		);
 	}
 
-	async publish(): Promise<void> {
+	async publish(current?: () => boolean): Promise<void> {
+		const request = ++this.snapshotRequest;
 		const value = await this.snapshot();
-		if (value.selected === this.selected) this.emit({ type: 'snapshot', value });
+		if (
+			request > this.publishedSnapshot &&
+			value.selected === this.selected &&
+			(current?.() ?? true)
+		) {
+			this.publishedSnapshot = request;
+			this.emit({ type: 'snapshot', value });
+		}
 	}
 
 	async select(name: string): Promise<void> {
@@ -181,12 +191,17 @@ export class Team {
 		const reservation = Promise.withResolvers<undefined>();
 		this.starting.set(slug, reservation.promise);
 		try {
-			if (select) await this.select(slug);
+			if (select) await this.selectMember(slug, false);
 			else if (!(await loadAgent(slug))) throw new Error('Agent no longer exists.');
 			await this.stopping.get(slug);
 			this.ensureOpen();
-			if (this.sessions.get(slug)?.agent.status === 'running') return;
-			if (await isAgentRunning(slug)) return;
+			if (
+				this.sessions.get(slug)?.agent.status === 'running' ||
+				(await isAgentRunning(slug))
+			) {
+				if (select) await this.publish();
+				return;
+			}
 			const record = await loadAgent(slug);
 			if (!record) throw new Error('Agent no longer exists.');
 			const env = sessionStorageEnvironment(childEnvironment());
@@ -246,6 +261,8 @@ export class Team {
 				...(recovery ? { codexRecovered: true } : {}),
 			};
 			this.sessions.set(slug, session);
+			// Earlier projections may still describe the seat before this launch.
+			this.publishedSnapshot = this.snapshotRequest;
 			if (recovery)
 				session.stopCodexRecoveryHoldAlarm = watchCodexRecoveryHold(
 					this,
@@ -258,8 +275,9 @@ export class Team {
 			pty.onExit(({ exitCode }) => {
 				this.ended(slug, session, exitCode);
 			});
+			if (select) void this.publish().catch((error: unknown) => this.error(error, slug));
 			await recorded;
-			await this.publish();
+			if (!select) await this.publish();
 		} finally {
 			this.starting.delete(slug);
 			reservation.resolve(undefined);

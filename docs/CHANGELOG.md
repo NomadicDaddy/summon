@@ -51,6 +51,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Fixed
 
+- Start and Resume in the Team Window can launch the selected seat while the full roster refreshes.
+
 - The Windows x64 Electron installer identifies a missing Visual C++ runtime before extraction
   and links to the Microsoft download. The installation guide lists the external prerequisite.
 

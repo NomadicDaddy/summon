@@ -18,16 +18,21 @@ afterEach(async () => {
 	await fixture.dispose();
 });
 
-function harness(running: string[] = []) {
+function harness(running: string[] = [], allowLaunch = false) {
 	const events: TeamEvent[] = [];
-	const team = new Team(
-		'bun',
-		'cli.ts',
-		(event) => events.push(event),
-		() => {
-			throw new Error('Unexpected provider launch');
-		},
-	);
+	const terminal = {
+		pid: 1,
+		onData: () => ({ dispose: () => {} }),
+		onExit: () => ({ dispose: () => {} }),
+		write: () => {},
+		resize: () => {},
+		kill: () => {},
+	};
+	const spawn = mock(() => {
+		if (!allowLaunch) throw new Error('Unexpected provider launch');
+		return terminal;
+	});
+	const team = new Team('bun', 'cli.ts', (event) => events.push(event), spawn);
 	for (const slug of running)
 		team.sessions.set(slug, {
 			launch: { nonce: 'fixture', since: new Date().toISOString() },
@@ -39,14 +44,7 @@ function harness(running: string[] = []) {
 				cwd: fixture.root,
 				status: 'running',
 			},
-			pty: {
-				pid: 1,
-				onData: () => ({ dispose: () => {} }),
-				onExit: () => ({ dispose: () => {} }),
-				write: () => {},
-				resize: () => {},
-				kill: () => {},
-			},
+			pty: terminal,
 			previousActivityNonce: undefined,
 			terminalNotices: false,
 		});
@@ -56,6 +54,7 @@ function harness(running: string[] = []) {
 	return {
 		team,
 		snapshot,
+		spawn,
 		selections: () =>
 			events.flatMap((event) => (event.type === 'snapshot' ? [event.value.selected] : [])),
 	};
@@ -145,4 +144,53 @@ test('a stale missing-member lookup cannot report an error after a valid newer c
 	expect(await older).toBeUndefined();
 	expect(h.team.selected).toBe('beta');
 	expect(h.selections()).toEqual(['beta']);
+});
+
+test('Start registers one launch without waiting for roster publication', async () => {
+	const h = harness([], true);
+	const pendingRoster = deferred();
+	h.snapshot.mockImplementationOnce(() => pendingRoster.promise);
+	const start = Promise.all([h.team.start('alpha'), h.team.start('alpha')]);
+	try {
+		const settled = await Promise.race([
+			start.then(() => true),
+			Bun.sleep(1500).then(() => false),
+		]);
+		expect(settled).toBe(true);
+		expect(h.spawn).toHaveBeenCalledTimes(1);
+		expect(h.snapshot).toHaveBeenCalledTimes(1);
+		expect(h.team.sessions.get('alpha')?.agent.status).toBe('running');
+		expect(h.selections()).toEqual([]);
+	} finally {
+		pendingRoster.resolve({ agents: [], selected: 'alpha' });
+		await start;
+	}
+	expect(h.selections()).toEqual(['alpha']);
+});
+
+test('a roster started before launch cannot overwrite the post-launch roster for the same seat', async () => {
+	const h = harness([], true);
+	h.team.selected = 'alpha';
+	const older = deferred();
+	h.snapshot.mockImplementationOnce(() => older.promise);
+	const publish = h.team.publish();
+	try {
+		await h.team.start('alpha');
+		expect(h.spawn).toHaveBeenCalledTimes(1);
+		expect(h.selections()).toEqual(['alpha']);
+	} finally {
+		older.resolve({ agents: [], selected: 'alpha' });
+		await publish;
+	}
+	expect(h.selections()).toEqual(['alpha']);
+});
+
+test('a failed post-launch roster does not fail Start', async () => {
+	const h = harness([], true);
+	h.snapshot.mockRejectedValueOnce(new Error('Roster unavailable'));
+	await h.team.start('alpha');
+	expect(h.team.sessions.get('alpha')?.agent.status).toBe('running');
+	expect(h.spawn).toHaveBeenCalledTimes(1);
+	await h.team.publish();
+	expect(h.selections()).toEqual(['alpha']);
 });
