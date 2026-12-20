@@ -52,7 +52,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 ### Fixed
 
 - The Team Window continues checking the Room for addressed messages while a resting seat
-  is resuming.
+  is resuming. If an automatic resume fails, the Team Window asks you to inspect and start
+  the seat manually. Unread Room messages remain available.
 - The Team Window’s Summon and Resume actions launch a seat while the full roster refreshes.
 
 - The Windows x64 Electron installer identifies a missing Visual C++ runtime before extraction
