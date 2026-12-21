@@ -237,8 +237,9 @@ trust model as summon: agents must not tamper with it or remove their identity t
 When a named session starts a separate tool or service, launch it with
 `summon --unowned -- <executable> [arguments...]`. Summon removes every environment variable
 whose name starts with `SUMMON_`, regardless of case, before starting the command. Other
-environment settings, the current directory, standard streams and the child's exit code are
-preserved. Descendants inherit the scrubbed environment. For example, from either PowerShell or
+environment settings and the current directory are preserved. The child inherits the caller's
+standard streams, and Summon waits for the child to exit and returns its exit code. Descendants
+inherit the scrubbed environment. For example, from either PowerShell or
 a POSIX shell, `summon --unowned -- bun run dev` starts a development server without carrying
 the caller's agent name, launch nonce or Claude turn credentials into that server.
 
@@ -246,7 +247,7 @@ Named-session CLI commands compare their nonce with the current activity record 
 command. Room posts and mail publications compare it again under the activity lock used by launch
 replacement, so an in-flight command cannot publish after its launch is replaced. A replaced launch
 is refused. This is a cooperative session boundary, not operating-system
-isolation: the launcher does not grant permission for the detached tool, and local processes with
+isolation: the launcher does not grant permission for the tool, and local processes with
 the same filesystem access can still modify their own environment or invoke Summon independently.
 
 The bundled `summon-who` skill reports registered agents' observed session presence without launching
