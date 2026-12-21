@@ -54,6 +54,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Fixed
 
+- Mail acknowledgement reports the original inbox link error when neither an inbox message nor
+  an archived copy exists.
+
 - The Team Window continues checking the Room for addressed messages while a resting seat
   is resuming. If an automatic resume fails, the Team Window asks you to inspect and start
   the seat manually. Unread Room messages remain available.

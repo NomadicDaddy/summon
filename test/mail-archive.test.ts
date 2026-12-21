@@ -112,11 +112,12 @@ test('a crash after linking converges without replacing the linked archive', asy
 	expect(await readdir(join(fixture.records, 'mailboxes', 'beta', 'inbox'))).toEqual([]);
 });
 
-test('a message absent from both folders still fails', async () => {
-	expect(
-		await acknowledgeMessage('beta', randomUUID()).catch((error: unknown) => error),
-	).toMatchObject({
+test('a message absent from both folders reports the original link error', async () => {
+	const id = randomUUID();
+	expect(await acknowledgeMessage('beta', id).catch((error: unknown) => error)).toMatchObject({
 		code: 'ENOENT',
+		syscall: 'link',
+		path: path('inbox', id),
 	});
 });
 

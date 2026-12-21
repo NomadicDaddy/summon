@@ -39,7 +39,7 @@ export async function archiveMessage(root: string, id: string): Promise<void> {
 		} catch (error: unknown) {
 			if (missing(error)) {
 				// A previous acknowledgement may already have removed the inbox name.
-				await readFile(archive);
+				if ((await optionalText(archive)) === undefined) throw error;
 				return;
 			}
 			if (errorCode(error) !== 'EEXIST') throw error;
