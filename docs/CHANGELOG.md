@@ -4,6 +4,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ## [Unreleased]
 
+## [1.3.10] - 2026-12-23
+
 - The Board warns when 100 slots remain. The operator can preview retirement of completed
   cards, retain their comments and history, and free slots after verifying the rollout.
 
