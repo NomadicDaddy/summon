@@ -73,7 +73,8 @@ continues to block drain acknowledgement and quiet START while its recorded Wind
 If a commit hook's shell is killed, the checks it started can keep running. On Windows, Summon
 keeps that hook in flight until they exit, and also while it cannot read the process list: then it
 says it cannot verify the exit, and the command can be tried again. A check is found through the
-process the shell started for it, so one whose own parent has exited too is not seen. After an
+process the shell started for it, so one whose own parent has exited too is not seen. That includes
+every check when the `bun` on PATH is itself a shell script that hands over to Bun. After an
 interrupted commit, make sure its checks have exited before you rely on a quiet window.
 
 A delayed schedule keeps its cadence and its due time. It claims the occurrence through the
