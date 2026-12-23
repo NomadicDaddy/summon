@@ -15,7 +15,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - Summon checks team drains and quiet slots before new schedule claims and managed commit checks.
   `summon --admission status` explains waiting work and reports timing observations.
   The managed commit check requires the Smokestack pre-commit delivery with the early hook.
-  On Windows, a commit whose hook was killed still counts as running until its checks exit.
+  On Windows, a commit whose hook was killed still counts as running until its checks exit,
+  as long as Windows can still trace them to the hook.
 - `summon --schedule defer` moves a delivered run's due time for rest and wake decisions.
   The owner uses `--schedule request-deferral` and cites the operator's Room approval,
   or the operator can defer the run directly. When the new time
