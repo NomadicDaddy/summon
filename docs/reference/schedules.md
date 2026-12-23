@@ -70,6 +70,11 @@ was only one sample. The records contain seat, launch, work and window identifie
 If an enabled team loses its admission state, restore the recorded state before continuing.
 If a failed admission-state write leaves a finished schedule listed in flight, the entry
 continues to block drain acknowledgement and quiet START while its recorded Window process lives.
+If a commit hook's shell is killed, the checks it started can keep running. On Windows, Summon
+keeps that hook in flight until they exit, and also while it cannot read the process list: then it
+says it cannot verify the exit, and the command can be tried again. A check is found through the
+process the shell started for it, so one whose own parent has exited too is not seen. After an
+interrupted commit, make sure its checks have exited before you rely on a quiet window.
 
 A delayed schedule keeps its cadence and its due time. It claims the occurrence through the
 ordinary scheduler when the boundary clears. Git launched outside a Summon seat follows the

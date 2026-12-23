@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { readActivity, withActiveSeatWrite, withSeatActivityLock } from './agent-activity.ts';
 import { inspectHeadDown } from './head-down-model.ts';
+import { interruptedHooks } from './interrupted-hooks.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { currentAgent, operatorOnly } from './mail-identity.ts';
 import { processAlive } from './process-owner.ts';
@@ -102,11 +103,28 @@ function saveAdmission(state: AdmissionState): Promise<void> {
 	return atomicWrite(admissionPath(), JSON.stringify(stateSchema.parse(state)));
 }
 
+/** Work still in flight. A hook whose shell is gone counts until the checks it started exit. */
+async function stillInFlight(state: AdmissionState) {
+	const alive = new Set(
+		state.inFlight.filter(({ pid }) => processAlive(pid)).map(({ id }) => id),
+	);
+	const interrupted = await interruptedHooks(
+		state.inFlight.filter(({ id, kind }) => kind === 'hook' && !alive.has(id)),
+	);
+	return {
+		entries: state.inFlight.filter(({ id }) => alive.has(id) || interrupted.has(id)),
+		unverified: new Set(
+			[...interrupted].filter(([, seen]) => seen === 'unverified').map(([id]) => id),
+		),
+	};
+}
+
 export async function workAdmissionStatus() {
 	const state = await readAdmission();
+	const { entries } = await stillInFlight(state);
 	return {
 		...state,
-		inFlight: state.inFlight.filter((entry) => processAlive(entry.pid)),
+		inFlight: entries,
 		drainTimings: [...state.drains, ...(state.drain ? [state.drain] : [])].map((entry) => ({
 			id: entry.id,
 			requestToAcknowledgementMs:
@@ -128,14 +146,15 @@ export async function workAdmissionStatus() {
 	};
 }
 
-/** A sample counts only while the recorded boundary process is still observable. */
-function observeOverlap(state: AdmissionState): void {
-	state.inFlight = state.inFlight.filter((entry) => processAlive(entry.pid));
+/** A sample counts only while the recorded process, or a check it left behind, is observable. */
+async function observeOverlap(state: AdmissionState): Promise<Set<string>> {
+	const { entries, unverified } = await stillInFlight(state);
+	state.inFlight = entries;
 	const window = state.drain?.id ?? state.quiet?.id;
-	if (!window) return;
+	if (!window) return unverified;
 	const at = Date.now();
 	for (const entry of state.inFlight) {
-		if (entry.quiet === window) continue;
+		if (entry.quiet === window || unverified.has(entry.id)) continue;
 		const previous = state.overlaps.find(
 			(item) => item.window === window && item.work === entry.id,
 		);
@@ -149,6 +168,15 @@ function observeOverlap(state: AdmissionState): void {
 			});
 	}
 	state.overlaps = state.overlaps.slice(-128);
+	return unverified;
+}
+
+function inFlightError(state: AdmissionState, unverified: Set<string>): Error {
+	return new Error(
+		state.inFlight.every(({ id }) => unverified.has(id))
+			? "Cannot verify that an ended hook's checks have exited. Try again."
+			: 'Wait for in-flight work to reach its next boundary.',
+	);
 }
 
 async function quietManager(): Promise<void> {
@@ -199,7 +227,7 @@ export async function beginQuietWindow(seat: string, id: string, run: string) {
 			grantedAt: timing.grantedAt,
 		});
 		state.quiet = quiet;
-		observeOverlap(state);
+		await observeOverlap(state);
 		await atomicWrite(enabledPath(), '1\n');
 		await saveAdmission(state);
 		return { ...quiet, requestToGrantMs: quiet.grantedAt - quiet.requestedAt };
@@ -235,10 +263,10 @@ export async function startQuietWindow(id: string, leaseId: string) {
 			throw new Error('The exact quiet-window workload lease is required.');
 		if (quiet.start && quiet.start.lease !== leaseId)
 			throw new Error('A different lease has already started this quiet window.');
-		observeOverlap(state);
+		const unverified = await observeOverlap(state);
 		if (state.inFlight.length && !quiet.start) {
 			await saveAdmission(state);
-			throw new Error('Wait for in-flight work to reach its next boundary.');
+			throw inFlightError(state, unverified);
 		}
 		quiet.start ??= { lease: leaseId, at: Date.now() };
 		await saveAdmission(state);
@@ -256,7 +284,7 @@ export async function clearQuietWindow(id: string) {
 		if (slot?.lease) throw new Error('Settle the held slot lease before clearing quiet.');
 		if (quiet.start && !(await slotLeaseSettled(quiet.slot, quiet.start.lease)))
 			throw new Error('The quiet lease exit is not verified.');
-		observeOverlap(state);
+		await observeOverlap(state);
 		delete state.quiet;
 		state.quietWindows = [...state.quietWindows, quiet].slice(-128);
 		state.waiting = state.waiting.filter((entry) => entry.windowId !== id);
@@ -276,18 +304,18 @@ export async function changeTeamDrain(
 			if (state.drain) return state.drain;
 			const drain = { id: randomUUID(), requestedAt: Date.now() };
 			state.drain = drain;
-			observeOverlap(state);
+			await observeOverlap(state);
 			await atomicWrite(enabledPath(), '1\n');
 			await saveAdmission(state);
 			return drain;
 		}
 		const drain = state.drain;
 		if (!drain || drain.id !== id) throw new Error('No matching active team drain.');
-		observeOverlap(state);
+		const unverified = await observeOverlap(state);
 		if (action === 'ack') {
 			if (state.inFlight.length) {
 				await saveAdmission(state);
-				throw new Error('Wait for in-flight work to reach its next boundary.');
+				throw inFlightError(state, unverified);
 			}
 			drain.acknowledgedAt ??= Date.now();
 		} else {
@@ -356,7 +384,7 @@ export async function admitWork<T>(
 				await saveAdmission(state);
 			}
 			if (block) return finish(block);
-			observeOverlap(state);
+			await observeOverlap(state);
 			const running = randomUUID();
 			state.inFlight.push({
 				...identity,
@@ -384,7 +412,7 @@ export async function admitWork<T>(
 export async function finishAdmittedWork(id: string): Promise<void> {
 	await locked(`${admissionPath()}.lock`, async () => {
 		const state = await readAdmission();
-		observeOverlap(state);
+		await observeOverlap(state);
 		state.inFlight = state.inFlight.filter((entry) => entry.id !== id);
 		await saveAdmission(state);
 	});

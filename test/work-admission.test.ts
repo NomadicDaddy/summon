@@ -7,12 +7,13 @@ import { pathToFileURL } from 'node:url';
 import { initializeActivity } from '../src/agent-activity.ts';
 import { saveHeadDown, sessionHeartbeat } from '../src/head-down-model.ts';
 import { atomicWrite } from '../src/mail-files.ts';
+import { processAlive } from '../src/process-owner.ts';
 import { encodeScheduleState, storeScheduleState } from '../src/schedule-store.ts';
 import { createSchedule, dispatchSchedules, listSchedules } from '../src/schedules.ts';
 import { currentSlotRequest } from '../src/slot-grant.ts';
 import { withSlotLeaseLock } from '../src/slot-lease.ts';
 import { newRecord, saveAgent } from '../src/store.ts';
-import { changeTeamDrain, workAdmissionStatus } from '../src/work-admission.ts';
+import { changeTeamDrain, startQuietWindow, workAdmissionStatus } from '../src/work-admission.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
 const previous = process.env.SUMMON_HOME;
@@ -65,6 +66,17 @@ async function hookFixture() {
 		`import ${JSON.stringify(entry)};\n`,
 	);
 	await writeFile(
+		join(root, 'scripts/check.ts'),
+		[
+			"import { existsSync, writeFileSync } from 'node:fs';",
+			'const base = process.env.TEST_HOOK_CHECK;',
+			'writeFileSync(`${base}.pid`, String(process.pid));',
+			'const until = Date.now() + 20_000;',
+			'while (!existsSync(`${base}.release`) && Date.now() < until) await Bun.sleep(20);',
+			'',
+		].join('\n'),
+	);
+	await writeFile(
 		join(root, '.git/hooks/pre-commit'),
 		[
 			'#!/bin/sh',
@@ -73,6 +85,8 @@ async function hookFixture() {
 			'  : > "$TEST_HOOK_READY"',
 			'  while [ ! -f "$TEST_HOOK_RELEASE" ]; do sleep 0.02; done',
 			'fi',
+			// Like the delivered hook, runs its check from a subshell.
+			'if [ -n "${TEST_HOOK_CHECK:-}" ]; then (unset TEST_NONE && bun scripts/check.ts); fi',
 			'printf "checks began\\n"',
 			'',
 		].join('\n'),
@@ -207,7 +221,7 @@ test('a drain arriving during admission blocks the claim and the Git hook before
 	expect(JSON.stringify(status)).not.toContain('Fixture task');
 });
 
-test('quiet blocks before START and requires the exact current launch and lease', async () => {
+async function grantedQuiet() {
 	await saveAgent('steward', {
 		...newRecord('steward', fixture.root, 'claude'),
 		memberType: 'pm',
@@ -229,6 +243,11 @@ test('quiet blocks before START and requires the exact current launch and lease'
 		(await fixture.run(['--slot-grant', 'issue', 'alpha', request.id, 'A'], 'steward')).code,
 	).toBe(0);
 	const begin = ['--admission', 'quiet', 'begin', 'alpha', request.id, 'fixture-run'];
+	return { begin, request };
+}
+
+test('quiet blocks before START and requires the exact current launch and lease', async () => {
+	const { begin, request } = await grantedQuiet();
 	expect((await fixture.run(begin, 'beta')).code).toBe(1);
 	const hook = await hookFixture();
 	expect((await hook('alpha', { SUMMON_NONCE: 'stale' })).output).toContain('checks began');
@@ -306,3 +325,119 @@ test('quiet blocks before START and requires the exact current launch and lease'
 	expect((await workAdmissionStatus()).quietTimings[0]?.grantToStartMs).toBeGreaterThanOrEqual(0);
 	expect((await hook('beta')).output).toContain('checks began');
 });
+
+/** Admits a hook, waits until its check runs, then kills the hook's shell and leaves the check. */
+async function interruptHook(hook: Awaited<ReturnType<typeof hookFixture>>, seat: string) {
+	const base = join(fixture.root, `check-${seat}`);
+	const running = hook(seat, { TEST_HOOK_CHECK: base });
+	const until = Date.now() + 5_000;
+	while (!(await Bun.file(`${base}.pid`).exists()) && Date.now() < until) await Bun.sleep(20);
+	const check = Number(await readFile(`${base}.pid`, 'utf8'));
+	const shell = (await workAdmissionStatus()).inFlight.find((entry) => entry.seat === seat);
+	if (!shell) throw new Error('Fixture hook was not admitted.');
+	process.kill(shell.pid, 'SIGKILL');
+	while (processAlive(shell.pid) && Date.now() < until) await Bun.sleep(20);
+	expect(processAlive(shell.pid)).toBe(false);
+	expect(processAlive(check)).toBe(true);
+	return {
+		async finish() {
+			await writeFile(`${base}.release`, '');
+			await running;
+			const end = Date.now() + 5_000;
+			while (processAlive(check) && Date.now() < end) await Bun.sleep(20);
+			expect(processAlive(check)).toBe(false);
+		},
+	};
+}
+
+const inFlightSeats = async () =>
+	(await workAdmissionStatus()).inFlight.map((entry) => entry.seat).sort();
+const acknowledge = (id: string) =>
+	changeTeamDrain('ack', id).then(
+		() => 'acknowledged',
+		(error: unknown) => (error instanceof Error ? error.message : 'refused'),
+	);
+
+test.skipIf(process.platform !== 'win32')(
+	'a drain waits for the checks of every hook whose shell was killed',
+	async () => {
+		const hook = await hookFixture();
+		const alpha = await interruptHook(hook, 'alpha');
+		const beta = await interruptHook(hook, 'beta');
+		try {
+			const drain = await changeTeamDrain('begin');
+			expect(await inFlightSeats()).toEqual(['alpha', 'beta']);
+			expect(await acknowledge(drain.id)).toContain('in-flight');
+			await alpha.finish();
+			expect(await inFlightSeats()).toEqual(['beta']);
+			expect(await acknowledge(drain.id)).toContain('in-flight');
+			await beta.finish();
+			expect(await inFlightSeats()).toEqual([]);
+			expect(await acknowledge(drain.id)).toBe('acknowledged');
+		} finally {
+			await alpha.finish();
+			await beta.finish();
+		}
+	},
+	30_000,
+);
+
+test.skipIf(process.platform !== 'win32')(
+	'quiet START waits for the checks of a hook whose shell was killed',
+	async () => {
+		const hook = await hookFixture();
+		const interrupted = await interruptHook(hook, 'beta');
+		try {
+			const { begin, request } = await grantedQuiet();
+			expect((await fixture.run(begin, 'steward')).code).toBe(0);
+			const acquired = await fixture.run(
+				['--slot', 'acquire', 'A', 'fixture-run', pin],
+				'alpha',
+			);
+			const lease = JSON.parse(acquired.out) as { id: string };
+			// Called directly: the CLI harness lets no process list through.
+			const start = async () => {
+				process.env.SUMMON_AGENT = 'alpha';
+				process.env.SUMMON_NONCE = nonce;
+				try {
+					await startQuietWindow(request.id, lease.id);
+					return 'started';
+				} catch (error: unknown) {
+					return error instanceof Error ? error.message : 'refused';
+				} finally {
+					delete process.env.SUMMON_AGENT;
+					delete process.env.SUMMON_NONCE;
+				}
+			};
+			expect(await start()).toContain('in-flight');
+			await interrupted.finish();
+			expect(await start()).toBe('started');
+		} finally {
+			await interrupted.finish();
+		}
+	},
+	30_000,
+);
+
+test.skipIf(process.platform !== 'win32')(
+	'a process list that cannot be read keeps an ended hook until it can',
+	async () => {
+		const hook = await hookFixture();
+		expect((await hook('alpha')).output).toContain('checks began');
+		const path = process.env.PATH;
+		let drain: Awaited<ReturnType<typeof changeTeamDrain>>;
+		try {
+			process.env.PATH = '';
+			drain = await changeTeamDrain('begin');
+			expect(await inFlightSeats()).toEqual(['alpha']);
+			expect(await acknowledge(drain.id)).toContain('Cannot verify');
+			// Not seen running, so not counted as overlap either.
+			expect((await workAdmissionStatus()).overlaps).toEqual([]);
+		} finally {
+			process.env.PATH = path;
+		}
+		expect(await inFlightSeats()).toEqual([]);
+		expect(await acknowledge(drain.id)).toBe('acknowledged');
+	},
+	15_000,
+);
