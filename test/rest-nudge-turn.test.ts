@@ -60,7 +60,9 @@ async function harness(provider: Provider) {
 		() => {},
 		() => pty,
 	);
-	await team.start('alpha');
+	// Starting without selecting awaits the roster refresh before we bind a Codex thread.
+	// Otherwise that refresh can race the nudge and increment the same mock counter.
+	await team.start('alpha', false);
 	const session = team.sessions.get('alpha');
 	if (!session) throw new Error('Missing session');
 	const { nonce } = session.launch;
