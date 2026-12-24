@@ -258,6 +258,18 @@ stays held until settlement is recorded. Continue to get the grant from Steward 
 team's slot procedure. This version neither issues grants through `--slot` nor requires a lease
 for the existing grant workflow.
 
+On Windows, you can have Summon supervise a local `.exe` under the lease you acquired.
+
+```sh
+summon --slot run <A|B|C> <lease-id> --local-process-tree -- <executable> [args...]
+```
+
+Use this only when all work stays in the local Windows process tree. Summon releases the lease
+when it verifies that the program and its children have exited. If it cannot verify exit, the
+lease stays held. Check `summon --slot status` before trying again. For work delegated to WSL,
+Docker, services, scheduled tasks or other outside processes, use the manual release procedure
+above after verifying that all work has stopped.
+
 Ordinary messages remain unread. Direct session input still works. The goal replaces the roster status
 line while the existing activity dot retains its meaning. The heartbeat reports session liveness,
 not progress; an overdue heartbeat is visible without inventing a task deadline or stopping work.

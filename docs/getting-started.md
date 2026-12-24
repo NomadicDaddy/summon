@@ -8,6 +8,10 @@ surface; opening it inside a named teammate's session is refused. Windows is the
 Choose the Windows installer or a source checkout. Both use your separately installed provider
 CLI and its account; Summon does not sign in for you.
 
+On Windows x64, install the
+[Microsoft Visual C++ v14 Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe)
+before either installation. Setup does not check for this runtime.
+
 ### Windows installer
 
 Use the installer and matching SHA-256 from the
@@ -29,7 +33,7 @@ teammate** below.
 1. Install stable [Bun 1.4.3 or later](https://bun.com/docs/installation) and
    [PowerShell 7.6 or later](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows).
    Keep `bun.exe` and `pwsh.exe` on `PATH`. Windows PowerShell 5.1 and preview runtimes do not
-   satisfy these checks.
+   satisfy these checks. On Windows x64, install the Visual C++ runtime linked above before `bun install`.
 2. Install at least one supported provider CLI: `claude`, `codex`, `grok` or `kilo`. Complete
    its own sign-in and account setup in that CLI's terminal. A successful executable check does
    not establish account or model access.

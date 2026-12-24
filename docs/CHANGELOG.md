@@ -53,6 +53,7 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Changed
 
+- Updated Electron from 45.6.1 to 45.8.2 and the Model Context Protocol (MCP) SDK from 1.32.2 to 1.32.3.
 - When a saved Codex session exits before Summon startup completes, Summon reports the
   exit code and workspace root alongside the provider error.
 
@@ -66,8 +67,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   the seat manually. Unread Room messages remain available.
 - The Team Window’s Summon and Resume actions launch a seat while the full roster refreshes.
 
-- The Windows x64 Electron installer identifies a missing Visual C++ runtime before extraction
-  and links to the Microsoft download. The installation guide lists the external prerequisite.
+- On Windows x64, a source install checks for the Visual C++ runtime before extracting Electron
+  and links to the Microsoft download if it is missing. Summon Setup does not check for this runtime.
 
 - Wake delivery status evaluates every unresolved outcome for the current launch, even beyond
   the diagnostic page. Earlier launch outcomes remain available in their own diagnostics.

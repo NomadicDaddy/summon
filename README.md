@@ -9,6 +9,10 @@ Windows is the tested platform. Install [Bun 1.4.3 or later](https://bun.com/doc
 and at least one supported provider CLI separately. Sign in through that CLI. Summon does not
 install providers or manage their credentials.
 
+On Windows x64, install the
+[Microsoft Visual C++ v14 Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe)
+before running Setup or `bun install`. Setup does not check for this runtime.
+
 From a source checkout:
 
 ```sh
