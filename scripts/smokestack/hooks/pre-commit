@@ -3,10 +3,8 @@
 #
 # A repository's own .githooks/pre-commit-first runs before everything here. Of our checks,
 # leak-guard scans the staged index diff, so it is uncacheable-by-design and runs first as a
-# security gate. The static checks that follow are delegated to `smoke:qc:fast`, each repository's
-# own no-tests subset of smoke:qc — content-hash cached and ordered by ascending cost/failure rate
-# where the repository implements it that way, so a doomed commit fails on the cheapest failing
-# check first. The full smoke:qc (tests, builds, and the remaining static checks) still runs in CI.
+# security gate. Then comes the repository's own `smoke:qc:fast`, whatever that covers: each
+# repository decides what it runs and whether it is cached, and in some it is the whole gate.
 #
 # This hook depends on a script-name contract, not on any repository's internals: every repo that
 # installs it defines `smoke:qc:fast` and `check:licenses` in package.json (the manifest's
@@ -14,6 +12,11 @@
 # is free to implement them differently. That is what lets this file stay byte-identical while the
 # repositories diverge — a repo with no third-party inventory to verify may legitimately define
 # `check:licenses` as the license core alone.
+#
+# Both scripts are told which index the commit is made from in SMOKESTACK_COMMIT_INDEX, always a
+# full path: the index git gave this hook, or the checkout's own when it gave none. That is the one
+# way a step reads what the commit records, since git's own GIT_INDEX_FILE is cleared for it.
+# smokestack's docs/reference/groups.md says how a step may use it.
 #
 # Bypass with `git commit --no-verify` only for WIP/experimental commits
 # or confirmed false positives.
@@ -45,6 +48,9 @@ unset GITHOOK_BASH_RESOLVED
 # here and in the guards: under GIT_LITERAL_PATHSPECS the ':(icase).aidd' check below matches
 # nothing, so staged .aidd went through, and check-ignore refuses outright (Steward #80385).
 unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
+# A commit made inside another commit's checks inherits that commit's index, which no hook here may
+# read. It is set again below, for the gate scripts alone.
+unset SMOKESTACK_COMMIT_INDEX
 
 # From here on this runs under the bash the block above re-executed into. Plain shellcheck reads the
 # #!/bin/sh line and lints the whole file as POSIX sh, so each bash-only line below says so.
@@ -138,25 +144,39 @@ printf 'leak-guard: finished on %s\n' "$guard_tree" >"$guard_verdict" || { echo 
 # repository would otherwise record the committer instead of its fixture's author (commitwatch,
 # 2026-12-06). The leak guard above and the staged-file check below keep all of them, since both
 # read what this commit stages.
+#
+# In their place the gates get SMOKESTACK_COMMIT_INDEX. It is read before GIT_INDEX_FILE
+# is cleared, and on its own line, since a failure inside the parentheses would be lost. A step that
+# read the wrong index could pass what it should refuse, so an answer that is not a full path (a git
+# too old for --path-format prints the option back) stops the commit, but only when a gate is run.
 without_repo_env() {
+	commit_index="$(git rev-parse --path-format=absolute --git-path index)" || commit_index=''
+	case "$commit_index" in
+	/* | [A-Za-z]:/*) ;;
+	*)
+		echo "x pre-commit: git did not give the full path of this commit's index, so the commit was stopped." >&2
+		exit 1
+		;;
+	esac
 	# shellcheck disable=SC2046 # one variable name per word, which unset needs split
 	(unset $(git rev-parse --local-env-vars) GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE \
-		GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_COMMITTER_DATE && "$@")
+		GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_COMMITTER_DATE &&
+		export SMOKESTACK_COMMIT_INDEX="$commit_index" && "$@")
 }
 
-echo "pre-commit: qc (cached subset of smoke:qc)"
+echo "pre-commit: qc (bun run smoke:qc:fast)"
 without_repo_env bun run smoke:qc:fast
 
 # The license checks read bun.lock and the installed tree — the third-party inventory is generated
 # FROM the lockfile — so a dependency change can break them without touching a single source file.
-# check:licenses is not in the fast subset, so nothing local catches that; it has reached main more
-# than once and surfaced only in a later full smoke:qc. Gate it here, but only when a dependency
-# manifest is actually staged, so ordinary commits pay nothing for it.
+# Where a repository's fast gate leaves check:licenses out, nothing else local catches that; it has
+# reached main more than once and surfaced only in a later full smoke:qc. Gate it here, but only
+# when a dependency manifest is actually staged, so ordinary commits pay nothing for it.
 #
 # Read into a variable and matched in the shell, with no reader to be cut short: piped, a matching
 # `grep -q` could close the pipe early and git take SIGPIPE, which under `set -o pipefail` silently
 # skipped the check on exactly the commits that need it; given as a here-string, a list of about
-# 64 KiB never returned on Git Bash (leak-guard-large-diff-no-here-strings).
+# 64 KiB never returned on Git Bash (leak-guard-private-tier-warns criterion 11).
 staged_files=$(git diff --cached --name-only --diff-filter=ACMR)
 # shellcheck disable=SC3003 # bash, after the re-exec above
 case $'\n'"$staged_files"$'\n' in
@@ -173,7 +193,7 @@ esac
 # hook, git's index decides whether it may run: only 100755 counts, on every platform. It is
 # present when the index has it or the disk has anything at its path, a dangling link included,
 # and a present hook not tracked at 100755, or not a file on disk, is named and skipped, never
-# silently (record remediation-20261218-own-hooks-judge-executable-by-index-mode).
+# silently (pre-commit-runs-a-repository-first-hook criteria 8 and 9).
 own_hook=".githooks/$(basename "$0")"
 # Under set -e, a failed index read stops this hook and so the commit: the safe direction.
 own_entry=$(git ls-files --stage -- "$own_hook")
