@@ -52,6 +52,29 @@ opened only to read attributes or other metadata is not sharing-governed, so the
 can't see it, and such an observer does not keep an otherwise expired file. Summon does not claim
 to detect every open handle. macOS and Linux skip expiry and remove nothing.
 
+### Warning before kept scratch files expire
+
+A member can list the scratch files they still need in `scratch/<name>/KEEP.txt`: one
+`full path | reason` per line, with `#` for comments. **The list protects nothing.** Listed files, and
+the list itself, still expire after 30 days.
+
+On the same starts, before expiry runs, Summon reads every registered member's list and prints one
+line after the expiry line. It gives:
+
+- how many listed files expire within seven days, when the first one does, and whose they are
+- how many were already old enough to expire at that start. They may be gone, but expiry keeps files
+  that are in use, linked or changed
+- how many listed paths are missing or could not be checked
+
+If there is nothing to say, no line is printed. The paths stay on this computer, in
+`logs/scratch-keep-details.json` under the selected store. A folder's entry there covers every file
+inside it and gives the earliest expiry. The check doesn't follow links, stops after 10 seconds and
+says so if it didn't finish. It never copies, touches or exempts a file.
+
+To keep a file for longer, copy it to a lasting place outside scratch, such as the project's record
+folder. Compare `Get-FileHash` for both copies before you rely on the new one. Moving a file aside
+and back keeps its old modification time, so the next start can still remove it.
+
 ### Guarded cleanup by a named seat
 
 On Windows, `summon --cleanup <path>` accepts one absolute path beneath

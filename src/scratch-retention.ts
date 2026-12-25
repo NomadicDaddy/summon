@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { atomicWrite } from './mail-files.ts';
 import { applicationRoot } from './runtime-paths.ts';
+import { keptScratchLine } from './scratch-keep-check.ts';
 import { storageRoot } from './store.ts';
 
 /** Phillip #17706: anything in scratch older than 30 days goes at the operator's startup. */
@@ -279,5 +280,12 @@ export function expiryLine(report: ExpiryReport): string {
 /** The operator start paths only; a teammate's CLI call never purges other members' scratch. */
 export async function operatorScratchExpiry(startedAt = Date.now()): Promise<void> {
 	if (process.env.SUMMON_AGENT) return;
-	console.log(expiryLine(await expireScratch(storageRoot(), startedAt)));
+	const store = storageRoot();
+	// Only Windows expires scratch, so only Windows has something to warn about.
+	const kept =
+		process.platform === 'win32'
+			? await keptScratchLine(store, startedAt, SCRATCH_MAX_AGE_MS)
+			: undefined;
+	console.log(expiryLine(await expireScratch(store, startedAt)));
+	if (kept) console.log(kept);
 }

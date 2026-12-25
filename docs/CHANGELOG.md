@@ -9,6 +9,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - The Team Room's Bookmarks button shows how many messages are saved for the current team.
 - A Room message lists links to its direct replies, oldest first. The first five show, and a button
   shows the rest. A link jumps to the reply, loading its page when needed.
+- On Windows, opening the Team Window or running `summon all` warns when files listed in a member's
+  `KEEP.txt` will expire from scratch within seven days, and when a listed file is missing.
 
 ### Changed
 

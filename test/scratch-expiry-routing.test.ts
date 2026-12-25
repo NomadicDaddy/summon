@@ -16,8 +16,13 @@ winTest(
 			const stale = new Date(Date.now() - SCRATCH_MAX_AGE_MS - 86_400_000);
 			const sentinel = (root: string) => join(root, 'scratch', 'ada', 'old.txt');
 			const named = join(fixture.teams, 'team-member');
+			const details = (root: string) => join(root, 'logs', 'scratch-keep-details.json');
 			const plant = async () => {
-				for (const root of [fixture.records, named]) await file(sentinel(root), stale);
+				for (const root of [fixture.records, named]) {
+					await file(sentinel(root), stale);
+					const keep = join(root, 'scratch', 'member', 'KEEP.txt');
+					await file(keep, new Date(), `${sentinel(root)} | card 1\n`);
+				}
 			};
 			const env = { SUMMON_AGENT: '' };
 			await fixture.seed('claude');
@@ -33,6 +38,7 @@ winTest(
 				await fixture.invoke(args, env);
 				expect([args, existsSync(sentinel(fixture.records))]).toEqual([args, true]);
 				expect([args, existsSync(sentinel(named))]).toEqual([args, true]);
+				expect([args, existsSync(details(fixture.records))]).toEqual([args, false]);
 			}
 			for (const [args, selected, other] of [
 				[['--team'], fixture.records, named],
@@ -50,6 +56,12 @@ winTest(
 				expect(result.launches.length).toBeGreaterThan(0);
 				// Printed before anything the launch reports.
 				expect(lines.findIndex((line) => line.startsWith('Scratch expiry'))).toBe(0);
+				expect([args, existsSync(details(selected))]).toEqual([args, true]);
+				// Only the first store registers `member`, so only its list is read.
+				expect([args, lines[1]?.startsWith('KEEP.txt: 1 listed file was')]).toEqual([
+					args,
+					selected === fixture.records,
+				]);
 			}
 		} finally {
 			await fixture.dispose();
