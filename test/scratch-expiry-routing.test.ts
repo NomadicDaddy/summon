@@ -46,6 +46,7 @@ winTest(
 				[['all'], fixture.records, named],
 			] as const) {
 				await plant();
+				await file(details(selected), new Date(), 'out of date');
 				const result = await fixture.invoke([...args], env);
 				expect([args, result.code]).toEqual([args, 0]);
 				expect([args, existsSync(sentinel(selected))]).toEqual([args, false]);
@@ -56,8 +57,11 @@ winTest(
 				expect(result.launches.length).toBeGreaterThan(0);
 				// Printed before anything the launch reports.
 				expect(lines.findIndex((line) => line.startsWith('Scratch expiry'))).toBe(0);
-				expect([args, existsSync(details(selected))]).toEqual([args, true]);
-				// Only the first store registers `member`, so only its list is read.
+				// Only the first store registers `member`, so only its list is read and reported.
+				expect([args, existsSync(details(selected))]).toEqual([
+					args,
+					selected === fixture.records,
+				]);
 				expect([args, lines[1]?.startsWith('KEEP.txt: 1 listed file is')]).toEqual([
 					args,
 					selected === fixture.records,

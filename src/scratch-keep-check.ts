@@ -1,6 +1,6 @@
 import type { Stats } from 'node:fs';
 
-import { lstat, readdir, readFile } from 'node:fs/promises';
+import { lstat, readdir, readFile, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { atomicWrite } from './mail-files.ts';
@@ -260,6 +260,11 @@ export async function keptScratchLine(
 			maxAgeMs,
 		});
 		const detailsPath = resolve(store, 'logs', 'scratch-keep-details.json');
+		// A quiet check leaves no file: neither a new one, nor an older one that is out of date.
+		if (keepLine(report) === undefined) {
+			await rm(detailsPath, { force: true });
+			return undefined;
+		}
 		const saved = await atomicWrite(detailsPath, `${JSON.stringify(report)}\n`).then(
 			() => true,
 			() => false,

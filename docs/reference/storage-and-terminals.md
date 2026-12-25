@@ -66,7 +66,7 @@ line after the expiry line. It gives:
   use, linked, changed or read-only
 - how many listed paths are missing or could not be checked
 
-If there is nothing to say, no line is printed. The paths stay on this computer, in
+If there is nothing to say, no line is printed and no details are kept. The paths stay on this computer, in
 `logs/scratch-keep-details.json` under the selected store. A folder's entry there covers every file
 inside it and gives the earliest expiry. The check doesn't follow links, stops after 10 seconds and
 says so if it didn't finish. It never copies, touches or exempts a file.
