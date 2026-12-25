@@ -6,6 +6,13 @@ The build records its commit, dirty state and artifact
 fingerprint so test output remains identifiable. These actions do not authorize adoption,
 restarts, pushes, tags or publication.
 
+Both gates run through smokestack's runner, `scripts/smokestack/smokestack.ts`, and
+`scripts/smokestack/smokestack.json` lists their steps. Before the first step, the runner checks that
+the files smokestack delivers match `scripts/smokestack/smokestack.lock`; change those files in
+smokestack, never here. Both gates stop at the first step that fails and exit 1. Keep `resultFile`
+false and give no step a `cache` block: either one makes the runner write a file at the checkout's
+root, and an update command set up from Summon 1.3.10 or older would stop at it as a dirty checkout.
+
 File length is advisory. Extract code when a module mixes responsibilities, is difficult to
 reason about, or has a defect that a clearer boundary would prevent; a line count alone does
 not require a split. Formatting, types, lint and relevant tests remain the normal checks.

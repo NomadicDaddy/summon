@@ -85,4 +85,6 @@
 		"test/fixtures/team-terminal.ts",
 	],
 	"ignoreExportsUsedInFile": { "interface": true, "type": true },
+	// Delivered by smokestack and pinned by its lock. smokestack checks these exports itself.
+	"ignoreIssues": { "scripts/smokestack/lib/shared-core/*.ts": ["exports"] },
 }

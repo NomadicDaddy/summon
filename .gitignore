@@ -5,3 +5,5 @@
 AGENTS.md
 node_modules/
 dist/
+/.smokestack-result.json
+/.smokestack-result.json.*

@@ -4,6 +4,13 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ## [Unreleased]
 
+### Changed
+
+- `smoke:qc` and `smoke:qc:fast` run through smokestack's gate runner, with the same steps in the
+  same order, and still stop at the first step that fails. Before the first step, the runner checks
+  that the files smokestack delivers match their lock.
+- The leak guard and the push guards are updated to smokestack's current versions.
+
 ## [1.3.10] - 2026-12-23
 
 - The Board warns when 100 slots remain. The operator can preview retirement of completed
