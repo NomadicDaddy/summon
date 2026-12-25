@@ -145,9 +145,13 @@ export function setupRoomHistory(
 			.then((page) => {
 				if (page.events.length === 0 || page.nextBefore >= oldest)
 					throw new Error('Older Room history made no progress.');
-				const anchor = messages.firstElementChild;
-				const height = messages.scrollHeight;
-				for (const item of page.events) append(item, anchor);
+				const first = messages.firstElementChild;
+				const viewportTop = messages.getBoundingClientRect().top + messages.clientTop;
+				const anchor = [...messages.querySelectorAll('article.room-message')].find(
+					(message) => message.getBoundingClientRect().bottom > viewportTop,
+				);
+				const beforeTop = anchor?.getBoundingClientRect().top;
+				for (const item of page.events) append(item, first);
 				oldest = page.nextBefore;
 				moreOlder = page.more;
 				const renderedLast = renderedIds().at(-1);
@@ -155,8 +159,12 @@ export function setupRoomHistory(
 					last = renderedLast;
 					moreNewer = true;
 				}
-				messages.scrollTop += messages.scrollHeight - height;
 				redraw();
+				// Chromium may have already compensated, except at the very top of the list.
+				if (anchor && beforeTop !== undefined && messages.contains(anchor)) {
+					const shift = anchor.getBoundingClientRect().top - beforeTop;
+					if (Math.abs(shift) > 1) messages.scrollTop += shift;
+				}
 			})
 			.catch((cause: unknown) => {
 				report(`Older Room page unavailable: ${readableError(cause)}`);

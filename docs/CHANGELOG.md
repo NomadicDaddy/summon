@@ -15,6 +15,10 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   to use the new launcher and `bun run build:cli` after each source update. Commands use the
   current source when no matching bundle is available.
 
+### Fixed
+
+- Loading older Room messages keeps the reader's place in the conversation.
+
 ## [1.3.10] - 2026-12-23
 
 - The Board warns when 100 slots remain. The operator can preview retirement of completed

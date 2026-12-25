@@ -122,8 +122,35 @@ void app.whenReady().then(async () => {
 				}
 			}
 		}
-		await click(window, '#room-load-older');
-		await until(window, "!!document.getElementById('room-message-81')");
+		for (const { anchorId, firstOlderId, scroll } of [
+			{
+				anchorId: 120,
+				firstOlderId: 81,
+				scroll: "document.getElementById('room-message-120').scrollIntoView({ block: 'center' })",
+			},
+			{
+				anchorId: 81,
+				firstOlderId: 61,
+				scroll: "document.getElementById('room-messages').scrollTop = 0",
+			},
+		]) {
+			await window.webContents.executeJavaScript(scroll);
+			const anchorOffset = `(() => {
+				const messages = document.getElementById('room-messages');
+				const anchor = document.getElementById('room-message-${anchorId}');
+				return anchor.getBoundingClientRect().top - messages.getBoundingClientRect().top;
+			})()`;
+			const beforeOlder = (await window.webContents.executeJavaScript(
+				anchorOffset,
+			)) as number;
+			await click(window, '#room-load-older');
+			await until(window, `!!document.getElementById('room-message-${firstOlderId}')`);
+			const afterOlder = (await window.webContents.executeJavaScript(anchorOffset)) as number;
+			if (Math.abs(afterOlder - beforeOlder) > 1)
+				throw new Error(
+					`Older moved #${anchorId} from ${beforeOlder}px to ${afterOlder}px.`,
+				);
+		}
 		for (let id = 160; id <= 440; id += 20) {
 			await click(window, '#room-load-newer');
 			await until(window, `!!document.getElementById('room-message-${id}')`);
