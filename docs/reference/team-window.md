@@ -455,11 +455,13 @@ movement off, both ends light up instead.
 The top line names the test slots somebody holds and since when. A run that was started without a
 slot lease isn't in Summon's slot file, so the line never says that a slot is free. Waiting on you
 starts with raised hands, then lists the last day's questions and head-down requests you haven't
-answered or replied to, newest first; the button with the number opens the rest. Choosing a question opens its message in the Room.
+answered or replied to, newest first; the button with the number opens the rest.
+Choosing a question opens its message in the Room, and a raised hand opens the teammate's card.
 
 Select a teammate, or press Enter on them, to open their card: how long notices have been held, unread
 mail, who they exchanged posts with in the last hour, and their recent activity. Open session goes to
-their terminal, and Esc closes the card.
+their terminal; for a teammate without a running session here, the button is Select. Esc closes the
+card.
 
 Pulse reads who posted, when, what a post answers and whether a question is open, never the text of a
 message. The recent activity comes from the Team activity history below.

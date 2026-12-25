@@ -76,22 +76,22 @@ test('a free teammate whose mail is held is stuck, and the name says all of it',
 	expect(busy.label).toBe('Carl, Busy, head-down, 4 unread mail, held: the provider is not idle');
 });
 
-test('raised hands come first, then the oldest question, and a head-down request once', () => {
+test('raised hands come first, then the newest question, and a head-down request once', () => {
 	const agents = [
 		agent('morgan', { headDown: headDown('requested', 7) }),
 		agent('jeb'),
 		agent('edgar', { activity: 'needs-user' }),
 	];
 	const waiting = pulseWaiting(agents, [
-		{ id: 5, at: now - 30 * minute, slug: 'jeb', kind: 'approval' },
-		{ id: 7, at: now - 5 * minute, slug: 'morgan', kind: 'approval' },
 		{ id: 9, at: now, slug: 'gone', kind: 'question' },
+		{ id: 7, at: now - 5 * minute, slug: 'morgan', kind: 'approval' },
+		{ id: 5, at: now - 30 * minute, slug: 'jeb', kind: 'approval' },
 	]);
 	expect(waiting.map(({ name, post, what }) => [name, what, post])).toEqual([
 		['Edgar', 'needs you', undefined],
-		['Jeb', 'asks Yes or No', 5],
-		['Morgan', 'head-down request', 7],
 		['gone', 'question', 9],
+		['Morgan', 'head-down request', 7],
+		['Jeb', 'asks Yes or No', 5],
 	]);
 });
 
