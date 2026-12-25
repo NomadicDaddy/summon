@@ -73,12 +73,18 @@ function validEvent(item: unknown, id: number, previous: LocalEvent[]): boolean 
 }
 
 function validateEvents(events: unknown): LocalEvent[] {
-	if (
-		!Array.isArray(events) ||
-		!events.every((item: unknown, index) => validEvent(item, index + 1, events as LocalEvent[]))
-	)
-		throw new Error('Invalid local room history.');
-	return events as LocalEvent[];
+	if (!Array.isArray(events)) throw new Error('Invalid local room history.');
+	const history = events as LocalEvent[];
+	const noQuestion: LocalEvent[] = [];
+	for (let index = 0; index < history.length; index++) {
+		const event = history[index];
+		// Room ids are contiguous and each answer must refer to a validated earlier event.
+		const replyTo = event?.answer ? event.replyTo : null;
+		const question = typeof replyTo === 'number' ? history[replyTo - 1] : undefined;
+		if (!validEvent(event, index + 1, question ? [question] : noQuestion))
+			throw new Error('Invalid local room history.');
+	}
+	return history;
 }
 
 /**
@@ -103,6 +109,11 @@ async function scanSnapshot(
 		consume(item as LocalEvent);
 	});
 	return { through, liveStart: snapshot.liveStart };
+}
+
+/** One-shot lookups keep only their matches and publish them after the whole scan succeeds. */
+export async function scanLookupEvents(collect: (event: LocalEvent) => void) {
+	return scanSnapshot(await openLocalHistory(localRoomPath()), collect);
 }
 
 /** The most UTF-16 code units one room message may hold. */

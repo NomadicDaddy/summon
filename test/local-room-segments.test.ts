@@ -8,6 +8,7 @@ import { openLocalHistory } from '../src/local-room-segments.ts';
 import {
 	appendLocalEvent,
 	cachedLocalEvents,
+	localEvents,
 	localPage,
 	localRoomPath,
 	localTail,
@@ -104,10 +105,37 @@ test('a warm page still rejects archive corruption outside its requested range b
 	await writeFile(last, '[]');
 	expect(await localPage(0).catch(String)).toContain('archive digest');
 	expect(await cachedLocalEvents().catch(String)).toContain('archive digest');
+	expect(await roomLookup(['show', '1']).catch(String)).toContain('archive digest');
+	expect(await roomLookup(['search', 'Message', '--limit', '1']).catch(String)).toContain(
+		'archive digest',
+	);
 	expect(await appendLocalEvent({ ...event(0), text: 'Refuse' }).catch(String)).toContain(
 		'archive digest',
 	);
 	expect(await readFile(localRoomPath(), 'utf8')).toBe(before);
+});
+
+test('fresh history validates an answer against its exact archived question', async () => {
+	await archive(1, 2);
+	const question = {
+		...event(3, 'Proceed?'),
+		sender: { kind: 'agent', id: 'alpha' },
+		question: { kind: 'approval', choices: ['Yes', 'No'], allowFreeform: false },
+	};
+	const body = JSON.stringify([question]);
+	const digest = createHash('sha256').update(body).digest('hex');
+	await writeFile(join(fixture.records, 'room', 'archive', `events-3-3-${digest}.json`), body);
+
+	const answer = { ...event(4, 'Yes'), replyTo: 3, answer: { questionId: 3, choice: 0 } };
+	await writeFile(localRoomPath(), JSON.stringify([answer]));
+	expect((await localEvents()).at(-1)).toEqual(answer);
+	expect(await roomLookup(['show', '4'])).toMatchObject({ event: answer });
+
+	await writeFile(
+		localRoomPath(),
+		JSON.stringify([{ ...answer, replyTo: 2, answer: { questionId: 2, choice: 0 } }]),
+	);
+	expect(await localEvents().catch(String)).toContain('Invalid local room history.');
 });
 
 test('warm roster and page polling do not reread archive bodies, including a large segment', async () => {

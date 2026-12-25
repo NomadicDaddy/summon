@@ -16,7 +16,7 @@ import {
 	interleaveCurrentInputs,
 } from './current-request-selection.ts';
 import { localAgent } from './local-room-access.ts';
-import { cachedLocalEvents } from './local-room.ts';
+import { localEvents } from './local-room.ts';
 import { optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { readOperatorAway } from './operator-away.ts';
@@ -38,7 +38,8 @@ export async function currentRequests(token?: string): Promise<Record<string, un
 	const cursor = token === undefined ? undefined : decodeCurrentRequestCursor(token);
 	if (cursor && (cursor.owner !== name || cursor.root !== checkpointHash(storageRoot())))
 		throw expired();
-	const history = await cachedLocalEvents();
+	// These one-shot CLI reads need reply context, but do not reuse a frozen Room cache.
+	const history = await localEvents();
 	const config = await checkpointConfig(true);
 	const telegram = config ? await roomEvents(config) : [];
 	const boundary: CurrentRequestBoundary = cursor ?? {
@@ -64,7 +65,8 @@ export async function currentRequests(token?: string): Promise<Record<string, un
 		(config ? telegramIdentity(config) : undefined) !== boundary.telegram?.key
 	)
 		throw expired();
-	const room = history.filter((event) => event.id <= boundary.roomThrough);
+	const room =
+		boundary.roomThrough === history.length ? history : history.slice(0, boundary.roomThrough);
 	const localInputs = currentRoomInputs(name, room, boundary.roomFrom);
 	let telegramInputs: CheckpointInput[] = [];
 	if (boundary.telegram) {

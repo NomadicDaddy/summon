@@ -7,7 +7,7 @@ import type { TelegramConfig } from './telegram-api.ts';
 import { checkpointHash, TELEGRAM_CACHED_CHECKPOINT } from './checkpoint-package-model.ts';
 import { checkpointPages } from './checkpoint-package-pages.ts';
 import { communicationState } from './communication-state.ts';
-import { cachedLocalEvents } from './local-room.ts';
+import { localEvents } from './local-room.ts';
 import { ownHolds } from './mail-attention.ts';
 import { optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
@@ -40,7 +40,8 @@ export async function captureCheckpoint(
 	const config = await checkpointConfig();
 	const telegramRefreshError = config ? TELEGRAM_CACHED_CHECKPOINT : undefined;
 	if (telegramRefreshError) onTelegramUnavailable(telegramRefreshError);
-	const history = await cachedLocalEvents();
+	// These one-shot CLI reads need reply context, but do not reuse a frozen Room cache.
+	const history = await localEvents();
 	const from = roomCursor((await optionalText(localCursorPath(name))) ?? '0');
 	const sources: CheckpointPackage['sources'] = {
 		room: { from, through: history.at(-1)?.id ?? 0 },

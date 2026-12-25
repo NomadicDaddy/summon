@@ -1,4 +1,4 @@
-import { type LocalEvent, scanLocalEvents } from './local-room.ts';
+import { type LocalEvent, scanLookupEvents } from './local-room.ts';
 import { roomCursor } from './room-cursor.ts';
 import { roomImagePath } from './room-image.ts';
 
@@ -8,7 +8,7 @@ export async function roomLookup(args: string[]): Promise<unknown> {
 	if (action === 'show' && value && args.length === 2) {
 		const id = roomCursor(value);
 		let event: LocalEvent | undefined;
-		await scanLocalEvents((item) => {
+		await scanLookupEvents((item) => {
 			if (item.id === id) event = item;
 		});
 		if (!event) throw new Error('Room message not found.');
@@ -43,7 +43,7 @@ export async function roomLookup(args: string[]): Promise<unknown> {
 	}
 	const query = value.toLowerCase();
 	const matches: LocalEvent[] = [];
-	const { through } = await scanLocalEvents((event) => {
+	const { through } = await scanLookupEvents((event) => {
 		if (matches.length <= limit && event.id > after && event.text.toLowerCase().includes(query))
 			matches.push(event);
 	});
