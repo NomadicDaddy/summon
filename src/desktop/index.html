@@ -30,6 +30,7 @@
 		<link rel="stylesheet" href="repos-empty.css" />
 		<link rel="stylesheet" href="schedule-view.css" />
 		<link rel="stylesheet" href="team-activity.css" />
+		<link rel="stylesheet" href="pulse.css" />
 		<link rel="stylesheet" href="board-action-help.css" />
 		<link rel="stylesheet" href="provider-filters.css" />
 		<link rel="stylesheet" href="hibernation.css" />
@@ -183,10 +184,11 @@
 			</div>
 			<nav id="roster" aria-label="Teammates"></nav>
 			<div class="sidebar-actions" role="group" aria-label="Team tools">
+				<button id="pulse-toggle" aria-pressed="false">Pulse</button>
+				<button id="activity-toggle" aria-pressed="false">Team activity</button>
 				<button id="room-toggle" aria-expanded="false">
 					Team Room <span id="room-unread"></span>
 				</button>
-				<button id="activity-toggle" aria-pressed="false">Team activity</button>
 				<button id="board-toggle" aria-pressed="false">Board</button>
 				<button id="diary-toggle" aria-pressed="false">Diary</button>
 				<button id="repos-toggle" aria-pressed="false">Repos</button>
@@ -336,6 +338,11 @@
 					</div>
 				</div>
 			</section>
+			<!--
+				Pulse lies over the panels and the session instead of taking their place, so a covered
+				terminal keeps its size and nothing in it is redrawn.
+			-->
+			<section id="pulse" aria-labelledby="pulse-title" hidden></section>
 			<div
 				id="agent-quick-replies"
 				class="quick-replies"
@@ -560,6 +567,21 @@
 							On, selecting a running teammate or typing in their terminal holds
 							automatic interruptions for the countdown, which restarts as you type.
 							Switching to another window never starts the countdown.
+						</p>
+						<label class="maint-setting"
+							>Movement in Pulse
+							<select
+								id="maint-pulse-motion"
+								aria-describedby="maint-pulse-motion-hint"
+							>
+								<option value="system">Follow Windows</option>
+								<option value="reduced">Off</option>
+								<option value="full">On</option>
+							</select>
+						</label>
+						<p class="maint-hint" id="maint-pulse-motion-hint">
+							Off, a new Room post lights up both teammates instead of travelling
+							between them. Follow Windows uses its animation effects setting.
 						</p>
 						<label class="maint-setting">
 							<input

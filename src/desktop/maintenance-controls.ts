@@ -7,6 +7,8 @@
  * coordination. This split gives those controls a separate responsibility.
  */
 
+import type { PulseMotion } from '../team-settings.ts';
+
 import { applyColorTheme, readColorTheme, saveColorTheme } from './color-theme.ts';
 import { reportFault } from './fault-report.ts';
 import { rethemeTerminals } from './terminal-style.ts';
@@ -170,6 +172,7 @@ export function setupTeamSettings(
 	const autoHeadDown = get('maint-auto-head-down') as HTMLInputElement;
 	const holdSeconds = get('maint-hold-seconds') as HTMLInputElement;
 	const faultRecipient = get('maint-room-wake-recipient') as HTMLSelectElement;
+	const pulseMotion = get('maint-pulse-motion') as HTMLSelectElement;
 	const values = get('maint-team-values');
 	const status = get('maint-team-load-status');
 	const controls = [
@@ -179,6 +182,7 @@ export function setupTeamSettings(
 		autoHeadDown,
 		holdSeconds,
 		faultRecipient,
+		pulseMotion,
 	];
 	let loaded = false;
 	let busy = false;
@@ -224,20 +228,32 @@ export function setupTeamSettings(
 			}
 		});
 	});
-	let savedRecipient = '';
-	faultRecipient.addEventListener('change', () => {
-		if (faultRecipient.disabled) return;
-		const requested = faultRecipient.value;
-		run(async () => {
-			try {
-				const settings = await window.team.saveSettings({
-					roomWakeFaultRecipient: requested,
-				});
-				savedRecipient = settings.roomWakeFaultRecipient ?? '';
-			} finally {
-				faultRecipient.value = savedRecipient;
-			}
+	// A refused choice goes back to the saved one, as the seconds do.
+	const choose = (select: HTMLSelectElement, save: (value: string) => Promise<string>) => {
+		let saved = '';
+		select.addEventListener('change', () => {
+			if (select.disabled) return;
+			const requested = select.value;
+			run(async () => {
+				try {
+					saved = await save(requested);
+				} finally {
+					select.value = saved;
+				}
+			});
 		});
+		return (value: string): void => {
+			saved = value;
+			select.value = value;
+		};
+	};
+	const showRecipient = choose(faultRecipient, async (roomWakeFaultRecipient) => {
+		const settings = await window.team.saveSettings({ roomWakeFaultRecipient });
+		return settings.roomWakeFaultRecipient ?? '';
+	});
+	const showMotion = choose(pulseMotion, async (value) => {
+		const settings = await window.team.saveSettings({ pulseMotion: value as PulseMotion });
+		return settings.pulseMotion;
 	});
 	return {
 		apply: async (): Promise<void> => {
@@ -251,25 +267,26 @@ export function setupTeamSettings(
 				wakeMentions.checked = settings.wakeOnMention;
 				claudeLive.checked = settings.claudeDelivery === 'live';
 				autoHold.checked = settings.autoHold;
+				showMotion(settings.pulseMotion);
 				autoHeadDown.checked = settings.autoHeadDown;
 				savedSeconds = String(settings.holdSeconds);
 				holdSeconds.value = savedSeconds;
-				savedRecipient = settings.roomWakeFaultRecipient ?? '';
+				const recipient = settings.roomWakeFaultRecipient ?? '';
 				const roster = agents();
 				const options = [
 					new Option('Nobody (show alerts here only)', ''),
 					...roster.map(({ name, slug }) => new Option(name, slug)),
 				];
-				if (savedRecipient && !roster.some(({ slug }) => slug === savedRecipient)) {
+				if (recipient && !roster.some(({ slug }) => slug === recipient)) {
 					const unavailable = new Option(
-						`${savedRecipient} (no longer registered)`,
-						savedRecipient,
+						`${recipient} (no longer registered)`,
+						recipient,
 					);
 					unavailable.disabled = true;
 					options.push(unavailable);
 				}
 				faultRecipient.replaceChildren(...options);
-				faultRecipient.value = savedRecipient;
+				showRecipient(recipient);
 			} catch (error: unknown) {
 				status.textContent = 'Team settings could not be loaded.';
 				throw error;

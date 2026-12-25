@@ -35,6 +35,8 @@ export const headDownSchema = z.object({
 export type HeadDownState = z.infer<typeof headDownSchema>;
 export interface HeadDownView {
 	id: string;
+	/** The Room question that asked for it. */
+	questionId: number;
 	phase: 'requested' | 'active';
 	goal: string;
 	completion: string;
@@ -153,6 +155,7 @@ async function effectiveHeadDown(
 		return undefined;
 	return {
 		id: state.id,
+		questionId: state.questionId,
 		phase: state.phase,
 		goal: state.goal,
 		completion: state.completion,

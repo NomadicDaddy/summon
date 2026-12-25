@@ -1,0 +1,432 @@
+/*
+ * Pulse lies over the area between the toolbar and the quick replies. It is placed by
+ * those two rather than sized into the column, so the terminal below keeps its size.
+ */
+main {
+	position: relative;
+}
+.toolbar {
+	anchor-name: --main-toolbar;
+}
+#terminals {
+	anchor-name: --main-terminals;
+}
+#pulse {
+	position: absolute;
+	z-index: 5;
+	top: anchor(--main-toolbar bottom);
+	bottom: anchor(--main-terminals bottom);
+	left: 0;
+	right: 0;
+	display: flex;
+	flex-direction: column;
+	background: var(--bg-app);
+	color: var(--text);
+	font-size: 13px;
+	line-height: 1.35;
+	overflow: clip;
+}
+#pulse[hidden] {
+	display: none;
+}
+
+/* The top row never wraps: only the first waiting item gives way, and it ends in an ellipsis. */
+.pulse-top {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+	padding: 12px 16px 0;
+	white-space: nowrap;
+}
+.pulse-top h2 {
+	margin: 0;
+	font-size: 14px;
+	font-weight: 600;
+}
+.pulse-slots,
+.pulse-waiting {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.pulse-waiting {
+	flex: 1;
+	min-width: 0;
+	justify-content: flex-end;
+}
+.pulse-waiting[hidden] {
+	display: none;
+}
+.pulse-chip {
+	padding: 4px 9px;
+	border: 1px solid var(--line-strong);
+	border-radius: 6px;
+	background: var(--bg-raised);
+	color: var(--text);
+	font: inherit;
+}
+.pulse-first {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.pulse-more {
+	anchor-name: --pulse-more;
+}
+.pulse-rest {
+	position: absolute;
+	inset: auto;
+	top: calc(anchor(--pulse-more bottom) + 6px);
+	right: anchor(--pulse-more right);
+	min-width: 240px;
+	max-height: 50vh;
+	margin: 0;
+	padding: 6px;
+	border: 1px solid var(--line-stronger);
+	border-radius: 8px;
+	background: var(--bg-raised);
+	color: var(--text);
+	list-style: none;
+	overflow: auto;
+}
+.pulse-rest button {
+	width: 100%;
+	padding: 6px 8px;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+}
+.pulse-rest button:hover {
+	background: var(--bg-hover);
+}
+.pulse-problem {
+	margin: 8px 16px 0;
+	color: var(--warn-text);
+}
+
+.pulse-stage {
+	position: relative;
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	container-type: size;
+}
+.pulse-ring {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+}
+.pulse-oval,
+.pulse-room {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	border-radius: 50%;
+	translate: -50% -50%;
+}
+.pulse-oval {
+	border: 1px dashed var(--line-strong);
+}
+.pulse-room {
+	display: grid;
+	width: 78px;
+	height: 78px;
+	place-items: center;
+	border: 1px solid var(--line-stronger);
+	background: var(--bg-raised);
+	font-weight: 600;
+}
+
+/* A seat is a point: its dot is centred there, and its label hangs on the side away from the ring. */
+.pulse-seat,
+.pulse-operator {
+	position: absolute;
+	width: 0;
+	height: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--text);
+	font: inherit;
+}
+.pulse-dot {
+	position: absolute;
+	top: -15px;
+	left: -15px;
+	display: grid;
+	width: 30px;
+	height: 30px;
+	place-items: center;
+	border-radius: 50%;
+	background: var(--text-bright);
+	color: var(--bg-app);
+	font:
+		600 14px/1 'Segoe UI Symbol',
+		'Segoe UI';
+}
+.pulse-operator .pulse-dot {
+	top: -18px;
+	left: -18px;
+	width: 36px;
+	height: 36px;
+}
+.is-ready > .pulse-dot,
+.pulse-dot.is-ready {
+	background: var(--accent);
+}
+.is-busy > .pulse-dot,
+.pulse-dot.is-busy {
+	background: var(--warn-3);
+}
+.is-needs-you > .pulse-dot,
+.pulse-dot.is-needs-you {
+	background: var(--text-bright);
+}
+.is-resting > .pulse-dot,
+.pulse-dot.is-resting {
+	background: var(--bg-strong-3);
+	color: var(--text);
+}
+.is-starting > .pulse-dot,
+.pulse-dot.is-starting {
+	background: var(--accent-bg);
+	color: var(--accent-text);
+}
+.is-off > .pulse-dot,
+.pulse-dot.is-off,
+.is-unverified > .pulse-dot,
+.pulse-dot.is-unverified {
+	border: 2px solid var(--muted-3);
+	background: var(--bg-app);
+	color: var(--muted);
+}
+.is-ended > .pulse-dot,
+.pulse-dot.is-ended {
+	background: var(--danger);
+}
+.is-head-down > .pulse-dot {
+	outline: 2px solid var(--info);
+	outline-offset: 3px;
+}
+.is-stuck > .pulse-dot::before,
+.pulse-key.is-stuck {
+	border: 2px solid var(--warn-3);
+	border-radius: 50%;
+}
+.is-stuck > .pulse-dot::before {
+	position: absolute;
+	inset: -9px;
+	content: '';
+	animation: pulse-stuck 2s ease-in-out infinite;
+}
+@keyframes pulse-stuck {
+	50% {
+		opacity: 0.35;
+	}
+}
+#pulse.is-still .pulse-dot::before {
+	animation: none;
+}
+.pulse-unread {
+	position: absolute;
+	top: -8px;
+	right: -9px;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 4px;
+	border: 1px solid var(--line-stronger);
+	border-radius: 9px;
+	background: var(--bg-app);
+	color: var(--text);
+	font: 600 11px/16px 'Segoe UI';
+	text-align: center;
+}
+.pulse-label {
+	position: absolute;
+	white-space: nowrap;
+}
+.pulse-label > * {
+	display: block;
+}
+.pulse-label b {
+	font-weight: 600;
+}
+.pulse-label span {
+	color: var(--muted);
+	font-size: 12px;
+}
+[data-side='right'] > .pulse-label {
+	left: 29px;
+	text-align: left;
+	translate: 0 calc(-50% + var(--pulse-lean, 0px));
+}
+[data-side='left'] > .pulse-label {
+	right: 29px;
+	text-align: right;
+	translate: 0 calc(-50% + var(--pulse-lean, 0px));
+}
+[data-side='above'] > .pulse-label {
+	bottom: 24px;
+	text-align: center;
+	translate: -50% 0;
+}
+[data-side='below'] > .pulse-label {
+	top: 22px;
+	text-align: center;
+	translate: -50% 0;
+}
+
+/* The Window's own focus ring, drawn around the dot because the button itself is only a point. */
+.pulse-seat:focus-visible {
+	outline: none;
+}
+.pulse-seat:focus-visible > .pulse-dot {
+	outline: 2px solid var(--accent);
+	outline-offset: 3px;
+}
+
+.pulse-line {
+	position: absolute;
+	height: 1px;
+	background: var(--accent);
+	opacity: 0;
+	transform-origin: 0 50%;
+}
+.pulse-traveller {
+	position: absolute;
+	width: 8px;
+	height: 8px;
+	margin: -4px;
+	border-radius: 50%;
+	background: var(--accent);
+}
+.pulse-flash {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 48px;
+	height: 48px;
+	margin: -24px;
+	border: 3px solid var(--accent);
+	border-radius: 50%;
+}
+.pulse-room > .pulse-flash {
+	inset: -8px;
+	width: auto;
+	height: auto;
+	margin: 0;
+}
+
+.pulse-card {
+	z-index: 1;
+	display: flex;
+	flex: 0 0 300px;
+	flex-direction: column;
+	gap: 10px;
+	margin: 16px 16px 16px 0;
+	padding: 16px;
+	border: 1px solid var(--line-strong);
+	border-radius: 10px;
+	background: var(--bg-raised);
+	overflow: hidden;
+}
+.pulse-card[hidden] {
+	display: none;
+}
+/* Beside the ring there is no room here, so the card covers its middle. */
+@container (width < 940px) {
+	.pulse-card {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		width: 300px;
+		max-height: calc(100% - 32px);
+		margin: 0;
+		translate: -50% -50%;
+	}
+}
+.pulse-card h2 {
+	margin: 0;
+	font-size: 16px;
+	outline: none;
+}
+.pulse-card h3 {
+	margin: 12px 0 6px;
+	font-size: 13px;
+}
+.pulse-card-body {
+	flex: 1;
+	min-height: 0;
+	overflow: hidden auto;
+}
+.pulse-card dl {
+	display: grid;
+	gap: 2px;
+	margin: 0;
+}
+.pulse-card dt {
+	color: var(--muted);
+	font-size: 12px;
+}
+.pulse-card dd {
+	margin: 0 0 6px;
+}
+.pulse-recent {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.pulse-recent span {
+	display: block;
+	overflow: hidden;
+	color: var(--muted);
+	font-size: 12px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.pulse-card-actions {
+	display: flex;
+	gap: 8px;
+}
+
+.pulse-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 16px;
+	margin: 0;
+	padding: 0 16px 12px;
+	color: var(--muted);
+	font-size: 12px;
+	list-style: none;
+}
+.pulse-legend li {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	white-space: nowrap;
+}
+.pulse-legend .pulse-dot,
+.pulse-legend .pulse-key,
+.pulse-legend .pulse-unread {
+	position: static;
+	flex: none;
+}
+.pulse-legend .pulse-dot {
+	width: 18px;
+	height: 18px;
+	font-size: 10px;
+}
+.pulse-legend .pulse-key {
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+}
+.pulse-key.is-head-down {
+	border: 2px solid var(--info);
+}

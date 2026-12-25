@@ -34,6 +34,7 @@ import type { JumpCard } from './jump-resolve.ts';
 import type { PaneSwitchDiagnostic } from './mention-scan-metrics.ts';
 import type { NotificationPauseView } from './notification-pause.ts';
 import type { PageState } from './page-state.ts';
+import type { PulseReading } from './pulse-types.ts';
 import type { RoomFileOutcome } from './room-file-open.ts';
 import type { TeamActivityRow } from './team-activity-types.ts';
 
@@ -212,6 +213,7 @@ export interface TeamBridge {
 	diaryRead: (before?: string, search?: string) => Promise<DiaryPage>;
 	notepadRead: () => Promise<NotepadSnapshot>;
 	notepadSave: (text: string, revision: string) => Promise<NotepadSnapshot>;
+	pulse: () => Promise<PulseReading>;
 	teamActivity: () => Promise<TeamActivityRow[]>;
 	scheduleView: () => Promise<ScheduleView>;
 	reposList: () => Promise<RepositoryList>;

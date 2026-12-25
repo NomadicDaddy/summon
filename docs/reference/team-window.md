@@ -435,6 +435,35 @@ reason) or mid-run, when it is next due and how its last run ended; open a row t
 instruction. Teammates with no schedule are named at the end. The list refreshes once a minute and
 is view only: create, pause and resume schedules with `summon --schedule`.
 
+Pulse is a live picture of the team: the Room in the middle, you at the top, and every teammate in a
+ring around it. It fills the panel while no session or tool is open. The first button in Team tools
+opens it over anything else; press the button again, or Esc, to go back. What lies underneath keeps
+running and keeps its size. The panel keeps its own message in five cases: no teammates yet, a lock
+that can't be verified, a session already running elsewhere, a hibernated teammate, and one you just
+added.
+
+Each seat shows a sign and the roster's own word for the state. The line at the bottom explains the
+signs on screen. Red is only for a session that ended by itself with an error or without an exit
+code. A blue ring is head-down. The number is unread mail, the same number as in the roster. An
+amber ring means stuck: the teammate looks free, but Summon holds back their notices because the
+provider isn't idle, and unread mail is waiting.
+
+When someone posts in the Room, a dot travels from the author to whoever the post answers, or to the
+Room when it answers nobody. Under Team settings, Movement in Pulse is Follow Windows, Off or On; with
+movement off, both ends light up instead.
+
+The top line names the test slots somebody holds and since when. A run that was started without a
+slot lease isn't in Summon's slot file, so the line never says that a slot is free. Waiting on you
+starts with raised hands, then lists the last day's questions and head-down requests you haven't
+answered or replied to, newest first; the button with the number opens the rest. Choosing a question opens its message in the Room.
+
+Select a teammate, or press Enter on them, to open their card: how long notices have been held, unread
+mail, who they exchanged posts with in the last hour, and their recent activity. Open session goes to
+their terminal, and Esc closes the card.
+
+Pulse reads who posted, when, what a post answers and whether a question is open, never the text of a
+message. The recent activity comes from the Team activity history below.
+
 Team activity shows what each teammate's state was over the last hour, 8 hours, 24 hours or 7 days:
 one bar per teammate, with the share of the range each state took. Busy, Ready, Resting and Needs
 you mean the same as in the roster. Offline is a teammate without a running session, or a

@@ -32,6 +32,7 @@ import { operatorAwayIpc } from './operator-away.ts';
 import { registerOperatorIpc } from './operator-ipc.ts';
 import { trackOperatorView } from './operator-view.ts';
 import { OperatorTerminal } from './operator.ts';
+import { pulseIpc } from './pulse-ipc.ts';
 import { reposIpc } from './repos-ipc.ts';
 import { startRetention } from './retention-loop.ts';
 import { persistImage, roomImageIpc } from './room-images.ts';
@@ -171,6 +172,7 @@ if (!app.requestSingleInstanceLock()) {
 			reposIpc(trusted, () => team.snapshot());
 			scheduleViewIpc(trusted, () => team.snapshot());
 			teamActivityIpc(trusted);
+			pulseIpc(trusted);
 			roomImageIpc(trusted);
 			roomLinkIpc(trusted);
 			ipcMain.handle('team:open-project-page', (event) => {

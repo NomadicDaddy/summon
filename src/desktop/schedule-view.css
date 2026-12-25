@@ -132,8 +132,8 @@
 		grid-row: auto;
 	}
 }
-/* Team Room and Team activity keep their own rows so the six tool buttons below them pair up. */
-#sidebar .sidebar-actions > :is(#room-toggle, #activity-toggle) {
+/* Team Room keeps its own row for its unread count, so the eight other buttons pair up. */
+#sidebar .sidebar-actions > #room-toggle {
 	grid-column: 1 / -1;
 }
 /* A refresh failed: the rows are the last good read, not the present. */

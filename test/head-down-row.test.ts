@@ -22,6 +22,7 @@ const view = (over: Partial<HeadDownView> = {}): HeadDownView => ({
 	id: 'e3b0c442-98fc-1fc1-9afb-f4c8996fb924',
 	overdue: false,
 	phase: 'active',
+	questionId: 1,
 	...over,
 });
 

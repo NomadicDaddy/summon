@@ -38,6 +38,7 @@ const settings = {
 	autoHold: true,
 	claudeDelivery: 'checkpoint',
 	holdSeconds: 30,
+	pulseMotion: 'system',
 	roomWakeFaultRecipient: 'alpha',
 	wakeOnMention: true,
 };
@@ -50,6 +51,7 @@ function setup(
 	const boxes = [new Control(), new Control(), new Control(), new Control()] as const;
 	const countdown = new Control();
 	const faultRecipient = new Control();
+	const pulseMotion = new Control();
 	const values = new Control();
 	const status = new Control();
 	const elements = new Map([
@@ -59,6 +61,7 @@ function setup(
 		['maint-auto-head-down', boxes[3]],
 		['maint-hold-seconds', countdown],
 		['maint-room-wake-recipient', faultRecipient],
+		['maint-pulse-motion', pulseMotion],
 		['maint-team-values', values],
 		['maint-team-load-status', status],
 	]);
@@ -105,7 +108,8 @@ function setup(
 		boxes,
 		countdown,
 		faultRecipient,
-		controls: [...boxes, countdown, faultRecipient],
+		pulseMotion,
+		controls: [...boxes, countdown, faultRecipient, pulseMotion],
 		load,
 		saves,
 		saving: () => saving,
@@ -200,6 +204,12 @@ test('a failed reload keeps Team settings disabled until a successful retry', as
 		new Error('Save refused'),
 	);
 	expect(fixture.faultRecipient.value).toBe('alpha');
+	fixture.pulseMotion.value = 'reduced';
+	fixture.pulseMotion.dispatchEvent(new Event('change'));
+	expect(await fixture.saving().catch((error: unknown) => error)).toEqual(
+		new Error('Save refused'),
+	);
+	expect(fixture.pulseMotion.value).toBe('system');
 	expect(fixture.saves).toEqual([
 		{ wakeOnMention: false },
 		{ claudeDelivery: 'live' },
@@ -207,6 +217,7 @@ test('a failed reload keeps Team settings disabled until a successful retry', as
 		{ autoHeadDown: false },
 		{ holdSeconds: 90 },
 		{ roomWakeFaultRecipient: 'beta' },
+		{ pulseMotion: 'reduced' },
 	]);
 
 	refuseRead = true;

@@ -20,11 +20,12 @@ import { memberDetail } from './member-detail.ts';
 import { headerState, memberRow, memberWorkingText, writeStateLabel } from './member-identity.ts';
 import { setupNotepad } from './notepad.ts';
 import { setupNotificationPause } from './notification-pause-control.ts';
-import { renderWelcome } from './onboarding.ts';
+import { renderWelcome, welcomeHasMessage } from './onboarding.ts';
 import { setupOperator } from './operator-pane.ts';
 import { watchPageShift } from './page-shift.ts';
 import { paneSwitch } from './pane-switch.ts';
 import { setupProviderFilters } from './provider-filters.ts';
+import { setupPulse } from './pulse-view.ts';
 import { element } from './required-element.ts';
 import { setupResponsePanel } from './response-watchdog-panel.ts';
 import { restoreRestFocus, restRosterRow } from './rest-roster.ts';
@@ -131,6 +132,7 @@ const selectMember = memberSelection(
 	(slug) => switching.preview(slug),
 );
 setupReadOnlyWorkViews(errorBanner.from('repos'), selectMember);
+const updatePulse = setupPulse(selectMember);
 const faults = faultStore();
 function render(value: TeamSnapshot): void {
 	const focusedRest =
@@ -236,6 +238,7 @@ function render(value: TeamSnapshot): void {
 	empty.hidden = !!selected && panes.has(selected.slug);
 	renderWelcome(element, selected, addedSlug, noTeammates, addedNote);
 	updateBoard();
+	updatePulse(value, !empty.hidden && !welcomeHasMessage(selected, addedSlug, noTeammates));
 	requestAnimationFrame(panes.fitSelected);
 }
 for (const control of [start, element('empty-start')])

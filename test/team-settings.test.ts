@@ -29,6 +29,7 @@ describe('team settings carry Claude delivery', () => {
 			autoHold: false,
 			claudeDelivery: 'live',
 			holdSeconds: 30,
+			pulseMotion: 'system',
 			wakeOnMention: true,
 		});
 	});
@@ -39,6 +40,7 @@ describe('team settings carry Claude delivery', () => {
 			autoHold: false,
 			claudeDelivery: 'live',
 			holdSeconds: 30,
+			pulseMotion: 'system',
 			wakeOnMention: false,
 		});
 		expect(await Bun.file(delivery()).exists()).toBe(false);
@@ -47,6 +49,7 @@ describe('team settings carry Claude delivery', () => {
 			autoHold: false,
 			claudeDelivery: 'checkpoint',
 			holdSeconds: 30,
+			pulseMotion: 'system',
 			wakeOnMention: false,
 		});
 		expect(JSON.parse(await readFile(delivery(), 'utf8'))).toEqual({
@@ -74,6 +77,7 @@ describe('team settings carry Claude delivery', () => {
 			autoHold: false,
 			claudeDelivery: 'live',
 			holdSeconds: 45,
+			pulseMotion: 'system',
 			wakeOnMention: false,
 		});
 		expect(JSON.parse(await readFile(window(), 'utf8'))).toEqual({
@@ -86,6 +90,7 @@ describe('team settings carry Claude delivery', () => {
 			autoHold: false,
 			claudeDelivery: 'live',
 			holdSeconds: 45,
+			pulseMotion: 'system',
 			wakeOnMention: false,
 		});
 		expect((await readTeamSettings()).autoHold).toBe(false);
@@ -100,8 +105,15 @@ describe('team settings carry Claude delivery', () => {
 			autoHold: false,
 			claudeDelivery: 'live',
 			holdSeconds: 30,
+			pulseMotion: 'system',
 			wakeOnMention: true,
 		});
+	});
+
+	test('the movement in Pulse is one of three choices, and follows Windows by default', async () => {
+		expect((await readTeamSettings()).pulseMotion).toBe('system');
+		for (const pulseMotion of ['reduced', 'full', 'system'] as const)
+			expect((await saveTeamSettings({ pulseMotion })).pulseMotion).toBe(pulseMotion);
 	});
 
 	test('concurrent partial saves keep each other and the keys already stored', async () => {
@@ -121,6 +133,7 @@ describe('team settings carry Claude delivery', () => {
 			autoHold: false,
 			claudeDelivery: 'checkpoint',
 			holdSeconds: 45,
+			pulseMotion: 'system',
 			wakeOnMention: false,
 		});
 	});
@@ -129,6 +142,7 @@ describe('team settings carry Claude delivery', () => {
 		for (const value of [
 			{},
 			{ claudeDelivery: 'sometimes' },
+			{ pulseMotion: 'fast' },
 			{ claudeDelivery: 'checkpoint', wakeOnMention: 'no' },
 			{ claudeDelivery: 'checkpoint', other: true },
 			{ autoHold: 'yes' },

@@ -1,0 +1,125 @@
+import { expect, test } from 'bun:test';
+
+import type { PulseLink } from '../src/desktop/pulse-types.ts';
+import type { TeamAgent } from '../src/desktop/types.ts';
+import type { HeadDownView } from '../src/head-down-model.ts';
+
+import { ageText, pulseSeat, pulseWaiting, talksWith } from '../src/desktop/pulse-data.ts';
+
+const now = Date.parse('2026-12-25T18:00:00Z');
+const minute = 60_000;
+
+const agent = (slug: string, fields: Partial<TeamAgent> = {}): TeamAgent => ({
+	slug,
+	name: slug.charAt(0).toUpperCase() + slug.slice(1),
+	provider: 'claude',
+	cwd: 'D:/work',
+	status: 'running',
+	...fields,
+});
+const headDown = (phase: 'active' | 'requested', questionId = 7): HeadDownView => ({
+	id: 'grant',
+	questionId,
+	phase,
+	goal: 'Goal',
+	completion: 'Done',
+	overdue: false,
+});
+
+test('a seat takes the word of the roster and one glyph for it', () => {
+	const seats: [Partial<TeamAgent>, string, string][] = [
+		[{}, 'ready', 'Ready'],
+		[{ activity: 'busy' }, 'busy', 'Busy'],
+		[{ providerTurn: 'busy' }, 'busy', 'Busy'],
+		[{ nativeCompacting: true, ownedSession: true }, 'busy', 'Compacting…'],
+		[{ activity: 'needs-user' }, 'needs-you', 'Needs you'],
+		[{ restConfirmation: 'confirmed' }, 'resting', 'Resting'],
+		[{ status: 'elsewhere' }, 'off', 'In another window'],
+		[{ status: 'offline' }, 'off', 'Not running'],
+		[{ status: 'hibernated' }, 'off', 'Hibernated'],
+		[{ status: 'stopped' }, 'off', 'Stopped by operator'],
+		[{ status: 'unknown' }, 'unverified', 'Lock held, not verified'],
+		[{ stopUnverified: true }, 'unverified', 'Stop unverified'],
+		[{ observationUnavailable: true, ownedSession: true }, 'unverified', 'Status unavailable'],
+	];
+	for (const [fields, tone, word] of seats) {
+		const seat = pulseSeat(agent('carl', fields));
+		expect([seat.tone, seat.word]).toEqual([tone, word]);
+	}
+});
+
+test('only a session nobody ended is red', () => {
+	const tone = (exitCode?: number) =>
+		pulseSeat(
+			agent('pepper', { status: 'exited', ...(exitCode === undefined ? {} : { exitCode }) }),
+		).tone;
+	expect([tone(1), tone(), tone(0)]).toEqual(['ended', 'ended', 'off']);
+	expect(pulseSeat(agent('pepper', { status: 'stopped', exitCode: 1 })).tone).toBe('off');
+});
+
+test('a free teammate whose mail is held is stuck, and the name says all of it', () => {
+	const noticeHold = { kind: 'provider-not-idle' as const, startedAt: now - 14 * minute };
+	const stuck = pulseSeat(agent('carl', { unreadMail: 4, noticeHold }));
+	expect(stuck).toMatchObject({ stuck: true, unread: 4, heldSince: now - 14 * minute });
+	expect(stuck.label).toBe('Carl, Ready, 4 unread mail, held: the provider is not idle');
+	expect(pulseSeat(agent('carl', { unreadMail: 4 })).stuck).toBe(false);
+	expect(pulseSeat(agent('carl', { noticeHold })).stuck).toBe(false);
+	const busy = pulseSeat(
+		agent('carl', {
+			activity: 'busy',
+			unreadMail: 4,
+			noticeHold,
+			headDown: headDown('active'),
+		}),
+	);
+	expect(busy.stuck).toBe(false);
+	expect(busy.label).toBe('Carl, Busy, head-down, 4 unread mail, held: the provider is not idle');
+});
+
+test('raised hands come first, then the oldest question, and a head-down request once', () => {
+	const agents = [
+		agent('morgan', { headDown: headDown('requested', 7) }),
+		agent('jeb'),
+		agent('edgar', { activity: 'needs-user' }),
+	];
+	const waiting = pulseWaiting(agents, [
+		{ id: 5, at: now - 30 * minute, slug: 'jeb', kind: 'approval' },
+		{ id: 7, at: now - 5 * minute, slug: 'morgan', kind: 'approval' },
+		{ id: 9, at: now, slug: 'gone', kind: 'question' },
+	]);
+	expect(waiting.map(({ name, post, what }) => [name, what, post])).toEqual([
+		['Edgar', 'needs you', undefined],
+		['Jeb', 'asks Yes or No', 5],
+		['Morgan', 'head-down request', 7],
+		['gone', 'question', 9],
+	]);
+});
+
+test('who a teammate talks to counts both directions, but not a reply to oneself', () => {
+	const seat = (slug: string) => ({ kind: 'seat' as const, slug });
+	const room = { kind: 'room' as const };
+	const operator = { kind: 'operator' as const };
+	const pairs: [PulseLink['from'], PulseLink['to']][] = [
+		[seat('carl'), room],
+		[seat('carl'), seat('jeb')],
+		[seat('jeb'), seat('carl')],
+		[operator, seat('carl')],
+		[seat('carl'), seat('carl')],
+		[seat('jeb'), room],
+	];
+	const links = pairs.map(([from, to], id) => ({ id, at: now, from, to }));
+	expect(talksWith('carl', links)).toEqual([
+		{ party: seat('jeb'), posts: 2 },
+		{ party: room, posts: 1 },
+		{ party: operator, posts: 1 },
+	]);
+	expect(talksWith('edgar', links)).toEqual([]);
+});
+
+test('ages are short', () => {
+	const ages = [0, 14, 61, 47 * 60, 48 * 60].map((minutes) =>
+		ageText(now - minutes * minute, now),
+	);
+	expect(ages).toEqual(['just now', '14m', '1h', '47h', '2d']);
+	expect(ageText(now + minute, now)).toBe('just now');
+});

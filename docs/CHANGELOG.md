@@ -6,6 +6,10 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Added
 
+- Pulse, a live picture of the team, fills the Team Window while no session or tool is open, and its
+  button opens it over anything else. It shows each teammate's state, unread mail and head-down, who
+  answers whom in the Room, who holds a test slot and what waits on you. Select a teammate for their
+  details. Team settings can turn its movement off.
 - Team activity, a new view in the Team Window, shows what each teammate's state was over the last
   hour, 8 hours, 24 hours or 7 days, with the share of the time each was busy. Open a teammate for
   every span and what they were working on, or switch to a table. Summon keeps these states for

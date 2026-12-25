@@ -52,13 +52,14 @@ test('the Window alarms under head-down and releases delivery after three observ
 	await sessionHeartbeat('alpha', nonce);
 	const target = await operatorPost('@alpha Work waiting during head-down.');
 	const request = {
+		questionId: target.id,
 		id: randomUUID(),
 		phase: 'active' as const,
 		goal: 'Fixture goal',
 		completion: 'Fixture completion',
 		overdue: false,
 	};
-	await saveHeadDown('alpha', { ...request, nonce, questionId: target.id });
+	await saveHeadDown('alpha', { ...request, nonce });
 	const slot: SlotRequest = {
 		id: randomUUID(),
 		requester: 'alpha',

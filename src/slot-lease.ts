@@ -56,7 +56,7 @@ type Slot = z.infer<typeof wyrdSlot>;
 type LeaseState = z.infer<typeof stateSchema>;
 type Settlement = z.infer<typeof settlementSchema>;
 
-const leasePath = (): string => join(storageRoot(), 'runtime', 'slot-leases.json');
+export const leasePath = (): string => join(storageRoot(), 'runtime', 'slot-leases.json');
 
 /** Call after taking any required seat activity lock. */
 export function withSlotLeaseLock<T>(work: () => Promise<T>): Promise<T> {

@@ -5,6 +5,9 @@ import { operatorOnly } from './mail-identity.ts';
 import { loadAgent, slugFor } from './store.ts';
 import { teamWindowRuntime } from './team-startup.ts';
 
+const PULSE_MOTIONS = ['system', 'reduced', 'full'] as const;
+export type PulseMotion = (typeof PULSE_MOTIONS)[number];
+
 export interface TeamSettings {
 	/** Held in its own file, because a teammate's session reads it and this window's file is not its to read. */
 	claudeDelivery: ClaudeDelivery;
@@ -19,17 +22,24 @@ export interface TeamSettings {
 	/** Operator-only switch; an unaudited or missing setting is always off. */
 	autoHeadDown: boolean;
 	autoHeadDownRevision: number;
+	/** Whether Pulse moves: as Windows asks, never, or always. */
+	pulseMotion: PulseMotion;
 	roomWakeFaultRecipient?: string;
 }
 
 type WindowSettings = Pick<
 	TeamSettings,
-	'autoHold' | 'holdSeconds' | 'wakeOnMention' | 'roomWakeFaultRecipient'
+	'autoHold' | 'holdSeconds' | 'pulseMotion' | 'wakeOnMention' | 'roomWakeFaultRecipient'
 >;
 
 const HOLD_SECONDS_MIN = 5;
 const HOLD_SECONDS_MAX = 600;
-const WINDOW_DEFAULTS: WindowSettings = { autoHold: false, holdSeconds: 30, wakeOnMention: true };
+const WINDOW_DEFAULTS: WindowSettings = {
+	autoHold: false,
+	holdSeconds: 30,
+	pulseMotion: 'system',
+	wakeOnMention: true,
+};
 const WINDOW_KEYS = [...Object.keys(WINDOW_DEFAULTS), 'roomWakeFaultRecipient'];
 
 function settingsPath(): string {
@@ -57,6 +67,11 @@ function validate(value: unknown): Partial<WindowSettings> {
 	if (settings.autoHold !== undefined) {
 		if (typeof settings.autoHold !== 'boolean') throw new Error('Invalid hold setting.');
 		stored.autoHold = settings.autoHold;
+	}
+	if (settings.pulseMotion !== undefined) {
+		const motion = PULSE_MOTIONS.find((choice) => choice === settings.pulseMotion);
+		if (!motion) throw new Error('Invalid Pulse motion setting.');
+		stored.pulseMotion = motion;
 	}
 	if (settings.holdSeconds !== undefined) {
 		const seconds = settings.holdSeconds;

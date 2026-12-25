@@ -56,6 +56,11 @@ async function go(target: JumpTarget): Promise<void> {
 		element('board')?.dispatchEvent(new CustomEvent('board-jump', { detail: target.card.id }));
 		return;
 	}
+	await jumpToMessage(target.id);
+}
+
+/** Shows one Room message, opening the Room first when it is closed. */
+export async function jumpToMessage(id: number): Promise<void> {
 	const messages = element('room-messages');
 	if (element('room')?.hidden === true) {
 		element('room-toggle')?.click();
@@ -63,7 +68,7 @@ async function go(target: JumpTarget): Promise<void> {
 		// message would be shown as a preview when it could have been shown in place.
 		await settled(() => (messages?.childElementCount ?? 0) > 0);
 	}
-	messages?.dispatchEvent(new CustomEvent('room-jump', { detail: target.id }));
+	messages?.dispatchEvent(new CustomEvent('room-jump', { detail: id }));
 }
 
 /** Builds the box and takes the shortcut. Called once, with the rest of the window's shortcuts. */

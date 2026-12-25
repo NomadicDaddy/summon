@@ -1,0 +1,169 @@
+import type { PulseLink, PulseParty, PulseReading } from './pulse-types.ts';
+import type { TeamAgent } from './types.ts';
+
+import { launchLabel } from './launch-phase-label.ts';
+import { memberStateLabel } from './member-identity.ts';
+import { UNAVAILABLE } from './observation-unavailable.ts';
+import { STOP_UNVERIFIED } from './stop-unverified-view.ts';
+
+export type PulseTone =
+	'busy' | 'ended' | 'needs-you' | 'off' | 'ready' | 'resting' | 'starting' | 'unverified';
+
+/** Every glyph with its word for the legend, in the legend's order. */
+export const PULSE_GLYPHS: Record<PulseTone, { glyph: string; word: string }> = {
+	ready: { glyph: '✓', word: 'ready' },
+	busy: { glyph: '~', word: 'busy' },
+	'needs-you': { glyph: '!', word: 'needs you' },
+	resting: { glyph: 'z', word: 'resting' },
+	starting: { glyph: '…', word: 'starting' },
+	off: { glyph: '○', word: 'not running here' },
+	unverified: { glyph: '?', word: 'not verified' },
+	ended: { glyph: '✕', word: 'ended unexpectedly' },
+};
+
+export interface PulseSeat {
+	slug: string;
+	name: string;
+	tone: PulseTone;
+	/** The word the roster shows for this state. */
+	word: string;
+	headDown: boolean;
+	unread: number;
+	/** When the provider gate began holding this teammate's notices. */
+	heldSince?: number;
+	/** Mail waits for a teammate who looks free, and nothing is getting through. */
+	stuck: boolean;
+	/** "Name, state, N unread mail, held: reason", for a screen reader. */
+	label: string;
+}
+
+export interface PulseWaiting {
+	key: string;
+	slug: string;
+	name: string;
+	what: string;
+	/** Absent for a raised hand, which carries no time. */
+	at?: number;
+	/** The Room post to open; without one, the teammate's session is what to open. */
+	post?: number;
+}
+
+function toneOf(agent: TeamAgent, word: string): PulseTone {
+	if (word === STOP_UNVERIFIED || word === UNAVAILABLE) return 'unverified';
+	if (word === launchLabel(agent)) return 'starting';
+	switch (agent.status) {
+		case 'exited':
+			return agent.exitCode === 0 ? 'off' : 'ended';
+		case 'unknown':
+			return 'unverified';
+		case 'running':
+		case 'elsewhere':
+			break;
+		default:
+			return 'off';
+	}
+	switch (word) {
+		case 'Needs you':
+			return 'needs-you';
+		case 'Resting':
+			return 'resting';
+		case 'Ready':
+			return 'ready';
+		case 'Busy':
+		case 'Compacting…':
+			return 'busy';
+		default:
+			return 'off';
+	}
+}
+
+export function pulseSeat(agent: TeamAgent): PulseSeat {
+	const word = memberStateLabel(agent);
+	const tone = toneOf(agent, word);
+	const unread = agent.unreadMail ?? 0;
+	const heldSince = agent.noticeHold?.startedAt;
+	const held = heldSince !== undefined;
+	const headDown = agent.headDown?.phase === 'active';
+	return {
+		slug: agent.slug,
+		name: agent.name,
+		tone,
+		word,
+		headDown,
+		unread,
+		...(held ? { heldSince } : {}),
+		stuck: held && unread > 0 && (tone === 'ready' || tone === 'resting'),
+		label: [
+			agent.name,
+			word,
+			headDown ? 'head-down' : '',
+			unread ? `${unread} unread mail` : '',
+			held ? `held: ${HOLD_REASON}` : '',
+		]
+			.filter(Boolean)
+			.join(', '),
+	};
+}
+
+/** The one reason the provider gate holds notices for (mail-session.ts, provider-not-idle). */
+export const HOLD_REASON = 'the provider is not idle';
+
+const QUESTION_WORDS = { approval: 'asks Yes or No', question: 'question' } as const;
+
+/**
+ * What waits for the operator: raised hands first, since they carry no time, then requests
+ * and questions, newest first. A head-down request is also a Room question, and is listed once.
+ */
+export function pulseWaiting(
+	agents: readonly TeamAgent[],
+	questions: PulseReading['questions'],
+): PulseWaiting[] {
+	const names = new Map(agents.map(({ name, slug }) => [slug, name]));
+	const requests = new Set(
+		agents.flatMap(({ headDown }) =>
+			headDown?.phase === 'requested' ? [headDown.questionId] : [],
+		),
+	);
+	const hands = agents
+		.filter((agent) => pulseSeat(agent).tone === 'needs-you')
+		.map(({ name, slug }) => ({ key: `hand-${slug}`, slug, name, what: 'needs you' }));
+	const asked = questions.map(({ at, id, kind, slug }) => ({
+		key: `post-${id}`,
+		slug,
+		name: names.get(slug) ?? slug,
+		what: requests.has(id) ? 'head-down request' : QUESTION_WORDS[kind],
+		at,
+		post: id,
+	}));
+	return [...hands, ...asked];
+}
+
+const involves = (party: PulseParty, slug: string): boolean =>
+	party.kind === 'seat' && party.slug === slug;
+
+/** Who a teammate has written to or heard from in the last hour, most posts first. */
+export function talksWith(
+	slug: string,
+	links: readonly PulseLink[],
+): { party: PulseParty; posts: number }[] {
+	const counts = new Map<string, { party: PulseParty; posts: number }>();
+	for (const { from, to } of links) {
+		const sent = involves(from, slug);
+		if (sent === involves(to, slug)) continue;
+		const party = sent ? to : from;
+		const key = party.kind === 'seat' ? party.slug : `:${party.kind}`;
+		const entry = counts.get(key) ?? { party, posts: 0 };
+		entry.posts++;
+		counts.set(key, entry);
+	}
+	return [...counts.values()].sort((a, b) => b.posts - a.posts);
+}
+
+/** "just now", "14m", "3h" or "2d", short enough for a chip. */
+export function ageText(since: number, now: number): string {
+	const minutes = Math.floor(Math.max(0, now - since) / 60_000);
+	if (minutes < 1) return 'just now';
+	if (minutes < 60) return `${minutes}m`;
+	const hours = Math.floor(minutes / 60);
+	return hours < 48 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+}
