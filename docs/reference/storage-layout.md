@@ -235,6 +235,17 @@ confirmations, checkpoint cursors and packages, wake delivery/error records, and
 These files have different lifetimes. Erasing them together can drop delivered-but-unread batches,
 hide uncertain delivery or remove the evidence needed to distinguish a reused PID from its owner.
 
+`activity-history.jsonl` holds one line for each change of a member's state: ready, busy, needs-user,
+resting, offline, or unknown when nobody recorded it. Busy and needs-user lines keep the "working on"
+text of `summon --status`. A session that ends without a word, by a crash or a power cut, is closed as
+unknown at its last heartbeat. A silence of more than a minute, such as sleep, is unknown too. A
+hibernated member is offline from that moment. Lines are deleted after seven days by the next write,
+the next launch of any member and, every five minutes, an open Team Window. The one line before the
+seven days stays without its text, because it says how they began. While the Team Window is closed and
+nobody starts, expired lines stay in the file until then, but no reader shows them. A line that
+cannot be saved never stops the status, launch, rest or stop it describes. It is reported as a
+runtime fault, or in the session's own output when a member's command failed to save it.
+
 `grok-hook-lease.json` records this member's generated Grok hook ownership: session-lock nonce,
 launch nonce, Grok home, storage root, content hash and publication phase. The next locked
 session may remove only its recorded, unchanged hook after the previous runner and provider are

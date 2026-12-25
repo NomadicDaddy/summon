@@ -9,6 +9,7 @@ import { appendLocalEvent } from './local-room.ts';
 import { atomicWrite, optionalText } from './mail-files.ts';
 import { runtimePath } from './mail-session.ts';
 import { processAlive } from './process-owner.ts';
+import { heartbeatPath, readHeartbeat } from './session-heartbeat.ts';
 
 export const headDownSchema = z.object({
 	id: z.uuid(),
@@ -42,17 +43,11 @@ export interface HeadDownView {
 	overdue: boolean;
 	reason?: string;
 }
-const heartbeatSchema = z.object({
-	nonce: z.string(),
-	pid: z.number().int().positive(),
-	at: z.number(),
-});
 const invalidRecoverySchema = z.object({
 	digest: z.string().regex(/^[a-f0-9]{64}$/),
 	reported: z.boolean(),
 });
 export const headDownPath = (name: string): string => join(runtimePath(name), 'head-down.json');
-const heartbeatPath = (name: string): string => join(runtimePath(name), 'session-heartbeat.json');
 
 export async function readHeadDown(name: string): Promise<HeadDownState | undefined> {
 	return readHeadDownState(name, true);
@@ -153,8 +148,7 @@ async function effectiveHeadDown(
 		return undefined;
 	}
 	if (activity?.nonce !== state.nonce) return undefined;
-	const raw = await optionalText(heartbeatPath(name));
-	const heartbeat = raw ? heartbeatSchema.parse(JSON.parse(raw) as unknown) : undefined;
+	const heartbeat = await readHeartbeat(name);
 	if (!heartbeat || heartbeat.nonce !== state.nonce || !processAlive(heartbeat.pid))
 		return undefined;
 	return {

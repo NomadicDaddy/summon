@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 
 import type { AgentRecord } from './store.ts';
 
+import { recordEnded, tidyActivityHistory } from './activity-history.ts';
 import { initializeActivity } from './agent-activity.ts';
 import { recordSeatBoardCapability } from './board-capability.ts';
 import { claudeEnvironment } from './claude-config.ts';
@@ -58,9 +59,11 @@ export async function runSession(
 		alreadyRunning(slug);
 		return 0;
 	}
+	const nonce = launchNonce ?? randomUUID();
 	try {
-		return await runLockedSession(slug, claudeMode, lock, launchNonce, recovery);
+		return await runLockedSession(slug, claudeMode, lock, nonce, launchNonce, recovery);
 	} finally {
+		await recordEnded(slug, nonce);
 		await lock.release();
 	}
 }
@@ -102,6 +105,7 @@ async function runLockedSession(
 	slug: string,
 	claudeMode: ClaudeDelivery | undefined,
 	lock: SessionLock,
+	nonce: string,
 	launchNonce?: string,
 	recovery?: CodexRecoveryBinding,
 ): Promise<number> {
@@ -120,7 +124,6 @@ async function runLockedSession(
 		(await claudeChannelRequested(claudeMode === 'live', hasRoom));
 
 	const existing = latestSession(record);
-	const nonce = launchNonce ?? randomUUID();
 	const predecessorRead = recovery
 		? await codexPredecessorInput(slug, recovery.fromNonce, recovery.expiresAt)
 		: undefined;
@@ -129,6 +132,7 @@ async function runLockedSession(
 		await retainCodexPredecessor(slug, nonce, recovery.fromNonce);
 	}
 	await initializeActivity(slug, nonce, launchNonce === undefined ? undefined : record.provider);
+	await tidyActivityHistory();
 	await recordSeatBoardCapability(slug, lock.nonce, nonce);
 	const initialProviderEnv =
 		record.provider === 'kilo'

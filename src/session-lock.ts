@@ -31,6 +31,17 @@ export async function isAgentRunning(slug: string): Promise<boolean> {
 	return owner !== undefined && (await sessionOwnerRunning(target, owner));
 }
 
+/** Proof that no session holds this seat. Anything that cannot be read is no proof. */
+export async function sessionEnded(slug: string): Promise<boolean> {
+	const target = join(runtimePath(slug), 'session.lock');
+	try {
+		const owner = await readOwner(target, true);
+		return !owner || !(await sessionOwnerRunning(target, owner));
+	} catch {
+		return false;
+	}
+}
+
 async function sessionOwnerRunning(target: string, owner: ProcessOwner): Promise<boolean> {
 	const pids = [owner.pid, ...(owner.childPid === undefined ? [] : [owner.childPid])];
 	if (!pids.some(processAlive)) return false;

@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { recordHibernation } from './activity-history.ts';
+import { readActivity } from './agent-activity.ts';
 import { atomicWrite, locked, missing, optionalText } from './mail-files.ts';
 import { operatorOnly } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
@@ -48,6 +50,8 @@ async function applyHibernation(
 		undefined,
 		signal,
 	);
+	const slug = slugFor(name);
+	await recordHibernation(slug, () => readActivity(slug));
 }
 
 /** Exact, addressed controls only; quoted prose and peers are never commands. */

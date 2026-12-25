@@ -20,6 +20,7 @@ import { initialMentionCursor } from '../team-mentions.ts';
 import { readTeamSettings, type TeamSettings } from '../team-settings.ts';
 import { readTeamStartup, recordTeamStartup, teamWindowRuntime } from '../team-startup.ts';
 import { assertNonElevated } from '../windows-integrity.ts';
+import { startActivityTidy } from './activity-loop.ts';
 import { boardIpc } from './board-ipc.ts';
 import { diaryIpc } from './diary-ipc.ts';
 import { headDownIpc } from './head-down-ipc.ts';
@@ -304,6 +305,7 @@ if (!app.requestSingleInstanceLock()) {
 			window.show();
 			if (receipt) await writeFile(receipt, '{}');
 			startRetention(() => quitting);
+			startActivityTidy(() => quitting);
 		})
 		.catch(async (error: unknown) => {
 			await appendRuntimeFault(

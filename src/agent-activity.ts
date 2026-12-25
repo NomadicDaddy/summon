@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { LaunchPhase } from './launch-phase-model.ts';
 import type { Provider } from './store.ts';
 
+import { recordActivity } from './activity-history.ts';
 import { launchPhaseSchema } from './launch-phase-model.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { currentAgent, ownMailbox } from './mail-identity.ts';
@@ -66,33 +67,33 @@ export async function initializeActivity(
 	provider?: Provider,
 ): Promise<void> {
 	ownMailbox(name);
-	await locked(`${pathFor(name)}.lock`, () =>
-		atomicWrite(
-			pathFor(name),
-			JSON.stringify({
-				...(provider === undefined
-					? {}
-					: {
-							launch: {
-								phase: 'connecting',
-								since: new Date().toISOString(),
-								evidence: 'owned-process-spawn',
-								provider,
-							},
-						}),
-				workingOn: '',
-				state: 'idle',
-				updatedAt: new Date().toISOString(),
-				nonce,
-			}),
-		),
-	);
+	await locked(`${pathFor(name)}.lock`, async () => {
+		const activity: AgentActivity = {
+			...(provider === undefined
+				? {}
+				: {
+						launch: {
+							phase: 'connecting',
+							since: new Date().toISOString(),
+							evidence: 'owned-process-spawn',
+							provider,
+						},
+					}),
+			workingOn: '',
+			state: 'idle',
+			updatedAt: new Date().toISOString(),
+			nonce,
+		};
+		await atomicWrite(pathFor(name), JSON.stringify(activity));
+		await recordActivity(name, activity);
+	});
 }
 
 /**
  * Sets the caller's own status for the current launch. `keep` is checked against the recorded
  * state under the same lock. A string refuses the write; { preserve: true } keeps the exact
- * recorded bytes after launch validation; undefined writes the requested status.
+ * recorded bytes after launch validation; undefined writes the requested status. `history: false`
+ * is for a caller that records its own line next.
  * @returns The state recorded before the change.
  */
 export async function setOwnActivity(
@@ -100,6 +101,7 @@ export async function setOwnActivity(
 	state: AgentActivity['state'],
 	text: string,
 	keep: (previous: AgentActivity) => string | { preserve: true } | undefined = () => undefined,
+	history = true,
 ): Promise<AgentActivity['state']> {
 	return locked(`${pathFor(name)}.lock`, async () => {
 		const previous = await readActivity(name);
@@ -110,7 +112,7 @@ export async function setOwnActivity(
 		const refusal = keep(previous);
 		if (typeof refusal === 'string' && refusal) throw new Error(refusal);
 		if (typeof refusal === 'object') return previous.state;
-		const next = {
+		const next: AgentActivity = {
 			...previous,
 			state,
 			workingOn: text.trim(),
@@ -118,6 +120,7 @@ export async function setOwnActivity(
 		};
 		delete next.launch;
 		await atomicWrite(pathFor(name), JSON.stringify(next));
+		if (history) await recordActivity(name, next);
 		return previous.state;
 	});
 }

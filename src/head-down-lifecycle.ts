@@ -1,3 +1,4 @@
+import { recordSilence } from './activity-history.ts';
 import { sessionHeartbeat } from './head-down-model.ts';
 import { finishHeadDownLaunch } from './head-down.ts';
 
@@ -10,6 +11,7 @@ export async function startSessionHeartbeat(
 	let pending = Promise.resolve();
 	const timer = setInterval(() => {
 		pending = pending
+			.then(() => recordSilence(name, nonce))
 			.then(() => sessionHeartbeat(name, nonce))
 			.catch((error: unknown) => {
 				console.error(

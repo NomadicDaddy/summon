@@ -4,6 +4,7 @@ import type { OwnedLaunch } from '../launch-phase-model.ts';
 import type { SessionTransitionInput } from '../session-history.ts';
 import type { TeamAgent } from './types.ts';
 
+import { recordEnded } from '../activity-history.ts';
 import { appendSessionTransition } from '../session-history.ts';
 import { storageRoot } from '../store.ts';
 
@@ -59,12 +60,15 @@ export function sessionTransitions(windowStartedAt: string, report: () => void) 
 			// The terminal's own exit settles an unverified stop.
 			delete session.stopUnverified;
 			delete session.agent.stopUnverified;
-			return recordSession(
+			void recordSession(
 				session,
 				session.stopRequested ? 'stopped' : 'exited',
 				session.stopReason ?? 'unknown',
 				exitCode,
 			);
+			// A forced stop leaves the session no chance to write this; closing the window waits.
+			pending = pending.then(() => recordEnded(session.agent.slug, session.launch.nonce));
+			return pending;
 		},
 		flush: async (): Promise<void> => {
 			for (;;) {

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { RestEvidenceTiming, RestRoomRead } from './rest-evidence.ts';
 import type { Provider } from './store.ts';
 
+import { recordRestEnded, recordResting } from './activity-history.ts';
 import { readActivity, setOwnActivity } from './agent-activity.ts';
 import { communicationState } from './communication-state.ts';
 import { headDownView } from './head-down-model.ts';
@@ -50,7 +51,13 @@ async function readRestState(name: string): Promise<RestState | undefined> {
 	const raw = await optionalText(path(name));
 	return raw === undefined ? undefined : schema.parse(JSON.parse(raw) as unknown);
 }
-const save = (name: string, state: RestState) => atomicWrite(path(name), JSON.stringify(state));
+async function save(name: string, state: RestState): Promise<void> {
+	await atomicWrite(path(name), JSON.stringify(state));
+	if (state.mode === 'ready')
+		await recordResting(name, state.nonce, state.waitingActivity !== undefined);
+	// The session's own end writes the line for a rest stop.
+	else if (state.mode !== 'stopped') await recordRestEnded(name, () => readActivity(name));
+}
 export const REST_WAKE_INTERRUPTED = 'Wake interrupted; inspect the session and resume manually.';
 
 /** Head-down entry takes this lock before its own record lock. */
@@ -377,12 +384,17 @@ export async function restCommand(args: string[]): Promise<void> {
 			throw new Error('Head-down is pending or active. End it before confirming rest.');
 		// The idle write is conditional on the activity the evidence was based on: a status written
 		// in between (new work, a raised hand) must survive, and rest must not rest on stale evidence.
-		const priorActivity = await setOwnActivity(name, 'idle', 'Ready', (previous) =>
-			JSON.stringify(previous) !== evidence.activitySnapshot
-				? 'Cannot confirm rest: your status changed while rest was being checked. Run summon --rest ready again if you are still ready.'
-				: previous.state === 'needs-user'
-					? { preserve: true }
-					: undefined,
+		const priorActivity = await setOwnActivity(
+			name,
+			'idle',
+			'Ready',
+			(previous) =>
+				JSON.stringify(previous) !== evidence.activitySnapshot
+					? 'Cannot confirm rest: your status changed while rest was being checked. Run summon --rest ready again if you are still ready.'
+					: previous.state === 'needs-user'
+						? { preserve: true }
+						: undefined,
+			false,
 		);
 		const waitingActivity =
 			priorActivity === 'needs-user' ? evidence.activitySnapshot : undefined;
