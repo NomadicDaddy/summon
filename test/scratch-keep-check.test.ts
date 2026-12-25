@@ -70,7 +70,7 @@ test('listed files are sorted into expired, soon and later at the exact limits',
 	expect(report.problems).toEqual([]);
 	const line = keepLine(report, 'details.json');
 	expect(line).toBe(
-		'KEEP.txt: 2 listed files expire by 2026-10-30, the first on 2026-10-23 (ada 2). Copy what is still needed out of scratch. 1 listed file was already old enough to expire at this start and may be gone. 1 member has no list. Full details: "details.json".',
+		'KEEP.txt: 2 listed files expire by 2026-10-30, the first on 2026-10-23 (ada 2). Copy what is still needed out of scratch. 1 listed file is past the age limit and may go at any start. 1 member has no list. Full details: "details.json".',
 	);
 });
 
@@ -149,6 +149,21 @@ test('a redirected scratch folder is refused, and a check that runs out of time 
 	expect(report.refused).toBe(true);
 	expect(report.items).toEqual([]);
 	expect(keepLine(report)).toContain('redirected');
+});
+
+test('the line gives the local day, not the UTC day', async () => {
+	const zone = process.env.TZ;
+	process.env.TZ = 'America/Chicago';
+	try {
+		const evening = Date.parse('2026-10-27T01:00:00Z');
+		await file(scratch('ada', 'KEEP.txt'), new Date(evening - SCRATCH_MAX_AGE_MS), '');
+		const report = await check(['ada']);
+		expect(report.soon.first).toBe('2026-10-27T01:00:00.000Z');
+		expect(keepLine(report)).toContain('by 2026-10-30, the first on 2026-10-26 (ada 1)');
+	} finally {
+		if (zone === undefined) delete process.env.TZ;
+		else process.env.TZ = zone;
+	}
 });
 
 test('nothing is said when no listed file needs attention', async () => {

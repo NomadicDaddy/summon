@@ -199,6 +199,13 @@ export async function checkKeptScratch(options: KeepCheckOptions): Promise<KeepR
 	return report;
 }
 
+/** The operator's own calendar day: a UTC day can name tomorrow for a file that goes tonight. */
+function localDay(iso: string): string {
+	const at = new Date(iso);
+	const parts = [at.getFullYear(), at.getMonth() + 1, at.getDate()];
+	return parts.map((part) => String(part).padStart(2, '0')).join('-');
+}
+
 function counted(count: number, one: string, many: string): string {
 	return `${count} ${count === 1 ? one : many}`;
 }
@@ -212,12 +219,12 @@ export function keepLine(report: KeepReport, detailsPath?: string): string | und
 	if (files && first) {
 		const names = Object.entries(owners).map(([owner, count]) => `${owner} ${count}`);
 		parts.push(
-			`${counted(files, 'listed file expires', 'listed files expire')} by ${report.warnUntil.slice(0, 10)}, the first on ${first.slice(0, 10)} (${names.join(', ')}). Copy what is still needed out of scratch`,
+			`${counted(files, 'listed file expires', 'listed files expire')} by ${localDay(report.warnUntil)}, the first on ${localDay(first)} (${names.join(', ')}). Copy what is still needed out of scratch`,
 		);
 	}
 	if (report.due)
 		parts.push(
-			`${counted(report.due, 'listed file was', 'listed files were')} already old enough to expire at this start and may be gone`,
+			`${counted(report.due, 'listed file is', 'listed files are')} past the age limit and may go at any start`,
 		);
 	const missing = report.problems.filter(({ problem }) => problem === 'missing').length;
 	if (missing) parts.push(`${counted(missing, 'listed path is', 'listed paths are')} missing`);

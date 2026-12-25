@@ -62,8 +62,8 @@ On the same starts, before expiry runs, Summon reads every registered member's l
 line after the expiry line. It gives:
 
 - how many listed files expire within seven days, when the first one does, and whose they are
-- how many were already old enough to expire at that start. They may be gone, but expiry keeps files
-  that are in use, linked or changed
+- how many are already past 30 days. They may go at any start, but expiry keeps files that are in
+  use, linked, changed or read-only
 - how many listed paths are missing or could not be checked
 
 If there is nothing to say, no line is printed. The paths stay on this computer, in

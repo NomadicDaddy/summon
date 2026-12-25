@@ -58,7 +58,7 @@ winTest(
 				expect(lines.findIndex((line) => line.startsWith('Scratch expiry'))).toBe(0);
 				expect([args, existsSync(details(selected))]).toEqual([args, true]);
 				// Only the first store registers `member`, so only its list is read.
-				expect([args, lines[1]?.startsWith('KEEP.txt: 1 listed file was')]).toEqual([
+				expect([args, lines[1]?.startsWith('KEEP.txt: 1 listed file is')]).toEqual([
 					args,
 					selected === fixture.records,
 				]);
