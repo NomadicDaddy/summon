@@ -126,7 +126,7 @@ test('a folder opens, and never a program that has its name', async () => {
 
 test('anything that could run, and any unknown type, is only shown in its folder', async () => {
 	const types =
-		'ts exe com bat cmd ps1 psm1 vbs js mjs wsf hta msi msix appinstaller reg lnk url scr cpl msc jar py pyw sh chm iso vhdx docm xlsm application settingcontent-ms';
+		'ts jsx exe com bat cmd ps1 psm1 vbs js mjs wsf hta msi msix appinstaller reg lnk url scr cpl msc jar py pyw sh chm iso vhdx docm xlsm application settingcontent-ms';
 	const names = [
 		...types.split(' ').map((type) => `tool.${type}`),
 		'x.txt.EXE',

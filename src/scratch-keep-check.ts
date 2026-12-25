@@ -261,8 +261,9 @@ export async function keptScratchLine(
 		});
 		const detailsPath = resolve(store, 'logs', 'scratch-keep-details.json');
 		// A quiet check leaves no file: neither a new one, nor an older one that is out of date.
+		// One that cannot be deleted is no reason to say the check failed.
 		if (keepLine(report) === undefined) {
-			await rm(detailsPath, { force: true });
+			await rm(detailsPath, { force: true }).catch(() => {});
 			return undefined;
 		}
 		const saved = await atomicWrite(detailsPath, `${JSON.stringify(report)}\n`).then(

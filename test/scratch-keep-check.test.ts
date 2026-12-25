@@ -1,8 +1,13 @@
 import { expect, test } from 'bun:test';
-import { lstat, readdir, symlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { checkKeptScratch, KEEP_WARNING_MS, keepLine } from '../src/scratch-keep-check.ts';
+import {
+	checkKeptScratch,
+	KEEP_WARNING_MS,
+	keepLine,
+	keptScratchLine,
+} from '../src/scratch-keep-check.ts';
 import { expireScratch, SCRATCH_MAX_AGE_MS } from '../src/scratch-retention.ts';
 import {
 	cutoff,
@@ -170,6 +175,12 @@ test('nothing is said when no listed file needs attention', async () => {
 	expect(keepLine(await check(['ada']))).toBeUndefined();
 	await file(scratch('ada', 'KEEP.txt'), fresh, '# empty\n');
 	expect(keepLine(await check(['ada', 'bob']))).toBeUndefined();
+});
+
+test('an old details file that cannot be deleted is not a failed check', async () => {
+	// A folder in its place refuses the delete, as a file that another program has open does.
+	await mkdir(join(at.store, 'logs', 'scratch-keep-details.json', 'in-use'), { recursive: true });
+	expect(await keptScratchLine(at.store, startedAt, SCRATCH_MAX_AGE_MS)).toBeUndefined();
 });
 
 winTest(

@@ -38,7 +38,7 @@ const OPENS = new Set(
 		'txt log md markdown rst csv tsv json jsonl jsonc yml yaml toml ini conf xml lock diff patch',
 		'png jpg jpeg gif webp bmp ico avif tif tiff svg mp3 wav ogg flac m4a mp4 webm mov mkv',
 		'pdf docx xlsx pptx odt ods odp rtf epub zip 7z tar gz',
-		'html htm css scss tsx jsx sql cs go rs java c h cpp hpp',
+		'html htm css scss tsx sql cs go rs java c h cpp hpp',
 	].flatMap((line) => line.split(' ')),
 );
 
