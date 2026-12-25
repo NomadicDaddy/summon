@@ -34,6 +34,7 @@ import type { JumpCard } from './jump-resolve.ts';
 import type { PaneSwitchDiagnostic } from './mention-scan-metrics.ts';
 import type { NotificationPauseView } from './notification-pause.ts';
 import type { PageState } from './page-state.ts';
+import type { RoomFileOutcome } from './room-file-open.ts';
 
 export type { RuntimeFaultInput } from '../runtime-fault-model.ts';
 
@@ -167,8 +168,8 @@ export interface TeamBridge {
 	runtimePrerequisites: () => Promise<RuntimePrerequisiteStatus[]>;
 	installedProviders: () => Promise<Provider[]>;
 	openRoomUrl: (url: string) => Promise<void>;
-	/** Open an absolute local drive path from a Room post in the system Notepad. */
-	openRoomFile: (path: string) => Promise<void>;
+	/** Open a local file or folder a Room message names, the way Windows does, or refuse and say why. */
+	openRoomFile: (path: string) => Promise<RoomFileOutcome>;
 	chooseFolder: () => Promise<string | null>;
 	settings: () => Promise<TeamSettings>;
 	saveSettings: (value: Partial<TeamSettings>) => Promise<TeamSettings>;

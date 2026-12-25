@@ -38,9 +38,12 @@ const OPENS = new Set(
 		'txt log md markdown rst csv tsv json jsonl jsonc yml yaml toml ini conf xml lock diff patch',
 		'png jpg jpeg gif webp bmp ico avif tif tiff svg mp3 wav ogg flac m4a mp4 webm mov mkv',
 		'pdf docx xlsx pptx odt ods odp rtf epub zip 7z tar gz',
-		'html htm css scss ts tsx jsx sql cs go rs java c h cpp hpp',
+		'html htm css scss tsx jsx sql cs go rs java c h cpp hpp',
 	].flatMap((line) => line.split(' ')),
 );
+
+/** Opened, or only shown in its folder: a type Summon does not open, or one Windows cannot. */
+export type RoomFileOutcome = 'opened' | 'not-opened-here' | 'no-program';
 
 /** What Windows does for a link; the Team Window passes Electron's own shell. */
 export interface RoomFileShell {
@@ -50,7 +53,7 @@ export interface RoomFileShell {
 }
 
 /** Check and resolve a Room file link, then open it the way Windows normally does. */
-export async function openRoomFile(value: unknown, shell: RoomFileShell): Promise<void> {
+export async function openRoomFile(value: unknown, shell: RoomFileShell): Promise<RoomFileOutcome> {
 	const path = roomFileBoundary(value);
 	let resolved: string;
 	try {
@@ -69,8 +72,11 @@ export async function openRoomFile(value: unknown, shell: RoomFileShell): Promis
 	} else if (!info.isFile()) refuse(path, 'it is not a regular file');
 	else if (!OPENS.has(win32.extname(resolved).slice(1).toLowerCase())) {
 		shell.showItemInFolder(resolved);
-		return;
+		return 'not-opened-here';
 	}
 	const error = await shell.openPath(target);
-	if (error) throw new Error(`Cannot open ${path}: ${error}`);
+	if (!error) return 'opened';
+	if (info.isDirectory()) throw new Error(`Cannot open ${path}: ${error}`);
+	shell.showItemInFolder(resolved);
+	return 'no-program';
 }

@@ -56,7 +56,7 @@ void app.whenReady().then(async () => {
 		);
 		await until(
 			window,
-			'document.querySelectorAll(\'#room-messages a[title="Open, or show in its folder"]\').length === 2',
+			'document.querySelectorAll(\'#room-messages a[title="Open, or show in its folder"]\').length === 3',
 		);
 		const rendered = (await window.webContents.executeJavaScript(`({
 			links: [...document.querySelectorAll('#room-messages article a')]
@@ -81,9 +81,29 @@ void app.whenReady().then(async () => {
 			const image = await window.webContents.capturePage();
 			await writeFile(join(evidence, 'room-file-links-refused-1440x900.png'), image.toPNG());
 		}
+		await clickLink(window, 'C:\\fixture\\tool.cmd');
+		await until(
+			window,
+			"document.getElementById('room-error').textContent.startsWith('Shown')",
+		);
+		const shown = (await window.webContents.executeJavaScript(
+			"document.getElementById('room-error').textContent",
+		)) as string;
+		await clickLink(window, 'C:\\fixture\\notes.txt:12');
+		await until(window, "document.getElementById('room-error').hidden");
+		await window.webContents.executeJavaScript(`(() => {
+			const line = document.getElementById('room-error');
+			line.textContent = 'Message not confirmed.';
+			line.hidden = false;
+		})()`);
+		await clickLink(window, 'C:\\fixture\\notes.txt:12');
+		await until(window, 'window.roomFileOpened.length === 5');
+		const kept = (await window.webContents.executeJavaScript(
+			"!document.getElementById('room-error').hidden",
+		)) as boolean;
 		await writeFile(
 			join(root, 'result.json'),
-			JSON.stringify({ rendered, afterOpen, refused }),
+			JSON.stringify({ rendered, afterOpen, refused, shown, kept }),
 		);
 	} catch (cause: unknown) {
 		await writeFile(join(root, 'error.txt'), String(cause));

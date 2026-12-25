@@ -8,8 +8,8 @@ export function roomLinkIpc(trusted: (event: Electron.IpcMainInvokeEvent) => voi
 		trusted(event);
 		await shell.openExternal(externalRoomUrl(value));
 	});
-	ipcMain.handle('team:open-room-file', async (event, value: unknown) => {
+	ipcMain.handle('team:open-room-file', (event, value: unknown) => {
 		trusted(event);
-		await openRoomFile(value, shell);
+		return openRoomFile(value, shell);
 	});
 }

@@ -104,9 +104,9 @@ test('a refused or missing path names the path and why, and opens nothing', asyn
 });
 
 test('documents, pictures and code open in the program Windows uses for them', async () => {
-	await openRoomFile(file.replaceAll('\\', '/'), shell);
+	expect(await openRoomFile(file.replaceAll('\\', '/'), shell)).toBe('opened');
 	expect(calls).toEqual([['open', file]]);
-	for (const name of ['picture.PNG', 'page.html', 'source.ts', 'data.json', 'sheet.xlsx']) {
+	for (const name of ['picture.PNG', 'page.html', 'source.cs', 'data.json', 'sheet.xlsx']) {
 		calls.length = 0;
 		await writeFile(join(root, name), '');
 		await openRoomFile(join(root, name), shell);
@@ -126,7 +126,7 @@ test('a folder opens, and never a program that has its name', async () => {
 
 test('anything that could run, and any unknown type, is only shown in its folder', async () => {
 	const types =
-		'exe com bat cmd ps1 psm1 vbs js mjs wsf hta msi msix appinstaller reg lnk url scr cpl msc jar py pyw sh chm iso vhdx docm xlsm application settingcontent-ms';
+		'ts exe com bat cmd ps1 psm1 vbs js mjs wsf hta msi msix appinstaller reg lnk url scr cpl msc jar py pyw sh chm iso vhdx docm xlsm application settingcontent-ms';
 	const names = [
 		...types.split(' ').map((type) => `tool.${type}`),
 		'x.txt.EXE',
@@ -137,7 +137,7 @@ test('anything that could run, and any unknown type, is only shown in its folder
 	for (const name of names) {
 		calls.length = 0;
 		await writeFile(join(root, name), '');
-		await openRoomFile(join(root, name), shell);
+		expect(await openRoomFile(join(root, name), shell)).toBe('not-opened-here');
 		expect(calls).toEqual([['show', join(root, name)]]);
 	}
 });
@@ -154,9 +154,11 @@ fileSymlinkTest('a link is judged by the file it leads to', async () => {
 	expect(calls).toEqual([]);
 });
 
-test('an open that Windows refuses is reported with its reason', async () => {
+test('a file Windows cannot open is shown in its folder, and a folder gives the reason', async () => {
 	const refusing = { ...shell, openPath: () => Promise.resolve('No program for this file.') };
-	await rejected(openRoomFile(file, refusing), `Cannot open ${file}: No program for this file.`);
+	expect(await openRoomFile(file, refusing)).toBe('no-program');
+	expect(calls).toEqual([['show', file]]);
+	await rejected(openRoomFile(root, refusing), `Cannot open ${root}: No program for this file.`);
 });
 
 test('the IPC handler checks the sender first and enforces the boundary itself', async () => {

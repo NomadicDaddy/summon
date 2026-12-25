@@ -9,7 +9,8 @@ import { unexpectedChromiumStderr } from './fixtures/chromium-stderr.ts';
 
 // Room file links through the normal Room entry point (setupRoom with the real page and styles) in
 // a disposable Electron window: a real click on a path asks the bridge to open it without its line
-// suffix, and a refusal shows the Room alert, which index.html declares hidden.
+// suffix. A refusal and a file that is only shown in its folder say so in the Room's message line, and
+// the next open clears it, but never another message.
 test('Room file links open through the bridge and show a refusal in a disposable window', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'summon-room-file-links-'));
 	const desktop = fileURLToPath(new URL('../src/desktop/', import.meta.url));
@@ -86,12 +87,15 @@ test('Room file links open through the bridge and show a refusal in a disposable
 				rendered: { links: { text: string; title: string }[]; errorHidden: boolean };
 				afterOpen: { opened: string[]; errorHidden: boolean };
 				refused: { opened: string[]; role: string | null; text: string; visible: boolean };
+				shown: string;
+				kept: boolean;
 			};
 			expect(measured.rendered.links).toEqual([
 				{ text: 'C:\\fixture\\notes.txt:12', title: 'Open, or show in its folder' },
 				{ text: '#1', title: 'View message #1' },
 				{ text: 'https://example.test/a', title: 'Open in your browser' },
 				{ text: 'C:\\fixture\\CON.txt', title: 'Open, or show in its folder' },
+				{ text: 'C:\\fixture\\tool.cmd', title: 'Open, or show in its folder' },
 			]);
 			expect(measured.rendered.errorHidden).toBe(true);
 			expect(measured.afterOpen).toEqual({
@@ -106,6 +110,10 @@ test('Room file links open through the bridge and show a refusal in a disposable
 			expect(measured.refused.visible).toBe(true);
 			expect(measured.refused.text).toContain('Cannot open C:\\fixture\\CON.txt');
 			expect(measured.refused.text).toContain('device name');
+			expect(measured.shown).toBe(
+				'Shown in its folder. Summon does not open this type directly, because it could run.',
+			);
+			expect(measured.kept).toBe(true);
 		} finally {
 			child.kill();
 			await child.exited;

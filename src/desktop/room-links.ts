@@ -1,3 +1,5 @@
+import type { RoomFileOutcome } from './room-file-open.ts';
+
 import { trimLinkTail } from './link-tail.ts';
 import { roomFileLinks } from './room-file-links.ts';
 
@@ -22,16 +24,33 @@ export function roomLinks(text: string): { index: number; label: string; url: st
 	return links;
 }
 
+const FILE_NOTES: Record<RoomFileOutcome, string> = {
+	opened: '',
+	'not-opened-here':
+		'Shown in its folder. Summon does not open this type directly, because it could run.',
+	'no-program':
+		'Shown in its folder. Windows could not open it; it may have no program for this type.',
+};
+
 export interface RoomLinkOpeners {
 	url: (url: string) => void;
 	file: (path: string) => void;
 }
 
-/** Openers for the Team Window bridge, reporting any refusal or failure through `failed`. */
-export function roomLinkOpeners(failed: (cause: unknown) => void): RoomLinkOpeners {
+/** Openers for the Team Window bridge. `note` gets the outcome of a file link, empty if it opened. */
+export function roomLinkOpeners(
+	failed: (cause: unknown) => void,
+	note: (text: string) => void,
+): RoomLinkOpeners {
 	return {
 		url: (url) => void window.team.openRoomUrl(url).catch(failed),
-		file: (path) => void window.team.openRoomFile(path).catch(failed),
+		file: (path) =>
+			void window.team
+				.openRoomFile(path)
+				.then((outcome) => {
+					note(FILE_NOTES[outcome]);
+				})
+				.catch(failed),
 	};
 }
 

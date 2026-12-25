@@ -14,6 +14,7 @@ import type { TeamProfile } from '../team-maintenance.ts';
 import type { TeamSettings } from '../team-settings.ts';
 import type { GallerySnapshot } from '../teammate-templates.ts';
 import type { CliStatus } from './cli-status.ts';
+import type { RoomFileOutcome } from './room-file-open.ts';
 import type {
 	OperatorEvent,
 	RoomImage,
@@ -56,7 +57,8 @@ const bridge: TeamBridge = {
 		ipcRenderer.invoke('team:runtime-prerequisites') as Promise<RuntimePrerequisiteStatus[]>,
 	installedProviders: () => ipcRenderer.invoke('team:installed-providers') as Promise<Provider[]>,
 	openRoomUrl: (url) => ipcRenderer.invoke('team:open-room-url', url) as Promise<void>,
-	openRoomFile: (path) => ipcRenderer.invoke('team:open-room-file', path) as Promise<void>,
+	openRoomFile: (path) =>
+		ipcRenderer.invoke('team:open-room-file', path) as Promise<RoomFileOutcome>,
 	chooseFolder: () => ipcRenderer.invoke('team:choose-folder') as Promise<string | null>,
 	settings: () => ipcRenderer.invoke('team:settings') as Promise<TeamSettings>,
 	saveSettings: (value) =>

@@ -62,11 +62,18 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 	const bookmarks = setupRoomBookmarks(messages, report);
 	setupCollapseToggle(get('room-collapse-toggle') as HTMLButtonElement, messages, report);
 	const input = get('room-text') as HTMLTextAreaElement;
+	let linkNote = '';
+	const showLinkNote = (text: string): void => {
+		// An open that worked clears only what a link wrote, never a failed send or another message.
+		if (!text && error.textContent !== linkNote) return;
+		linkNote = text;
+		error.textContent = text;
+		error.hidden = !text;
+	};
 	const openers = roomLinkOpeners((cause) => {
-		error.textContent = readableError(cause);
-		error.hidden = false;
+		showLinkNote(readableError(cause));
 		reportFault({ level: 'error', source: 'room.link', text: faultText(cause) });
-	});
+	}, showLinkNote);
 	const renderText = (node: HTMLElement, text: string): void => {
 		renderRoomLinks(node, text, names.text, openers);
 		linkReferences(node);
