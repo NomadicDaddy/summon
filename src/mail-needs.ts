@@ -75,11 +75,14 @@ export async function mailNeeds(): Promise<MailNeeds> {
 	};
 	const follow = async (first: string | undefined): Promise<void> => {
 		const waiting = first ? [first] : [];
+		// Kept apart until the walk is complete: after a failed read, the next one must start over.
+		const walk = new Set<string>();
 		for (let id = waiting.pop(); id; id = waiting.pop()) {
-			if (context.has(id)) continue;
-			context.add(id);
+			if (context.has(id) || walk.has(id)) continue;
+			walk.add(id);
 			waiting.push(...(await parents(id)));
 		}
+		for (const id of walk) context.add(id);
 	};
 	const refreshHolds = async (): Promise<void> => {
 		for (const root of await roots()) {

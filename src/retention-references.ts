@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { missing } from './mail-files.ts';
-import { entryAt, plainNames } from './retention-files.ts';
+import { entryAt, plainNames, RetentionProblem } from './retention-files.ts';
 import { storageRoot } from './store.ts';
 
 const FILE_LIMIT_BYTES = 32 * 1024 * 1024;
@@ -47,7 +47,7 @@ export async function mailReferences(): Promise<MailReferences> {
 		const known = files.get(path);
 		if (known?.mtimeMs === info.mtimeMs && known.size === info.size) return;
 		if (!info.isFile() || info.size > FILE_LIMIT_BYTES)
-			throw new Error('A file that may name old mail could not be checked.');
+			throw new RetentionProblem('A file that may name old mail could not be checked.');
 		const text = await readFile(path, 'utf8').catch((error: unknown) => {
 			if (missing(error)) return '';
 			throw error;

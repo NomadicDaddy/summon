@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { link, mkdir, readFile, rename, stat, symlink } from 'node:fs/promises';
+import { link, mkdir, readFile, rename, rmdir, stat, symlink } from 'node:fs/promises';
 
 import { mailNeeds } from '../src/mail-needs.ts';
 import { retainMail } from '../src/mail-retention.ts';
@@ -139,6 +139,23 @@ test('a question stays while its answer is unhandled, though it lies in the othe
 	await store.remove(store.box('alpha', 'holds', `${id(90)}.json`));
 	await store.pass();
 	expect(await store.names('mailboxes', 'beta', 'archive')).toEqual([]);
+});
+
+test('a chain whose read failed is followed from the start again', async () => {
+	// 4 waits in alpha's inbox and answers 3, which answers 2, which answers 1.
+	await store.handledBy('beta', id(1));
+	await store.handledBy('alpha', id(2), id(1));
+	await store.handledBy('beta', id(3), id(2));
+	const needs = await mailNeeds();
+	const parent = store.box('alpha', 'archive', `${id(2)}.md`);
+	await store.remove(parent);
+	await mkdir(parent);
+	await store.put(store.box('alpha', 'inbox', `${id(4)}.md`), store.sent('alpha', id(4), id(3)));
+	expect(await needs.refresh().then(String, () => 'failed')).toBe('failed');
+	await rmdir(parent);
+	await store.handledBy('alpha', id(2), id(1));
+	await needs.refresh();
+	expect([...needs.context].sort()).toEqual([id(1), id(2), id(3)]);
 });
 
 test('one message that cannot be deleted is reported and the rest still go', async () => {

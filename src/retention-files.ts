@@ -3,10 +3,20 @@ import type { Stats } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 
-import { missing } from './mail-files.ts';
+import { errorCode, missing } from './mail-files.ts';
 import { storageRoot } from './store.ts';
 
 export const RETENTION_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** A reason in the clean-up's own words. It never holds a path, a message ID or message text. */
+export class RetentionProblem extends Error {}
+
+/** Any other error may name a private file, so only its code is passed on. */
+export function plainProblem(error: unknown): string {
+	if (error instanceof RetentionProblem) return error.message;
+	const code = errorCode(error);
+	return `A file could not be read or changed${code ? ` (${code})` : ''}.`;
+}
 
 /** The entry itself, never what a link points to; `undefined` when it is gone. */
 export async function entryAt(path: string): Promise<Stats | undefined> {
@@ -21,12 +31,12 @@ export async function plainNames(directory: string): Promise<string[]> {
 	const root = storageRoot();
 	let at = root;
 	for (const part of relative(root, directory).split(sep)) {
-		if (part === '..') throw new Error('A retention folder is outside the store.');
+		if (part === '..') throw new RetentionProblem('A retention folder is outside the store.');
 		at = join(at, part);
 		const info = await entryAt(at);
 		if (!info) return [];
 		if (!info.isDirectory() || info.isSymbolicLink())
-			throw new Error('A retention folder is redirected or is not a folder.');
+			throw new RetentionProblem('A retention folder is redirected or is not a folder.');
 	}
 	return readdir(directory);
 }

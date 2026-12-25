@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { atomicWrite, optionalText } from './mail-files.ts';
 import { operatorOnly } from './mail-identity.ts';
+import { RetentionProblem } from './retention-files.ts';
 import { storageRoot } from './store.ts';
 
 const releaseSchema = z
@@ -34,7 +35,9 @@ export async function retentionRelease(): Promise<Release | undefined> {
 	try {
 		return releaseSchema.parse(JSON.parse(text) as unknown);
 	} catch {
-		throw new Error('The saved retention release is unreadable, so nothing is deleted.');
+		throw new RetentionProblem(
+			'The saved retention release is unreadable, so nothing is deleted.',
+		);
 	}
 }
 
@@ -45,14 +48,16 @@ export async function protectedMail(): Promise<Set<string> | undefined> {
 	try {
 		return new Set(protectedSchema.parse(JSON.parse(text) as unknown).ids);
 	} catch {
-		throw new Error('The protected mail list is unreadable, so nothing is deleted.');
+		throw new RetentionProblem('The protected mail list is unreadable, so nothing is deleted.');
 	}
 }
 
 export async function releaseRetention(protectedList: Release['protectedList']): Promise<Release> {
 	operatorOnly();
 	if (protectedList === 'required' && !(await protectedMail()))
-		throw new Error(`A protected list is required, but there is none at ${protectedPath()}.`);
+		throw new RetentionProblem(
+			`A protected list is required, but there is none at ${protectedPath()}.`,
+		);
 	const release: Release = { version: 1, releasedAt: new Date().toISOString(), protectedList };
 	await atomicWrite(releasePath(), `${JSON.stringify(release)}\n`);
 	return release;

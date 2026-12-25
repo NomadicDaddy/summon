@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 
 import { atomicWrite } from '../mail-files.ts';
+import { plainProblem } from '../retention-files.ts';
 import { runRetention } from '../retention-run.ts';
 import { appendRuntimeFault } from '../runtime-faults.ts';
 import { storageRoot } from '../store.ts';
@@ -46,7 +47,7 @@ export function startRetention(closing: () => boolean, delayMs = START_DELAY_MS)
 	};
 	const timer = setTimeout(() => {
 		pass().catch(async (error: unknown) => {
-			await warn(error instanceof Error ? error.message : 'Unknown failure.');
+			await warn(plainProblem(error));
 		});
 	}, delayMs);
 	return () => {

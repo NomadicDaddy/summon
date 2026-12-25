@@ -1,7 +1,7 @@
-import { errorCode } from './mail-files.ts';
 import { operatorOnly } from './mail-identity.ts';
 import { mailNeeds } from './mail-needs.ts';
 import { retainMail } from './mail-retention.ts';
+import { plainProblem, RetentionProblem } from './retention-files.ts';
 import { mailReferences } from './retention-references.ts';
 import { protectedMail, retentionRelease } from './retention-release.ts';
 import {
@@ -19,13 +19,6 @@ export interface RetentionReport {
 	seats: Record<string, { mail: RetentionCount; wake: RetentionCount; problem?: string }>;
 }
 
-/** A system error's text names a private path, so only its code is kept. */
-function plainProblem(error: unknown): string {
-	const code = errorCode(error);
-	if (code) return `A file could not be read or changed (${code}).`;
-	return error instanceof Error ? error.message.slice(0, 200) : 'Unknown failure.';
-}
-
 /**
  * One pass over every registered seat. Counting and deleting choose the same way; only `delete`
  * changes anything, and only in a store its operator has released. Returns nothing without one.
@@ -41,7 +34,7 @@ export async function runRetention(
 	if (apply && !release) return undefined;
 	const list = await protectedMail();
 	if (apply && release?.protectedList === 'required' && !list)
-		throw new Error('The protected mail list is missing, so nothing is deleted.');
+		throw new RetentionProblem('The protected mail list is missing, so nothing is deleted.');
 	const references = await mailReferences();
 	const needs = await mailNeeds();
 	const report: RetentionReport = {

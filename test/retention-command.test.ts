@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 
 import { startRetention } from '../src/desktop/retention-loop.ts';
+import { LockBusyError } from '../src/mail-files.ts';
+import { plainProblem } from '../src/retention-files.ts';
 import { id, retentionStore } from './fixtures/retention-store.ts';
 
 let store: Awaited<ReturnType<typeof retentionStore>>;
@@ -92,6 +94,18 @@ test('a teammate with a problem is named in one runtime fault, without private p
 	expect(fault).toContain('Mail clean-up: alpha: A retention folder');
 	expect(fault).not.toContain(store.records);
 	expect(fault).not.toContain(id(1));
+});
+
+test('a pass stopped by a file error gives its code, never the file', async () => {
+	await store.release();
+	// A folder where alpha's hold belongs cannot be read as one.
+	await mkdir(store.box('alpha', 'holds', `${id(1)}.json`), { recursive: true });
+	startRetention(() => false, 0);
+	const fault = await faultText();
+	expect(fault).toContain('Mail clean-up: A file could not be read or changed (');
+	for (const secret of [id(1), 'holds']) expect(fault).not.toContain(secret);
+	const busy = new LockBusyError(store.box('alpha', 'acks', `${id(1)}.lock`));
+	expect(plainProblem(busy)).toBe('A file could not be read or changed.');
 });
 
 test('a refused pass deletes nothing and says why in the runtime faults', async () => {
