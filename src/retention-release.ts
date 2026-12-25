@@ -55,9 +55,7 @@ export async function protectedMail(): Promise<Set<string> | undefined> {
 export async function releaseRetention(protectedList: Release['protectedList']): Promise<Release> {
 	operatorOnly();
 	if (protectedList === 'required' && !(await protectedMail()))
-		throw new RetentionProblem(
-			`A protected list is required, but there is none at ${protectedPath()}.`,
-		);
+		throw new Error(`A protected list is required, but there is none at ${protectedPath()}.`);
 	const release: Release = { version: 1, releasedAt: new Date().toISOString(), protectedList };
 	await atomicWrite(releasePath(), `${JSON.stringify(release)}\n`);
 	return release;
