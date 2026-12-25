@@ -161,8 +161,16 @@ void app.whenReady().then(async () => {
 		await until(links(20, 1));
 		if (await run<boolean>("!!document.getElementById('room-message-70')"))
 			throw new Error('#70 is already drawn before its jump.');
-		await run(`document.querySelector('${list(20)} a').click()`);
+		// Repeated clicks: the first loads #70's page, the second waits and the third replaces it. The
+		// replaced jump is not a failure, so nothing is reported (Morticia #117884).
+		await run(
+			`(() => { const link = document.querySelector('${list(20)} a'); link.click(); link.click(); link.click(); })()`,
+		);
 		await until(landed(70));
+		await delay(200);
+		const falseError = await run<string | null>(
+			"document.getElementById('room-error').hidden ? null : document.getElementById('room-error').textContent",
+		);
 		jumps.push(`#70 ${(await browsing()) ? 'history' : 'loaded'}`);
 		await step('jumps');
 
@@ -176,7 +184,16 @@ void app.whenReady().then(async () => {
 		await until(links(341, 3));
 		await writeFile(
 			join(root, 'result.json'),
-			JSON.stringify({ rows, fromBottom, toggleFocused, focusKept, kept, views, jumps }),
+			JSON.stringify({
+				rows,
+				fromBottom,
+				toggleFocused,
+				focusKept,
+				kept,
+				views,
+				jumps,
+				falseError,
+			}),
 		);
 		devtools.detach();
 		app.exit(0);

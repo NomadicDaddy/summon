@@ -104,6 +104,7 @@ test('a Room message lists its replies, expands them and jumps to each', async (
 				focusKept: '#room-message-355',
 				kept: true,
 				jumps: ['#355 loaded', '#70 history'],
+				falseError: null,
 			});
 			expect(result.views).toEqual(
 				[

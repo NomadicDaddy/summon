@@ -21,11 +21,15 @@ export function setupRoomReplyLists(
 	let settled: string | undefined;
 	let pending = false;
 	const rendered = new WeakMap<HTMLElement, string>();
+	let latestJump = 0;
 	const jump = (id: number): void => {
+		const mine = ++latestJump;
 		const detail: JumpRequest = {
 			id,
 			onScreen: true,
 			settle: (error) => {
+				// A later click replaced this jump and reports its own outcome.
+				if (mine !== latestJump) return;
 				if (error) {
 					report(`Room reply #${id} could not be opened: ${error.message}`);
 					return;
