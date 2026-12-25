@@ -1,6 +1,6 @@
-import { expect } from 'bun:test';
+import { expect, spyOn } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { expireScratch, expiryLine } from '../src/scratch-retention.ts';
@@ -112,20 +112,14 @@ winTest(
 const READY = `[Console]::WriteLine('{"ready":true,"state":"present"}')`;
 const AWAIT_START = "if ([Console]::ReadLine() -ne 'start') { exit 1 }";
 
-/** A fake worker that records its PID, runs `steps`, then stays alive until it is killed. */
+/** A fake worker that runs `steps`, then stays alive until it is killed. */
 async function hangingHelper(name: string, steps: string[]) {
-	const pidFile = join(at.base, `${name}.pid`);
 	const path = join(at.base, `${name}.ps1`);
 	await writeFile(
 		path,
-		[
-			`[IO.File]::WriteAllText('${pidFile}', "$PID")`,
-			'[Console]::ReadLine() | Out-Null',
-			...steps,
-			'Start-Sleep -Seconds 600',
-		].join('\n'),
+		['[Console]::ReadLine() | Out-Null', ...steps, 'Start-Sleep -Seconds 600'].join('\n'),
 	);
-	return { path, pid: async () => Number(await readFile(pidFile, 'utf8')) };
+	return path;
 }
 
 function alive(pid: number): boolean {
@@ -158,15 +152,24 @@ for (const [label, steps, limits, outcome] of [
 		`${label} settles promptly as ${outcome}, and the worker is gone`,
 		async () => {
 			const helper = await hangingHelper(label.replaceAll(' ', '-'), [...steps]);
+			// Taken from the spawn: a worker stopped at once may never run its first line.
+			const pids: number[] = [];
+			const spawn = Bun.spawn;
+			const spawned = spyOn(Bun, 'spawn').mockImplementation(((options: never) => {
+				const child = spawn(options);
+				pids.push(child.pid);
+				return child;
+			}) as typeof Bun.spawn);
 			const began = Date.now();
 			const report = await expireScratch(at.store, startedAt, {
-				helper: helper.path,
+				helper,
 				...limits,
-			});
+			}).finally(() => spawned.mockRestore());
 			expect(Date.now() - began).toBeLessThan(15_000);
 			expect(report[outcome]).toBeString();
 			expect(report[outcome === 'refused' ? 'incomplete' : 'refused']).toBeUndefined();
-			expect(alive(await helper.pid())).toBe(false);
+			expect(pids).toHaveLength(1);
+			expect(pids.map(alive)).toEqual([false]);
 		},
 		SLOW,
 	);
