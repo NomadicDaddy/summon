@@ -2,11 +2,13 @@ import { wyrdSlot } from './slot-grant.ts';
 import { runSupervisedSlot } from './slot-lease-run.ts';
 import { acquireSlotLease, settleSlotLease, slotLeaseStatus } from './slot-lease.ts';
 
-/** A supervised run can record tens of thousands of processes. Print counts; the store keeps all. */
+/** An active run can hold tens of thousands of process identities; print their counts. */
 function printLease(value: unknown): void {
 	console.log(
 		JSON.stringify(value, (key, item: unknown) =>
-			(key === 'observed' || key === 'exited') && Array.isArray(item) ? item.length : item,
+			['observed', 'exited', 'unverified'].includes(key) && Array.isArray(item)
+				? item.length
+				: item,
 		),
 	);
 }

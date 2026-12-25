@@ -27,9 +27,43 @@ export const supervisionSchema = z.strictObject({
 
 export type ProcessIdentity = z.infer<typeof processIdentity>;
 type ExitProof = z.infer<typeof exitProofSchema>;
+type Supervision = z.infer<typeof supervisionSchema>;
+
+const settledShape = supervisionSchema.extend({
+	observed: z.number().int().nonnegative().optional(),
+	proof: exitProofSchema.extend({ exited: z.number().int().nonnegative() }).optional(),
+	unverified: z.array(processIdentity).optional(),
+});
+
+/** What a settled run keeps. Entries written with full lists are reduced when they are read. */
+export const settledSupervisionSchema = z.union([
+	supervisionSchema.transform(settledSupervision),
+	settledShape,
+]);
 
 export function identityKey(identity: ProcessIdentity): string {
 	return `${identity.pid}:${identity.creationFileTime}`;
+}
+
+/**
+ * A full gate records tens of thousands of processes, and only an active lease needs their
+ * identities. Without an accepted proof, those with no verified exit stay as the trace of it.
+ */
+export function settledSupervision(supervision: Supervision): z.infer<typeof settledShape> {
+	const { observed, proof, ...kept } = supervision;
+	const missing = new Map(
+		[...(kept.root ? [kept.root] : []), ...(observed ?? [])].map((identity) => [
+			identityKey(identity),
+			identity,
+		]),
+	);
+	for (const identity of proof?.exited ?? []) missing.delete(identityKey(identity));
+	return {
+		...kept,
+		...(observed && { observed: observed.length }),
+		...(proof && { proof: { ...proof, exited: proof.exited.length } }),
+		...(missing.size > 0 && { unverified: [...missing.values()] }),
+	};
 }
 
 /**

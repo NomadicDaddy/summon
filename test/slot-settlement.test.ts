@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { mailHarness } from './fixtures/mail-harness.ts';
@@ -11,7 +12,8 @@ const complete = { root, exited: [root, child], lifetimeCount: 2, activeCount: 0
 // Each run takes a slot, records its root and members, then submits its proof as the supervisor does.
 const script = `
 const lease = await import(process.argv[1]);
-const [pin, runs] = [process.argv[2], JSON.parse(process.argv[3])];
+const [pin, input] = [process.argv[2], process.argv[3]];
+const runs = input.startsWith('[') ? JSON.parse(input) : await Bun.file(input).json();
 const problems = [];
 for (const { slot, name, observed, proof } of runs) {
     const { id } = await lease.acquireSlotLease(slot, name, pin);
@@ -35,7 +37,7 @@ interface Run {
 	proof?: Record<string, unknown>;
 }
 
-async function settle(fixture: Awaited<ReturnType<typeof mailHarness>>, runs: Run[]) {
+async function settle(fixture: Awaited<ReturnType<typeof mailHarness>>, runs: Run[] | string) {
 	const result = Bun.spawn(
 		[
 			process.execPath,
@@ -43,7 +45,7 @@ async function settle(fixture: Awaited<ReturnType<typeof mailHarness>>, runs: Ru
 			script,
 			join(import.meta.dir, '../src/slot-lease.ts'),
 			pin,
-			JSON.stringify(runs),
+			typeof runs === 'string' ? runs : JSON.stringify(runs),
 		],
 		{
 			cwd: fixture.root,
@@ -85,14 +87,13 @@ test('a finished run settles with every exit identified or with some programs to
 			{ state: 'free', lastSettlement: { evidence: evidence('2 of 2 process exits') } },
 			{ state: 'held', exit: 'unverified' },
 		]);
-		// The command prints counts, while the store keeps every identity as evidence.
+		// A settled run keeps its counts and its root; the command prints the same.
+		const kept = { observed: 1, root, proof: { ...complete, exited: 2 } };
 		const printed = await fixture.run(['--slot', 'status']);
-		expect((JSON.parse(printed.out) as unknown[])[1]).toMatchObject({
-			lastSettlement: { lease: { supervision: { observed: 1, proof: { exited: 2 } } } },
-		});
-		expect(status[1]).toMatchObject({
-			lastSettlement: { lease: { supervision: { observed: [child], proof: complete } } },
-		});
+		for (const slot of [status[1], (JSON.parse(printed.out) as unknown[])[1]]) {
+			expect(slot).toMatchObject({ lastSettlement: { lease: { supervision: kept } } });
+			expect(slot).not.toHaveProperty('lastSettlement.lease.supervision.unverified');
+		}
 		const id = status[2]?.lease?.id ?? '';
 		const release = await fixture.run(
 			['--slot', 'release', 'C', id, 'Unconfirmed startup'],
@@ -136,6 +137,126 @@ test('an active program, an unreadable count or a recorded program without an ex
 		expect(status).toMatchObject(
 			['A', 'B', 'C'].map((slot) => ({ slot, state: 'held', exit: 'unverified' })),
 		);
+	} finally {
+		await fixture.dispose();
+	}
+});
+
+const leaseFile = (fixture: { records: string }): string =>
+	join(fixture.records, 'runtime', 'slot-leases.json');
+
+test('a run with 20,000 recorded programs leaves a small entry', async () => {
+	const fixture = await mailHarness();
+	try {
+		const observed = Array.from({ length: 20_000 }, (_, index) => ({
+			pid: 4096 + index,
+			creationFileTime: String(134119083000000000n + BigInt(index)),
+		}));
+		const proof = { ...complete, exited: [root, ...observed], lifetimeCount: 20_001 };
+		const members = join(fixture.root, 'members.json');
+		await writeFile(members, JSON.stringify([{ slot: 'A', name: 'large', observed, proof }]));
+		const { problems, status } = await settle(fixture, members);
+		expect(problems).toEqual([null]);
+		expect(status[0]).toMatchObject({
+			lastSettlement: {
+				lease: { supervision: { observed: 20_000, proof: { exited: 20_001 } } },
+			},
+		});
+		expect((await readFile(leaseFile(fixture))).byteLength).toBeLessThan(2048);
+	} finally {
+		await fixture.dispose();
+	}
+});
+
+test('entries written with full lists are reduced by the next change, and none is lost', async () => {
+	const fixture = await mailHarness();
+	try {
+		await settle(fixture, [{ slot: 'A', name: 'first', observed: [child], proof: complete }]);
+		interface Entry {
+			lease: { id: string; run: string; supervision: Record<string, unknown> };
+			evidence: string;
+		}
+		const read = async () =>
+			JSON.parse(await readFile(leaseFile(fixture), 'utf8')) as {
+				slots: { A: { settlements: Entry[] } };
+			};
+		const old = await read();
+		const [entry] = old.slots.A.settlements;
+		if (!entry) throw new Error('The first run did not settle.');
+		const { supervision } = entry.lease;
+		const withLists = (id: string, run: string, lists: object): Entry => ({
+			...entry,
+			lease: { ...entry.lease, id, run, supervision: { ...supervision, ...lists } },
+		});
+		const aborted = withLists(crypto.randomUUID(), 'aborted', {});
+		aborted.lease.supervision = {
+			attemptId: supervision.attemptId,
+			reservedAt: supervision.reservedAt,
+			startupAbort: { at: entry.lease.supervision.reservedAt, reason: 'Never started' },
+		};
+		const before = [
+			withLists(entry.lease.id, 'first', { observed: [child], proof: complete }),
+			withLists(crypto.randomUUID(), 'overridden', {
+				observed: [child],
+				proof: { ...complete, exited: [root] },
+			}),
+			aborted,
+		];
+		old.slots.A.settlements = before;
+		await writeFile(leaseFile(fixture), JSON.stringify(old));
+		const next = await fixture.run(['--slot', 'acquire', 'B', 'next', pin], 'alpha');
+		expect(next.code, next.error).toBe(0);
+		const after = (await read()).slots.A.settlements;
+		const facts = (entries: Entry[]) =>
+			entries.map((entry) => ({
+				...entry,
+				lease: { ...entry.lease, supervision: undefined },
+			}));
+		expect(facts(after)).toEqual(facts(before));
+		expect(after.map(({ lease }) => lease.supervision)).toEqual([
+			{ ...supervision, observed: 1, proof: { ...complete, exited: 2 } },
+			{
+				...supervision,
+				observed: 1,
+				proof: { ...complete, exited: 1 },
+				unverified: [child],
+			},
+			aborted.lease.supervision,
+		]);
+		const again = await fixture.run(['--slot', 'acquire', 'A', 'overridden', pin], 'alpha');
+		expect(again.error).toContain('already settled');
+	} finally {
+		await fixture.dispose();
+	}
+});
+
+test('an override keeps the programs that have no verified exit', async () => {
+	const fixture = await mailHarness();
+	try {
+		const { problems, status } = await settle(fixture, [
+			{
+				slot: 'A',
+				name: 'exit-missing',
+				observed: [child],
+				proof: { ...complete, exited: [root] },
+			},
+		]);
+		expect(problems).toEqual(['1 recorded job processes have no verified exit.']);
+		const id = status[0]?.lease?.id ?? '';
+		const override = await fixture.run(['--slot', 'override', 'A', id, 'Checked by hand']);
+		expect(override.code, override.error).toBe(0);
+		const { slots } = JSON.parse(await readFile(leaseFile(fixture), 'utf8')) as {
+			slots: Record<string, unknown>;
+		};
+		expect(slots.A).toMatchObject({
+			settlements: [
+				{
+					lease: {
+						supervision: { observed: 1, proof: { exited: 1 }, unverified: [child] },
+					},
+				},
+			],
+		});
 	} finally {
 		await fixture.dispose();
 	}

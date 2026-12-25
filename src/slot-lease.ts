@@ -10,6 +10,8 @@ import {
 	exitProofSchema,
 	identityKey,
 	processIdentity,
+	settledSupervision,
+	settledSupervisionSchema,
 	supervisionSchema,
 } from './slot-exit-proof.ts';
 import { wyrdSlot } from './slot-grant.ts';
@@ -33,7 +35,7 @@ const leaseSchema = z.strictObject({
 	supervision: supervisionSchema.optional(),
 });
 const settlementSchema = z.strictObject({
-	lease: leaseSchema,
+	lease: leaseSchema.extend({ supervision: settledSupervisionSchema.optional() }),
 	actor: z.discriminatedUnion('kind', [
 		z.strictObject({ kind: z.literal('seat'), ...owner.shape }),
 		z.strictObject({ kind: z.literal('operator') }),
@@ -68,6 +70,11 @@ async function readState(path: string): Promise<LeaseState> {
 
 function seatOwner(): z.infer<typeof owner> {
 	return owner.parse({ seat: currentAgent(), nonce: process.env.SUMMON_NONCE });
+}
+
+function settledLease(lease: z.infer<typeof leaseSchema>): Settlement['lease'] {
+	const { supervision, ...kept } = lease;
+	return { ...kept, ...(supervision && { supervision: settledSupervision(supervision) }) };
 }
 
 function sameOwner(a: z.infer<typeof owner>, b: z.infer<typeof owner>): boolean {
@@ -146,7 +153,7 @@ export async function settleSlotLease(slot: Slot, id: string, evidence: string, 
 					'The supervisor must verify exit, or the operator must settle the lease.',
 				);
 			const settlement = {
-				lease: active,
+				lease: settledLease(active),
 				actor,
 				evidence: detail,
 				settledAt: new Date().toISOString(),
@@ -255,7 +262,7 @@ export function completeSlotSupervisor(slot: Slot, id: string, attemptId: string
 		const problem = exitProofProblem(attempt.root, attempt.observed ?? [], proof);
 		if (problem) return { problem };
 		const settlement: Settlement = {
-			lease: active,
+			lease: settledLease(active),
 			actor: { kind: 'seat', ...active.owner },
 			evidence: `Windows job supervisor ${attemptId} reported zero active processes and identified ${proof.exited.length} of ${proof.lifetimeCount} process exits.`,
 			settledAt: new Date().toISOString(),

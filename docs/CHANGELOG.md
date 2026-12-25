@@ -47,6 +47,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - The Room no longer briefly warns of missing history after marking a message read on first open.
 - `summon --slot run` releases its slot after a run that starts many short programs. A program that
   ended before Summon could identify it used to keep the slot locked until the operator released it.
+- A finished slot run keeps only the counts of its processes. The full lists let one day of large runs
+  grow the slot file to 18 MB, which every `summon --slot` command had to read.
 - The Team Window shows "Usage limit" for a Codex teammate whose last turn ended on its usage limit,
   until a later turn completes without an error.
 - The Room wake alarm covers teammates whose turn state Summon can't read. It used to skip them. It
