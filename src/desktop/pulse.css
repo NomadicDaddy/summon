@@ -1,6 +1,6 @@
 /*
  * Pulse lies over the area between the toolbar and the quick replies. It is placed by
- * those two rather than sized into the column, so the terminal below keeps its size.
+ * its neighbors rather than sized into the column, so the terminal below keeps its size.
  */
 main {
 	position: relative;
@@ -8,13 +8,17 @@ main {
 .toolbar {
 	anchor-name: --main-toolbar;
 }
+#head-down-bar {
+	anchor-name: --main-head-down;
+}
 #terminals {
 	anchor-name: --main-terminals;
 }
 #pulse {
 	position: absolute;
 	z-index: 5;
-	top: anchor(--main-toolbar bottom);
+	/* The head-down bar asks for a decision, so it stays in sight. Hidden, it has no anchor. */
+	top: anchor(--main-head-down bottom, anchor(--main-toolbar bottom));
 	bottom: anchor(--main-terminals bottom);
 	left: 0;
 	right: 0;

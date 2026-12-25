@@ -438,9 +438,9 @@ is view only: create, pause and resume schedules with `summon --schedule`.
 Pulse is a live picture of the team: the Room in the middle, you at the top, and every teammate in a
 ring around it. It fills the panel while no session or tool is open. The first button in Team tools
 opens it over anything else; press the button again, or Esc, to go back. What lies underneath keeps
-running and keeps its size. The panel keeps its own message in five cases: no teammates yet, a lock
-that can't be verified, a session already running elsewhere, a hibernated teammate, and one you just
-added.
+running and keeps its size, and a teammate's head-down bar stays in sight above it. The panel keeps
+its own message in five cases: no teammates yet, a lock that can't be verified, a session already
+running elsewhere, a hibernated teammate, and one you just added.
 
 Each seat shows a sign and the roster's own word for the state. The line at the bottom explains the
 signs on screen. Red is only for a session that ended by itself with an error or without an exit

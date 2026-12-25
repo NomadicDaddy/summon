@@ -53,6 +53,8 @@ export function pulseCover(panel: HTMLElement, changed: (shown: boolean) => void
 		);
 		new MutationObserver(leave).observe(element(id), { attributeFilter: ['hidden'] });
 	}
+	// Jump asks for a card, and a Board that is open already doesn't change when it does.
+	element('board').addEventListener('board-jump', leave);
 	// Choosing a teammate means wanting to see them, also when they were selected already.
 	element('roster').addEventListener('click', ({ target }) => {
 		if (target instanceof Element && target.closest('[data-slug]')) leave();
