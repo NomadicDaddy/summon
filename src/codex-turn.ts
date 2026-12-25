@@ -20,7 +20,8 @@ function cacheKey(launch: OwnedCodexLaunch, thread: string): string {
 	return `${runtimePath(launch.name)}\0${launch.nonce}\0${thread}`;
 }
 
-async function binding(launch: OwnedCodexLaunch): Promise<string | undefined> {
+/** The thread this exact launch is bound to, if it is still the current one. */
+export async function codexBinding(launch: OwnedCodexLaunch): Promise<string | undefined> {
 	ownMailbox(launch.name);
 	if (!/^[a-z0-9-]+$/i.test(launch.nonce)) return;
 	const activity = await readActivity(launch.name);
@@ -41,14 +42,14 @@ export async function codexTurns(
 	const bound = await Promise.all(
 		launches.map(async (launch) => ({
 			launch,
-			thread: await binding(launch).catch(() => undefined),
+			thread: await codexBinding(launch).catch(() => undefined),
 		})),
 	);
 	const threads = [...new Set(bound.flatMap(({ thread }) => (thread ? [thread] : [])))];
 	const observed = await readCodexThreadStatuses(threads);
 	for (const { launch, thread } of bound) {
 		// A clear, relaunch or rebind during the read cannot lend its idle to the earlier launch.
-		if (thread && (await binding(launch).catch(() => undefined)) === thread)
+		if (thread && (await codexBinding(launch).catch(() => undefined)) === thread)
 			phases.set(launch.name, observed.get(thread) ?? 'unknown');
 	}
 	return phases;
@@ -65,7 +66,7 @@ export async function codexRosterTurns(
 	const phases = new Map<string, CodexTurnPhase>(launches.map(({ name }) => [name, 'unknown']));
 	const bound = await Promise.all(
 		launches.slice(0, 64).map(async (launch) => {
-			const thread = await binding(launch).catch(() => undefined);
+			const thread = await codexBinding(launch).catch(() => undefined);
 			return { launch, thread, key: thread ? cacheKey(launch, thread) : undefined };
 		}),
 	);
@@ -94,7 +95,7 @@ export async function codexRosterTurns(
 				thread &&
 				key &&
 				cacheKey(launch, thread) === key &&
-				(await binding(launch).catch(() => undefined)) === thread
+				(await codexBinding(launch).catch(() => undefined)) === thread
 			) {
 				rosterCache.set(key, { phase: observed.get(thread) ?? 'unknown', at: Date.now() });
 				while (rosterCache.size > 64) {

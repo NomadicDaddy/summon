@@ -5,6 +5,7 @@ import type { TeamAgent } from '../src/desktop/types.ts';
 import type { LaunchPhaseView } from '../src/launch-phase-model.ts';
 
 import { launchEndedNote, launchLabel, launchTooltip } from '../src/desktop/launch-phase-label.ts';
+import { providerLimitFact } from '../src/desktop/member-facts.ts';
 import {
 	headerState,
 	memberStateLabel,
@@ -112,6 +113,19 @@ test('a provider limit is visible separately from process and turn state', () =>
 	expect(memberWorkingText(limited)).toBe('Provider limit observed');
 	expect(memberStateLabel(limited)).toBe('Ready');
 	expect(memberStateLabel({ ...limited, activity: 'busy' })).toBe('Busy');
+	const usage = agent({
+		provider: 'codex',
+		providerLimit: {
+			provider: 'codex',
+			code: 'usage_limit_exceeded',
+			observedAt: '2026-12-25T07:48:32.000Z',
+		},
+	});
+	expect(memberWorkingText(usage)).toBe('Usage limit');
+	expect(memberStateLabel(usage)).toBe('Ready');
+	const stopped = { ...usage, activity: 'busy' as const, workingOn: 'Fixture work' };
+	expect(memberWorkingText(stopped)).toBe('Usage limit');
+	expect(providerLimitFact(usage)).toStartWith('Usage limit reached: Codex');
 });
 
 test('the tooltip names the observation and never claims a sign-in', () => {

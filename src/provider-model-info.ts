@@ -90,7 +90,8 @@ async function claudePath(root: string, cwd: string, id: string): Promise<string
 	return newest?.path;
 }
 
-async function tail(path: string): Promise<{ text: string; observedAt: string }> {
+/** The end of a provider session log; the log itself can be hundreds of megabytes. */
+export async function transcriptTail(path: string): Promise<{ text: string; observedAt: string }> {
 	const file = await open(path, 'r');
 	try {
 		const status = await file.stat();
@@ -105,13 +106,8 @@ async function tail(path: string): Promise<{ text: string; observedAt: string }>
 	}
 }
 
-async function transcriptPath(
-	record: AgentRecord,
-	home: string,
-	id: string,
-): Promise<string | undefined> {
-	if (record.provider === 'claude')
-		return claudePath(join(claudeConfigDirectory(record), 'projects'), record.cwd, id);
+/** The log of one exact Codex session. */
+export async function codexSessionPath(home: string, id: string): Promise<string | undefined> {
 	const root = join(process.env.CODEX_HOME ?? join(home, '.codex'), 'sessions');
 	const key = root + ':' + id;
 	const path = paths.get(key) ?? (await codexPath(root, id));
@@ -119,12 +115,22 @@ async function transcriptPath(
 	return path;
 }
 
+async function transcriptPath(
+	record: AgentRecord,
+	home: string,
+	id: string,
+): Promise<string | undefined> {
+	if (record.provider === 'claude')
+		return claudePath(join(claudeConfigDirectory(record), 'projects'), record.cwd, id);
+	return codexSessionPath(home, id);
+}
+
 async function readTranscriptModel(
 	provider: AgentRecord['provider'],
 	path: string,
 	id: string,
 ): Promise<ModelObservation> {
-	const { text, observedAt } = await tail(path);
+	const { text, observedAt } = await transcriptTail(path);
 	const lines = text.split('\n');
 	let model: string | undefined;
 	let reasoning: string | undefined;

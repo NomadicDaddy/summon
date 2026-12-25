@@ -33,6 +33,8 @@ export function providerLimitFact(
 ): string {
 	if (agent.providerLimitError) return 'Provider limit observation unavailable';
 	const limit = agent.providerLimit;
+	if (limit?.provider === 'codex')
+		return `Usage limit reached: Codex ended a turn on it at ${new Date(limit.observedAt).toLocaleString()}`;
 	return limit
 		? `Provider limit observed: ${limit.provider} HTTP ${limit.status} code ${limit.code} at ${new Date(limit.observedAt).toLocaleString()}`
 		: '';

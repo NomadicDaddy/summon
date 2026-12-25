@@ -10,7 +10,6 @@ import { communicationState } from '../communication-state.ts';
 import { cachedLocalEvents, type LocalEvent } from '../local-room.ts';
 import { atomicWrite, optionalText } from '../mail-files.ts';
 import { sendMessage } from '../mailbox.ts';
-import { idleTurnEvidence } from '../provider-turn.ts';
 import { addressableText } from '../room-address.ts';
 import { mentionedGroups } from '../room-groups.ts';
 import { explicitNames, roomWorkAddresses } from '../room-wake.ts';
@@ -21,6 +20,7 @@ import { latestWakeDecision } from '../wake-decision.ts';
 import { coveringRoomWakeOutcome } from '../wake-delivery-store.ts';
 import { activeWakeReadBoundary, wakeRoomReadThrough } from '../wake-read-boundary.ts';
 import { observeIdleHeadDown } from './idle-head-down.ts';
+import { wakeTurn, type WakeTurn } from './room-wake-turn.ts';
 
 const ageMs = 15 * 60_000;
 const source = 'room-wake-alarm';
@@ -41,6 +41,7 @@ const episode = z
 			'head-down',
 			'rest',
 		]),
+		turn: z.enum(['known', 'unknown', 'usage-limit']).optional(),
 		recipient: z.string().optional(),
 		detail: z.string().max(1000),
 		body: z.string().max(2000).optional(),
@@ -108,6 +109,7 @@ async function inspect(
 	events: readonly LocalEvent[],
 	now: number,
 	pause: 'head-down' | 'rest' | undefined,
+	turn: WakeTurn,
 ) {
 	const slug = agent.slug;
 	const nonce = session.launch.nonce;
@@ -153,7 +155,7 @@ async function inspect(
 			target: oldest.id,
 			condition,
 			freshSubmission: delivery?.state === 'provider-submitted' && now - delivery.at < ageMs,
-			detail: `${agent.name} has addressed Room work at #${oldest.id}, waiting at least 15 minutes. Committed through #${committed}. ${evidence}. Sampled alarm pause: ${pause ?? 'none'}. Latest receiver decision: ${check}.`,
+			detail: `${agent.name} has addressed Room work at #${oldest.id}, waiting at least 15 minutes. Committed through #${committed}. ${evidence}. Sampled alarm pause: ${pause ?? 'none'}. ${turn === 'known' ? '' : `Turn state: ${turn}. `}Latest receiver decision: ${check}.`,
 		},
 	};
 }
@@ -215,24 +217,22 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 			if (
 				activity?.nonce !== session.launch.nonce ||
 				activity.launch ||
-				agent.providerTurn ||
 				session.stopRequested ||
 				agent.observationUnavailable
 			)
 				continue;
 			const pause = await automaticNoticeSuppression(slug);
 			if (pause !== undefined && pause !== 'head-down' && pause !== 'rest') continue;
-			if (!pause && activity.state !== 'idle') continue;
-			if (
-				pause &&
-				!(await idleTurnEvidence(agent.provider, slug, session.launch.nonce).catch(
-					() => undefined,
-				))
-			)
-				continue;
+			const turn = await wakeTurn(agent, session.launch, {
+				paused: pause !== undefined,
+				reportsIdle: activity.state === 'idle',
+				now,
+				quietMs: ageMs,
+			});
+			if (!turn) continue;
 			const observed =
 				inventory &&
-				(await inspect(session, agent, roster, pm, inventory[1], now, pause).catch(
+				(await inspect(session, agent, roster, pm, inventory[1], now, pause, turn).catch(
 					() => undefined,
 				));
 			if (!observed || (!observed.answered.length && !observed.overdue)) continue;
@@ -266,13 +266,17 @@ export function createRoomWakeAlarm(team: Team, show: (event: TeamEvent) => void
 			if (!overdue || overdue.target <= committed || replies.has(overdue.target)) continue;
 			let pending = active.get(slug);
 			const { target, condition, detail, freshSubmission } = overdue;
-			const diagnosis: Pick<Episode, 'target' | 'condition' | 'detail'> = {
+			const diagnosis: Pick<Episode, 'target' | 'condition' | 'detail' | 'turn'> = {
 				target,
+				turn,
 				detail,
 				condition: pause ?? condition,
 			};
 			if (pending?.target === target) {
-				if (pending.condition === diagnosis.condition) {
+				if (
+					pending.condition === diagnosis.condition &&
+					(pending.turn ?? 'known') === turn
+				) {
 					display(pending, show, displayed);
 					continue;
 				}
@@ -393,6 +397,10 @@ function display(
 			action = 'A notice was sent. Check whether their window is responding.';
 			break;
 	}
+	if (pending.turn === 'usage-limit')
+		action = "They've reached their usage limit, so they can't answer until it resets.";
+	else if (pending.turn === 'unknown')
+		action += " Summon can't tell whether they're still working.";
 	const message = `Room post #${pending.target} has been waiting for ${pending.name} for at least 15 minutes. ${action}`;
 	if (displayed.get(pending.id) === message) return;
 	show({

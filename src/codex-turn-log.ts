@@ -1,0 +1,102 @@
+import { homedir } from 'node:os';
+
+import { codexBinding } from './codex-turn.ts';
+import { codexSessionPath, transcriptTail } from './provider-model-info.ts';
+import { modelRecord } from './provider-model-snapshots.ts';
+
+export interface CodexUsageLimit {
+	provider: 'codex';
+	code: 'usage_limit_exceeded';
+	observedAt: string;
+}
+
+export interface CodexTurnLog {
+	/** The last turn event in the log is a completion, so no turn is running. */
+	ended: boolean;
+	lastWriteAt: number;
+	limit?: CodexUsageLimit;
+}
+
+interface TurnEvent {
+	completed: boolean;
+	at: number;
+	/** Null after a clean turn, otherwise Codex's structured code or 'other'. */
+	error: null | string;
+}
+
+/** Only the structured turn fields are kept; message text never leaves this function. */
+function turnEvent(line: string): TurnEvent | undefined {
+	if (!line.includes('"task_')) return undefined;
+	let event: Record<string, unknown>;
+	try {
+		event = modelRecord(JSON.parse(line) as unknown);
+	} catch {
+		return undefined; // A partial last write is not an observation.
+	}
+	const payload = modelRecord(event.payload);
+	if (
+		event.type !== 'event_msg' ||
+		(payload.type !== 'task_started' && payload.type !== 'task_complete') ||
+		(payload.root_turn_id !== undefined && payload.root_turn_id !== payload.turn_id)
+	)
+		return undefined;
+	const at = typeof event.timestamp === 'string' ? Date.parse(event.timestamp) : Number.NaN;
+	if (!Number.isFinite(at)) return undefined;
+	const code = modelRecord(payload.error).codex_error_info;
+	const failed = payload.error !== undefined && payload.error !== null;
+	return {
+		completed: payload.type === 'task_complete',
+		at,
+		error: failed ? (typeof code === 'string' ? code : 'other') : null,
+	};
+}
+
+/**
+ * Codex's own turn events since this launch began. A limit stays until a later turn completes
+ * without an error, so another failure or the passing of time never clears it.
+ */
+export function codexTurnLog(text: string, since: number, lastWriteAt: number): CodexTurnLog {
+	const events = text.split('\n').flatMap((line) => {
+		const event = turnEvent(line);
+		return event && event.at >= since ? [event] : [];
+	});
+	const decisive = events.findLast(
+		({ completed, error }) => completed && (error === null || error === 'usage_limit_exceeded'),
+	);
+	return {
+		ended: events.at(-1)?.completed === true,
+		lastWriteAt,
+		...(decisive?.error
+			? {
+					limit: {
+						provider: 'codex' as const,
+						code: 'usage_limit_exceeded' as const,
+						observedAt: new Date(decisive.at).toISOString(),
+					},
+				}
+			: {}),
+	};
+}
+
+const cache = new Map<string, { at: number; value: CodexTurnLog | undefined }>();
+
+/** The current launch's bound Codex session, with a short cache for the two-second roster poll. */
+export async function currentCodexTurnLog(
+	name: string,
+	nonce: string,
+	since: string,
+): Promise<CodexTurnLog | undefined> {
+	const thread = await codexBinding({ name, nonce });
+	const started = Date.parse(since);
+	if (!thread || !Number.isFinite(started)) return undefined;
+	const path = await codexSessionPath(homedir(), thread);
+	if (!path) return undefined;
+	const key = `${path}:${nonce}`;
+	const prior = cache.get(key);
+	if (prior && Date.now() - prior.at < 15_000) return prior.value;
+	const { text, observedAt } = await transcriptTail(path);
+	const value = codexTurnLog(text, started, Date.parse(observedAt));
+	if (cache.size > 64) cache.clear();
+	cache.set(key, { at: Date.now(), value });
+	return value;
+}

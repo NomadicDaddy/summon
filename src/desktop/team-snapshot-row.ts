@@ -9,6 +9,7 @@ import type { TeamAgent, TeamEvent } from './types.ts';
 import { readActivity } from '../agent-activity.ts';
 import { claudeConfigDirectory } from '../claude-config.ts';
 import { claudeTurn } from '../claude-turn-state.ts';
+import { currentCodexTurnLog } from '../codex-turn-log.ts';
 import { canManageHeadDown } from '../head-down-access.ts';
 import { headDownView } from '../head-down-model.ts';
 import { currentKiloProviderLimit } from '../kilo-provider-limit.ts';
@@ -137,6 +138,26 @@ async function observeOwnedRow(
 	return { current, launch, native, turn };
 }
 
+async function observeProviderLimit(
+	slug: string,
+	record: AgentRecord,
+	session: SnapshotSession | undefined,
+): Promise<Pick<TeamAgent, 'providerLimit' | 'providerLimitError'>> {
+	if (session?.agent.status !== 'running') return {};
+	const { nonce, since } = session.launch;
+	const { provider } = session.agent;
+	try {
+		let providerLimit: TeamAgent['providerLimit'];
+		if (provider === 'kilo')
+			providerLimit = await currentKiloProviderLimit(slug, nonce, since, record);
+		else if (provider === 'codex')
+			providerLimit = (await currentCodexTurnLog(slug, nonce, since))?.limit;
+		return providerLimit ? { providerLimit } : {};
+	} catch {
+		return { providerLimitError: true };
+	}
+}
+
 export async function projectTeamAgent(
 	context: SnapshotContext,
 	slug: string,
@@ -160,20 +181,7 @@ export async function projectTeamAgent(
 		activity,
 		codexPhase,
 	);
-	let providerLimit: TeamAgent['providerLimit'];
-	let providerLimitError = false;
-	if (session?.agent.status === 'running' && session.agent.provider === 'kilo') {
-		try {
-			providerLimit = await currentKiloProviderLimit(
-				slug,
-				session.launch.nonce,
-				session.launch.since,
-				record,
-			);
-		} catch {
-			providerLimitError = true;
-		}
-	}
+	const { providerLimit, providerLimitError } = await observeProviderLimit(slug, record, session);
 	const progress = await roomProgress(slug);
 	const noticeHold =
 		session?.agent.status === 'running' &&

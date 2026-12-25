@@ -123,6 +123,7 @@ function statusText(value?: string): string {
  */
 export function memberWorkingText(agent: TeamAgent): string {
 	if (observationUnavailable(agent) || launchLabel(agent)) return '';
+	if (agent.providerLimit?.provider === 'codex') return 'Usage limit';
 	if (agent.providerLimit) return 'Provider limit observed';
 	const task = statusText(agent.workingOn);
 	const readyAddsNothing =
