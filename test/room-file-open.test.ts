@@ -1,30 +1,34 @@
-import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, expect, mock, test } from 'bun:test';
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, win32 } from 'node:path';
+import { join } from 'node:path';
 
 import { fileSymlinkTest } from './fixtures/file-symlink.ts';
 
-// The main-process half of Room file links: the drive boundary, link resolution, Notepad's
-// loader-reported location and the launch, called directly and through the IPC handler.
+// The main-process half of Room file links: the drive boundary, link resolution and what
+// opens, called directly and through the IPC handler.
 type Handler = (event: unknown, ...args: unknown[]) => unknown;
 const handlers = new Map<string, Handler>();
+const calls: [string, string][] = [];
+const shell = {
+	openExternal: (): Promise<void> => Promise.resolve(),
+	openPath: (path: string): Promise<string> => {
+		calls.push(['open', path]);
+		return Promise.resolve('');
+	},
+	showItemInFolder: (path: string): void => {
+		calls.push(['show', path]);
+	},
+};
 await mock.module('electron', () => ({
 	ipcMain: { handle: (name: string, handler: Handler) => handlers.set(name, handler) },
-	shell: { openExternal: () => Promise.resolve() },
+	shell,
 }));
 const { roomLinkIpc } = await import('../src/desktop/room-link-ipc.ts');
-const { launchDetached, loaderSystemDirectory, openRoomFile, roomFileBoundary, systemNotepad } =
-	await import('../src/desktop/room-file-open.ts');
+const { openRoomFile, roomFileBoundary } = await import('../src/desktop/room-file-open.ts');
 
 let root = '';
 let file = '';
-const launches: [string, string][] = [];
-const record = (executable: string, target: string): Promise<void> => {
-	launches.push([executable, target]);
-	return Promise.resolve();
-};
-const notepad = (): string => 'C:\\Windows\\System32\\notepad.exe';
 /**
  * Assert a call rejects and its message says why. `expect(...).rejects` is not typed as a Thenable
  * here, so this follows test/board.test.ts's await/catch helper; a resolved call fails.
@@ -43,6 +47,9 @@ beforeAll(async () => {
 	file = join(root, 'notes.txt');
 	await writeFile(file, 'hello');
 	await mkdir(join(root, 'folder'));
+});
+beforeEach(() => {
+	calls.length = 0;
 });
 afterAll(async () => {
 	await rm(root, { recursive: true, force: true });
@@ -87,67 +94,69 @@ test('reserved device names are refused on the stripped base name, superscripts 
 		expect(roomFileBoundary(`C:\\x\\${name}`)).toBe(`C:\\x\\${name}`);
 });
 
-test('a refused, missing or folder path names the path and why, and launches nothing', async () => {
-	launches.length = 0;
+test('a refused or missing path names the path and why, and opens nothing', async () => {
 	await rejected(
-		openRoomFile(join(root, 'missing.txt'), notepad, record),
+		openRoomFile(join(root, 'missing.txt'), shell),
 		`Cannot open ${join(root, 'missing.txt')}: it does not exist.`,
 	);
-	await rejected(openRoomFile(join(root, 'folder'), notepad, record), 'it is a folder.');
-	await rejected(openRoomFile(`${file}:stream`, notepad, record), 'alternate data streams');
-	expect(launches).toEqual([]);
+	await rejected(openRoomFile(`${file}:stream`, shell), 'alternate data streams');
+	expect(calls).toEqual([]);
 });
 
-test('an existing file opens in Notepad as its single resolved argument', async () => {
-	launches.length = 0;
-	await openRoomFile(file.replaceAll('\\', '/'), notepad, record);
-	expect(launches).toEqual([[notepad(), file]]);
-});
-
-fileSymlinkTest('a link resolving to a remote target is refused before any launch', async () => {
-	launches.length = 0;
-	const link = join(root, 'remote.txt');
-	await symlink('\\\\localhost\\C$\\Windows\\win.ini', link, 'file');
-	await rejected(openRoomFile(link, notepad, record), 'not a local drive');
-	expect(launches).toEqual([]);
-});
-
-test('the loader directory is the single ntdll.dll entry on a local drive', () => {
-	const ntdll = 'C:\\WINDOWS\\SYSTEM32\\ntdll.dll';
-	expect(loaderSystemDirectory(['C:\\x\\a.dll', ntdll, 7])).toBe('C:\\WINDOWS\\SYSTEM32');
-	expect(() => loaderSystemDirectory([])).toThrow('0 ntdll.dll entries');
-	expect(() => loaderSystemDirectory([ntdll, 'D:\\Windows\\System32\\ntdll.dll'])).toThrow(
-		'2 ntdll.dll entries',
-	);
-	expect(() => loaderSystemDirectory(['\\\\server\\share\\ntdll.dll'])).toThrow('not a local');
-	expect(() => loaderSystemDirectory(['ntdll.dll'])).toThrow('not a local');
-});
-
-test('Notepad comes from the loader, never from SystemRoot, the working folder or PATH', async () => {
-	const planted = join(root, 'planted');
-	await mkdir(join(planted, 'System32'), { recursive: true });
-	await writeFile(join(planted, 'notepad.exe'), 'planted');
-	await writeFile(join(planted, 'System32', 'notepad.exe'), 'planted');
-	const saved = { cwd: process.cwd(), path: process.env.PATH, root: process.env.SystemRoot };
-	process.chdir(planted);
-	process.env.PATH = `${planted};${saved.path ?? ''}`;
-	process.env.SystemRoot = planted;
-	try {
-		const executable = systemNotepad();
-		expect(win32.isAbsolute(executable)).toBe(true);
-		expect(executable.toLowerCase()).toMatch(/^[a-z]:\\windows\\system32\\notepad\.exe$/u);
-		expect(executable.toLowerCase().startsWith(planted.toLowerCase())).toBe(false);
-	} finally {
-		process.chdir(saved.cwd);
-		process.env.PATH = saved.path;
-		process.env.SystemRoot = saved.root;
+test('documents, pictures and code open in the program Windows uses for them', async () => {
+	await openRoomFile(file.replaceAll('\\', '/'), shell);
+	expect(calls).toEqual([['open', file]]);
+	for (const name of ['picture.PNG', 'page.html', 'source.ts', 'data.json', 'sheet.xlsx']) {
+		calls.length = 0;
+		await writeFile(join(root, name), '');
+		await openRoomFile(join(root, name), shell);
+		expect(calls).toEqual([['open', join(root, name)]]);
 	}
 });
 
-test('a launch that cannot start, or exits nonzero at once, is a failed launch', async () => {
-	await rejected(launchDetached(join(root, 'no-such.exe'), file), 'Notepad did not start');
-	const where = win32.join(win32.dirname(systemNotepad()), 'where.exe');
-	await rejected(launchDetached(where, 'room-file-open-no-such-name'), 'exited with code 1');
+test('a folder opens, and never a program that has its name', async () => {
+	await writeFile(join(root, 'folder.exe'), '');
+	await openRoomFile(join(root, 'folder'), shell);
+	await openRoomFile(`${root.replaceAll('\\', '/')}/folder/`, shell);
+	expect(calls).toEqual([
+		['open', `${join(root, 'folder')}\\`],
+		['open', `${join(root, 'folder')}\\`],
+	]);
+});
+
+test('anything that could run, and any unknown type, is only shown in its folder', async () => {
+	const types =
+		'exe com bat cmd ps1 psm1 vbs js mjs wsf hta msi msix appinstaller reg lnk url scr cpl msc jar py pyw sh chm iso vhdx docm xlsm application settingcontent-ms';
+	const names = [
+		...types.split(' ').map((type) => `tool.${type}`),
+		'x.txt.EXE',
+		'.txt',
+		'make',
+		'a.zzz',
+	];
+	for (const name of names) {
+		calls.length = 0;
+		await writeFile(join(root, name), '');
+		await openRoomFile(join(root, name), shell);
+		expect(calls).toEqual([['show', join(root, name)]]);
+	}
+});
+
+fileSymlinkTest('a link is judged by the file it leads to', async () => {
+	await writeFile(join(root, 'real.cmd'), '');
+	await symlink(join(root, 'real.cmd'), join(root, 'looks-safe.txt'), 'file');
+	await openRoomFile(join(root, 'looks-safe.txt'), shell);
+	expect(calls).toEqual([['show', join(root, 'real.cmd')]]);
+	calls.length = 0;
+	const link = join(root, 'remote.txt');
+	await symlink('\\\\localhost\\C$\\Windows\\win.ini', link, 'file');
+	await rejected(openRoomFile(link, shell), 'not a local drive');
+	expect(calls).toEqual([]);
+});
+
+test('an open that Windows refuses is reported with its reason', async () => {
+	const refusing = { ...shell, openPath: () => Promise.resolve('No program for this file.') };
+	await rejected(openRoomFile(file, refusing), `Cannot open ${file}: No program for this file.`);
 });
 
 test('the IPC handler checks the sender first and enforces the boundary itself', async () => {
@@ -164,5 +173,8 @@ test('the IPC handler checks the sender first and enforces the boundary itself',
 	await rejected(call('other-window', file), 'Untrusted sender.');
 	await rejected(call('team-window', '\\\\server\\share\\a.txt'), 'only local drive paths');
 	await rejected(call('team-window', 'C:\\x\\CON'), 'device name');
-	expect(senders).toEqual(['other-window', 'team-window', 'team-window']);
+	expect(calls).toEqual([]);
+	await call('team-window', file);
+	expect(calls).toEqual([['open', file]]);
+	expect(senders).toEqual(['other-window', 'team-window', 'team-window', 'team-window']);
 });

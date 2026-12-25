@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { realpath, stat } from 'node:fs/promises';
 import { win32 } from 'node:path';
 
@@ -8,8 +7,6 @@ const RESERVED = /^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²�
 const DRIVE = /^[A-Za-z]:[\\/]/u;
 const CONTROL = /\p{Cc}/u;
 const FORBIDDEN = /[<>"|?*]/u;
-/** How long a launch may run before a nonzero exit no longer counts as a failed launch. */
-const LAUNCH_SETTLE_MS = 1500;
 
 const shown = (value: string): string => value.replace(/\p{Cc}/gu, '?');
 
@@ -32,73 +29,28 @@ export function roomFileBoundary(value: unknown): string {
 	return value;
 }
 
-/** The system directory as the loader reports it: where ntdll.dll was mapped from. */
-export function loaderSystemDirectory(sharedObjects: readonly unknown[]): string {
-	const ntdll = sharedObjects.filter(
-		(entry): entry is string =>
-			typeof entry === 'string' && win32.basename(entry).toLowerCase() === 'ntdll.dll',
-	);
-	const only = ntdll.length === 1 ? ntdll[0] : undefined;
-	if (only === undefined)
-		throw new Error(
-			`Cannot find Notepad: the loader reported ${ntdll.length} ntdll.dll entries.`,
-		);
-	const directory = win32.dirname(only);
-	if (!/^[A-Za-z]:\\[^:]*$/u.test(directory) || CONTROL.test(directory))
-		throw new Error(`Cannot find Notepad: ${shown(directory)} is not a local system folder.`);
-	return directory;
+/**
+ * File types that only show something. Agents write these links, so one click must never start a
+ * program: every other type is shown in its folder, and a type nobody thought of stays safe.
+ */
+const OPENS = new Set(
+	[
+		'txt log md markdown rst csv tsv json jsonl jsonc yml yaml toml ini conf xml lock diff patch',
+		'png jpg jpeg gif webp bmp ico avif tif tiff svg mp3 wav ogg flac m4a mp4 webm mov mkv',
+		'pdf docx xlsx pptx odt ods odp rtf epub zip 7z tar gz',
+		'html htm css scss ts tsx jsx sql cs go rs java c h cpp hpp',
+	].flatMap((line) => line.split(' ')),
+);
+
+/** What Windows does for a link; the Team Window passes Electron's own shell. */
+export interface RoomFileShell {
+	/** Opens a folder, or a file in its usual program. Resolves to an error text, empty if none. */
+	openPath: (path: string) => Promise<string>;
+	showItemInFolder: (path: string) => void;
 }
 
-function reportedObjects(): unknown[] {
-	const report: unknown = process.report.getReport();
-	const objects =
-		report && typeof report === 'object' && 'sharedObjects' in report
-			? report.sharedObjects
-			: undefined;
-	return Array.isArray(objects) ? (objects as unknown[]) : [];
-}
-
-let systemDirectory: string | undefined;
-
-/** Notepad's absolute path, from the loader's system directory, read once per process. */
-export function systemNotepad(objects: () => readonly unknown[] = reportedObjects): string {
-	systemDirectory ??= loaderSystemDirectory(objects());
-	return win32.join(systemDirectory, 'notepad.exe');
-}
-
-export type Launch = (executable: string, file: string) => Promise<void>;
-
-/** Start an executable with one argument and no shell; a spawn error or early nonzero exit fails. */
-export const launchDetached: Launch = (executable, file) =>
-	new Promise((resolve, reject) => {
-		const child = spawn(executable, [file], {
-			cwd: win32.dirname(executable),
-			detached: true,
-			shell: false,
-			stdio: 'ignore',
-		});
-		const settled = setTimeout(() => {
-			child.unref();
-			resolve();
-		}, LAUNCH_SETTLE_MS);
-		child.once('error', (cause) => {
-			clearTimeout(settled);
-			reject(new Error(`Cannot open ${file}: Notepad did not start (${cause.message}).`));
-		});
-		child.once('exit', (code) => {
-			clearTimeout(settled);
-			if (code === 0) resolve();
-			else
-				reject(new Error(`Cannot open ${file}: Notepad exited with code ${String(code)}.`));
-		});
-	});
-
-/** Check, resolve and open a Room file link in the system Notepad. */
-export async function openRoomFile(
-	value: unknown,
-	notepad: () => string = systemNotepad,
-	launch: Launch = launchDetached,
-): Promise<void> {
+/** Check and resolve a Room file link, then open it the way Windows normally does. */
+export async function openRoomFile(value: unknown, shell: RoomFileShell): Promise<void> {
 	const path = roomFileBoundary(value);
 	let resolved: string;
 	try {
@@ -110,7 +62,15 @@ export async function openRoomFile(
 	if (!DRIVE.test(resolved)) refuse(path, `it resolves to ${shown(resolved)}, not a local drive`);
 	roomFileBoundary(resolved);
 	const info = await stat(resolved);
-	if (info.isDirectory()) refuse(path, 'it is a folder');
-	if (!info.isFile()) refuse(path, 'it is not a regular file');
-	await launch(notepad(), resolved);
+	let target = resolved;
+	if (info.isDirectory()) {
+		// The closing separator keeps Windows from running a program that has the folder's name.
+		target = win32.join(resolved, '\\');
+	} else if (!info.isFile()) refuse(path, 'it is not a regular file');
+	else if (!OPENS.has(win32.extname(resolved).slice(1).toLowerCase())) {
+		shell.showItemInFolder(resolved);
+		return;
+	}
+	const error = await shell.openPath(target);
+	if (error) throw new Error(`Cannot open ${path}: ${error}`);
 }

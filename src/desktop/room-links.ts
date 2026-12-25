@@ -64,7 +64,7 @@ export function renderRoomLinks(
 			index: link.index,
 			label: link.label,
 			href: '#',
-			title: 'Open in Notepad',
+			title: 'Open, or show in its folder',
 			open: () => open.file(link.path),
 		})),
 	].sort((a, b) => a.index - b.index);

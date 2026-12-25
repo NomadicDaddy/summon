@@ -88,10 +88,10 @@ test('Room file links open through the bridge and show a refusal in a disposable
 				refused: { opened: string[]; role: string | null; text: string; visible: boolean };
 			};
 			expect(measured.rendered.links).toEqual([
-				{ text: 'C:\\fixture\\notes.txt:12', title: 'Open in Notepad' },
+				{ text: 'C:\\fixture\\notes.txt:12', title: 'Open, or show in its folder' },
 				{ text: '#1', title: 'View message #1' },
 				{ text: 'https://example.test/a', title: 'Open in your browser' },
-				{ text: 'C:\\fixture\\CON.txt', title: 'Open in Notepad' },
+				{ text: 'C:\\fixture\\CON.txt', title: 'Open, or show in its folder' },
 			]);
 			expect(measured.rendered.errorHidden).toBe(true);
 			expect(measured.afterOpen).toEqual({

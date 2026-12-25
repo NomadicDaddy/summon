@@ -10,6 +10,6 @@ export function roomLinkIpc(trusted: (event: Electron.IpcMainInvokeEvent) => voi
 	});
 	ipcMain.handle('team:open-room-file', async (event, value: unknown) => {
 		trusted(event);
-		await openRoomFile(value);
+		await openRoomFile(value, shell);
 	});
 }

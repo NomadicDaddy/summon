@@ -56,7 +56,7 @@ void app.whenReady().then(async () => {
 		);
 		await until(
 			window,
-			'document.querySelectorAll(\'#room-messages a[title="Open in Notepad"]\').length === 2',
+			'document.querySelectorAll(\'#room-messages a[title="Open, or show in its folder"]\').length === 2',
 		);
 		const rendered = (await window.webContents.executeJavaScript(`({
 			links: [...document.querySelectorAll('#room-messages article a')]

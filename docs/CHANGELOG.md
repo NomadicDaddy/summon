@@ -14,6 +14,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Changed
 
+- A file path in a Room message opens in the program Windows normally uses for it, and a folder opens
+  in Explorer. Programs, scripts and unknown types are shown in their folder and never started.
 - `smoke:qc` and `smoke:qc:fast` run through smokestack's gate runner, with the same steps in the
   same order, and still stop at the first step that fails. Before the first step, the runner checks
   that the files smokestack delivers match their lock.
@@ -25,6 +27,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Fixed
 
+- Clicking a file path in a Room message no longer closes the whole Team Window when terminals are
+  open.
 - Loading older Room messages keeps the reader's place in the conversation.
 - The Room no longer briefly warns of missing history after marking a message read on first open.
 - `summon --slot run` releases its slot after a run that starts many short programs. A program that
