@@ -3,7 +3,7 @@ export async function assertOfflineProcesses(): Promise<void> {
 	if (process.platform !== 'win32')
 		throw new Error('This offline migration requires the Windows operator terminal.');
 	const script =
-		'Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match "(?i)(dist[\\/]+team[\\/]+main|summon.*(?:__session|--team)|src[\\/]+cli\\.ts.*__session)" } | ForEach-Object { $_.ProcessId } | ConvertTo-Json -Compress';
+		'Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match "(?i)(dist[\\/]+team[\\/]+main|summon.*(?:__session|--team)|(?:src[\\/]+cli|scripts[\\/]+installed-launch)\\.ts.*(?:__session|--team))" } | ForEach-Object { $_.ProcessId } | ConvertTo-Json -Compress';
 	const child = Bun.spawn({
 		cmd: ['pwsh', '-NoProfile', '-NonInteractive', '-Command', script],
 		stdout: 'pipe',

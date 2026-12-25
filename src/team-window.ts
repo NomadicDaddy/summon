@@ -2,8 +2,10 @@ import { closeSync, openSync } from 'node:fs';
 import { mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
+import { isGitCheckout } from './cli-bundle.ts';
 import { assertElectronRuntime } from './electron-runtime.ts';
 import { operatorOnly } from './mail-identity.ts';
+import { applicationRoot, cliEntrypoint, packagedCli, sourceDirectory } from './runtime-paths.ts';
 import { operatorScratchExpiry } from './scratch-retention.ts';
 import { prepareStorageLayout } from './storage-layout.ts';
 import { selectedTeamsBase, standaloneBaseArgument } from './storage-root.ts';
@@ -33,10 +35,18 @@ export async function pruneTeamLogs(runtime: string): Promise<void> {
 export async function openTeam(): Promise<void> {
 	operatorOnly();
 	await assertNonElevated();
-	await assertElectronRuntime(dirname(Bun.resolveSync('electron/package.json', import.meta.dir)));
+	await assertElectronRuntime(dirname(Bun.resolveSync('electron/package.json', sourceDirectory)));
 	await prepareStorageLayout();
 	await operatorScratchExpiry();
-	if (!(await Bun.file(resolve(teamDist, 'main.mjs')).exists())) await buildTeam();
+	if (!(await Bun.file(resolve(teamDist, 'main.mjs')).exists())) {
+		if (packagedCli) {
+			const recovery = (await isGitCheckout(applicationRoot))
+				? 'Run bun run build:team in this checkout.'
+				: 'Reinstall Summon.';
+			throw new Error(`Team Window build is missing. ${recovery}`);
+		}
+		await buildTeam();
+	}
 	await assertTeamBuildLayout();
 	const electron: unknown = (await import('electron')).default;
 	if (typeof electron !== 'string') throw new Error('Electron executable is unavailable.');
@@ -53,7 +63,7 @@ export async function openTeam(): Promise<void> {
 				resolve(teamDist, 'main.mjs'),
 				resolve(storageRoot()),
 				process.execPath,
-				resolve(import.meta.dir, 'cli.ts'),
+				cliEntrypoint,
 				selectedTeamsBase() ?? standaloneBaseArgument,
 				receipt,
 			],

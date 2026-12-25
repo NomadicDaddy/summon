@@ -28,7 +28,11 @@ async function fixture() {
 	for (const path of [
 		'app/scripts/installed-launch.ts',
 		'app/src/cli.ts',
+		'app/src/cli-bundle.ts',
 		'app/src/runtime-prerequisites.ts',
+		'app/dist/team/build.json',
+		'app/dist/team/cli.mjs',
+		'app/dist/team/cli-build.json',
 		'app/dist/team/main.mjs',
 		'app/dist/team/preload.cjs',
 		'app/dist/team/renderer.js',
@@ -73,7 +77,7 @@ async function manifest(payload: string) {
 test('payload check retains Electron/library license assets and verifies hashes', async () => {
 	const payload = await fixture();
 	await manifest(payload);
-	expect(await checkInstallerPayload(payload)).toBe(17);
+	expect(await checkInstallerPayload(payload)).toBe(21);
 	await writeFile(join(payload, 'app/src/cli.ts'), 'tampered');
 	await rejects(checkInstallerPayload(payload), /Payload mismatch/);
 });
@@ -113,7 +117,7 @@ test('staging removes the generated bin links and keeps the actual Electron exec
 	await removeInstallerBinLinks(application);
 	await rejects(readdir(bin), { code: 'ENOENT' });
 	await manifest(payload);
-	expect(await checkInstallerPayload(payload)).toBe(17);
+	expect(await checkInstallerPayload(payload)).toBe(21);
 });
 
 test('payload check refuses an empty bin-link directory and loose shim metadata', async () => {

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { atomicWrite, missing } from './mail-files.ts';
+import { applicationRoot } from './runtime-paths.ts';
 import { prepareStorageLayout } from './storage-layout.ts';
 import { storageRoot } from './store.ts';
 
@@ -10,8 +11,8 @@ export async function initializeStore(): Promise<void> {
 	await prepareStorageLayout();
 	const root = storageRoot();
 	const [joinGuide, agentInstructions] = await Promise.all([
-		readFile(resolve(import.meta.dir, '../templates/JOIN TEAM.md.template')),
-		readFile(resolve(import.meta.dir, '../templates/AGENTS.md.template')),
+		readFile(resolve(applicationRoot, 'templates/JOIN TEAM.md.template')),
+		readFile(resolve(applicationRoot, 'templates/AGENTS.md.template')),
 	]);
 	// Publish the guide before replacing the instructions that point to it.
 	await synchronizeInstructions(join(root, 'JOIN TEAM.md'), joinGuide);

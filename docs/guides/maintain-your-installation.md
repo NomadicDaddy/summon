@@ -56,6 +56,11 @@ changing files, remain offline and run its printed `--rollback` command first. R
 the recorded prior commit in a detached checkout and runs its gate. A failed rollback retries
 that same target; it does not switch back to the newer build. Do not delete its lock or state.
 
+For development landings in a linked checkout, run `bun run build:cli` from that checkout
+after the source lands. It refreshes the CLI bundle without changing the Team Window build
+identity or restarting sessions. A linked command uses current source if its CLI bundle does
+not match.
+
 Interrupted initial setup and future layout changes need the checks in the
 [source installation reference](../reference/installation.md#source-installation). Existing
 configuration or state rules out treating it as a fresh setup.

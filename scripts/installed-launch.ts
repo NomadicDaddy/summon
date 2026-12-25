@@ -1,6 +1,9 @@
+#!/usr/bin/env bun
+
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { isGitCheckout, verifiedCliBundle } from '../src/cli-bundle.ts';
 import { runtimePrerequisites, runtimeVersionStatus } from '../src/runtime-prerequisites.ts';
 
 const status = runtimeVersionStatus('bun', Bun.version);
@@ -13,6 +16,20 @@ if (status.status !== 'available') {
 	);
 	process.exit(1);
 }
-// Keep CLI argument and relative-entry semantics identical to a direct source launch.
-process.argv[1] = resolve(import.meta.dir, '../src/cli.ts');
-await import(pathToFileURL(process.argv[1]).href);
+async function launchEntry(root: string): Promise<string> {
+	if (!(await isGitCheckout(root))) return verifiedCliBundle(root);
+	// A checkout can run its current source while its bundle is missing or out of date.
+	return verifiedCliBundle(root, true).catch(() => resolve(root, 'src/cli.ts'));
+}
+
+const root = resolve(import.meta.dir, '..');
+let entry: string;
+try {
+	entry = await launchEntry(root);
+} catch (error: unknown) {
+	console.error(`Summon cannot start: ${error instanceof Error ? error.message : String(error)}`);
+	console.error('Reinstall Summon to restore the matching CLI and Team Window build.');
+	process.exit(1);
+}
+process.argv[1] = entry;
+await import(pathToFileURL(entry).href);

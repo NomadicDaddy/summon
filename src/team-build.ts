@@ -3,7 +3,10 @@ import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promi
 import { resolve } from 'node:path';
 
 import { summonStorageLayout, version } from '../package.json';
+import { buildCli } from './build-cli.ts';
+import { cliBundleName, cliManifestName } from './cli-bundle.ts';
 import { requireExecutable } from './executable.ts';
+import { applicationRoot, sourceDirectory } from './runtime-paths.ts';
 import { teamBuildOptions, teamDist, teamEntries } from './team-build-options.ts';
 
 /** Kept beside the build that copies it, because window.ts resolves it relative to the output. */
@@ -25,7 +28,7 @@ export async function buildTeam(): Promise<void> {
 	// unstyled, and every gate still passes because nothing here reads the page. board.css shipped
 	// that way. xterm.css is linked too but is resolved from its package below, so it is expected
 	// to be absent here; anything else missing is a typo and fails the build rather than the window.
-	const desktopDir = resolve(import.meta.dir, 'desktop');
+	const desktopDir = resolve(sourceDirectory, 'desktop');
 	const html = await readFile(resolve(desktopDir, 'index.html'), 'utf8');
 	const stylesheets: string[] = [];
 	for (const match of html.matchAll(/<link\b[^>]*\bhref="([^"]+\.css)"/g)) {
@@ -47,13 +50,13 @@ export async function buildTeam(): Promise<void> {
 	await copyFile(resolve(desktopDir, windowIcon), resolve(teamDist, windowIcon));
 	const gitPath = requireExecutable('git');
 	const git = Bun.spawnSync([gitPath, 'rev-parse', '--short', 'HEAD'], {
-		cwd: resolve(import.meta.dir, '..'),
+		cwd: applicationRoot,
 		windowsHide: true,
 	});
 	const revision = git.stdout.toString().trim();
 	const hash = git.exitCode === 0 && /^[a-f0-9]+$/.test(revision) ? revision : 'unversioned';
 	const status = Bun.spawnSync([gitPath, 'status', '--porcelain'], {
-		cwd: resolve(import.meta.dir, '..'),
+		cwd: applicationRoot,
 		windowsHide: true,
 	});
 	const dirty = status.exitCode === 0 && status.stdout.toString().trim() ? '+dirty' : '';
@@ -88,10 +91,13 @@ export async function buildTeam(): Promise<void> {
 	const index = resolve(teamDist, 'index.html');
 	await writeFile(index, (await readFile(index, 'utf8')).replace('__SUMMON_BUILD__', build));
 	await copyFile(
-		Bun.resolveSync('@xterm/xterm/css/xterm.css', import.meta.dir),
+		Bun.resolveSync('@xterm/xterm/css/xterm.css', sourceDirectory),
 		resolve(teamDist, 'xterm.css'),
 	);
+	await buildCli();
 	const allowed = new Set([
+		cliBundleName,
+		cliManifestName,
 		...teamEntries.map((entry) => entry[3]),
 		'index.html',
 		'build.json',

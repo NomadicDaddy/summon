@@ -1,6 +1,6 @@
 # Third-party notices
 
-Generated from the packages included in the Team Window bundles and stylesheet.
+Generated from the packages included in the CLI and Team Window bundles and stylesheet.
 Run `bun scripts/generate-third-party-notices.ts --write` after building to refresh.
 
 ## @xterm/addon-fit@0.11.0

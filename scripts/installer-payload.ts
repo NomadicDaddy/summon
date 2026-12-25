@@ -44,7 +44,11 @@ export async function removeInstallerBinLinks(application: string): Promise<void
 const required = [
 	'app/scripts/installed-launch.ts',
 	'app/src/cli.ts',
+	'app/src/cli-bundle.ts',
 	'app/src/runtime-prerequisites.ts',
+	'app/dist/team/build.json',
+	'app/dist/team/cli.mjs',
+	'app/dist/team/cli-build.json',
 	'app/dist/team/main.mjs',
 	'app/dist/team/preload.cjs',
 	'app/dist/team/renderer.js',

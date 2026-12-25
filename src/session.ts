@@ -30,6 +30,7 @@ import { optionalText } from './mail-files.ts';
 import { codexHookOverride } from './mail-session-hook.ts';
 import { runtimePath, saveDelivery } from './mail-session.ts';
 import { providerCommand } from './providers.ts';
+import { sourceDirectory } from './runtime-paths.ts';
 import { prepareSessionContext } from './session-context.ts';
 import { acquireSessionLock, alreadyRunning, type SessionLock } from './session-lock.ts';
 import {
@@ -79,7 +80,7 @@ function liveArgsFor(
 						mcpServers: {
 							'summon-mail': {
 								command: process.execPath,
-								args: [resolve(import.meta.dir, 'claude-mail-channel.ts')],
+								args: [resolve(sourceDirectory, 'claude-mail-channel.ts')],
 								env: {
 									SUMMON_HOME: resolve(storageRoot()),
 									SUMMON_TEAMS_HOME: process.env.SUMMON_TEAMS_HOME,

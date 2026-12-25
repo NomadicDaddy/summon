@@ -6,7 +6,7 @@
 	"description": "Open named Claude Code, Codex, Grok Build, or Kilo sessions in a shared terminal window or team workspace.",
 	"type": "module",
 	"bin": {
-		"summon": "./src/cli.ts"
+		"summon": "./scripts/installed-launch.ts"
 	},
 	"files": [
 		"gallery/*.json",
@@ -45,6 +45,7 @@
 	"scripts": {
 		"build:installer": "bun scripts/build-installer.ts",
 		"check:installer": "bun scripts/check-installer.ts",
+		"build:cli": "bun scripts/build-cli.ts",
 		"build:team": "bun scripts/build-team.ts",
 		"radio:play": "bun scripts/radio/player.ts",
 		"check:release-version": "bun scripts/check-release-version.ts",

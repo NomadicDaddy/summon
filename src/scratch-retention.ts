@@ -1,8 +1,8 @@
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 import { atomicWrite } from './mail-files.ts';
+import { applicationRoot } from './runtime-paths.ts';
 import { storageRoot } from './store.ts';
 
 /** Phillip #17706: anything in scratch older than 30 days goes at the operator's startup. */
@@ -11,7 +11,7 @@ const SAMPLE_LIMIT = 20;
 const FILETIME_EPOCH_MS = 11_644_473_600_000n;
 const START_LIMIT_MS = 30_000;
 const RUN_LIMIT_MS = 300_000;
-const helperPath = fileURLToPath(new URL('../scripts/scratch-expiry.ps1', import.meta.url));
+const helperPath = resolve(applicationRoot, 'scripts/scratch-expiry.ps1');
 
 export interface ExpiryReport {
 	cutoff: string;

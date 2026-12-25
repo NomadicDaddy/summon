@@ -1,9 +1,11 @@
 import { resolve } from 'node:path';
 
 import { optionalText } from './mail-files.ts';
+import { applicationRoot } from './runtime-paths.ts';
 
 const names = ['summon-send', 'summon-receive', 'summon-telegram', 'summon-who'] as const;
-const skillPath = (name: string): string => resolve(import.meta.dir, '../skills', name, 'SKILL.md');
+
+const skillPath = (name: string): string => resolve(applicationRoot, 'skills', name, 'SKILL.md');
 
 export async function skillContext(): Promise<string> {
 	const lines = [

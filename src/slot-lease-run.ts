@@ -2,14 +2,14 @@ import type { Socket } from 'node:net';
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:net';
-import { extname } from 'node:path';
+import { extname, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 import type { wyrdSlot } from './slot-grant.ts';
 
 import { requireExecutable } from './executable.ts';
+import { applicationRoot } from './runtime-paths.ts';
 import { exitProofSchema, processIdentity } from './slot-exit-proof.ts';
 import {
 	completeSlotSupervisor,
@@ -20,7 +20,7 @@ import {
 } from './slot-lease.ts';
 import { scrubSummonEnvironment } from './unowned-command.ts';
 
-const helper = fileURLToPath(new URL('../scripts/slot-exit-supervisor.ps1', import.meta.url));
+const helper = resolve(applicationRoot, 'scripts/slot-exit-supervisor.ps1');
 const startupMessage = z.discriminatedUnion('kind', [
 	z.strictObject({ kind: z.literal('root'), root: processIdentity }),
 	z.strictObject({ kind: z.literal('aborted') }),

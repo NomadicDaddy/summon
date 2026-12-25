@@ -1,5 +1,4 @@
-import { resolve } from 'node:path';
-
+import { cliEntrypoint } from './runtime-paths.ts';
 import { operatorScratchExpiry } from './scratch-retention.ts';
 import { alreadyRunning, isAgentRunning } from './session-lock.ts';
 import { type AgentRecord, listAgentSlugs, loadAgent } from './store.ts';
@@ -50,7 +49,7 @@ export async function summonAllAgents(newWindow: boolean): Promise<void> {
 			continue;
 		}
 		const command = terminalCommand(
-			resolve(import.meta.dir, 'cli.ts'),
+			cliEntrypoint,
 			slug,
 			record.provider,
 			record.cwd,

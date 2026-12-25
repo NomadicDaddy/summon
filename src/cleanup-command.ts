@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { win32 } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { resolve, win32 } from 'node:path';
 import { z } from 'zod';
 
 import { withActiveSeatWrite } from './agent-activity.ts';
@@ -9,10 +8,11 @@ import { inspectCleanupRegistry } from './cleanup-registry.ts';
 import { requireExecutable } from './executable.ts';
 import { currentAgent } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
+import { applicationRoot } from './runtime-paths.ts';
 import { workerJsonLines } from './scratch-retention.ts';
 import { loadAgent, storageRoot } from './store.ts';
 
-const script = fileURLToPath(new URL('../scripts/scratch-cleanup-preflight.ps1', import.meta.url));
+const script = resolve(applicationRoot, 'scripts/scratch-cleanup-preflight.ps1');
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
 const held = z.strictObject({
 	state: z.literal('held'),

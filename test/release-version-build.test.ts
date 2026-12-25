@@ -16,7 +16,12 @@ test('a development Team Window build reaches the builder without a version bump
 	f.commit();
 	for (const name of [
 		'team-build.ts',
+		'build-cli.ts',
+		'mail-files.ts',
+		'process-owner.ts',
 		'team-build-options.ts',
+		'cli-bundle.ts',
+		'runtime-paths.ts',
 		'release-changelog.ts',
 		'release-version.ts',
 		'release-version-git.ts',
@@ -27,6 +32,7 @@ test('a development Team Window build reaches the builder without a version bump
 		'scripts/build-team.ts',
 		"import { buildTeam } from '../src/team-build.ts';\nawait buildTeam();\n",
 	);
+	await f.write('bun.lock', '{}');
 	await f.write('dist/team/preserved.txt', 'old bundle stays\n');
 	const run = () =>
 		Bun.spawnSync([process.execPath, join(f.root, 'scripts/build-team.ts')], {

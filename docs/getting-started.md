@@ -53,7 +53,10 @@ teammate** below.
     ```
 
     Ensure Bun's global binary directory is on `PATH`; `bun pm bin -g` prints it. Installation
-    downloads the pinned Electron runtime.
+    downloads the pinned Electron runtime. A linked Git checkout uses the prebuilt CLI only when it matches the current source.
+    If the build is missing or out of date, it runs the current source. Run `bun link` again
+    after updating a checkout linked before the packaged launcher was introduced. This lets
+    linked commands use the lower-memory build from that checkout when it matches.
 
 4. Open a new, non-administrator terminal after changing `PATH`, then run:
 

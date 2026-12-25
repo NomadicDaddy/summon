@@ -58,7 +58,7 @@ export async function thirdPartyNotices(inputs: readonly string[]): Promise<stri
 	}
 	return (
 		'# Third-party notices\n\n' +
-		'Generated from the packages included in the Team Window bundles and stylesheet.\n' +
+		'Generated from the packages included in the CLI and Team Window bundles and stylesheet.\n' +
 		'Run `bun scripts/generate-third-party-notices.ts --write` after building to refresh.\n\n' +
 		[...packages]
 			.sort(([left], [right]) => left.localeCompare(right, 'en'))

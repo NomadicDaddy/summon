@@ -1,9 +1,13 @@
 import { afterAll, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 import { installerLauncher } from '../scripts/installer-launcher.ts';
+import { cliBuildStamp, cliSourceDigest } from '../src/cli-bundle.ts';
+import { newRecord } from '../src/store.ts';
+import { cliBuildEntry, teamBuildOptions } from '../src/team-build-options.ts';
 
 const root = await mkdtemp(join(tmpdir(), 'summon launcher fixture ! '));
 afterAll(async () => {
@@ -14,6 +18,51 @@ const realExe = async (path: string) => (await realpath(path)).toLowerCase();
 // The launcher's fallback folders must come from the fixture, never this host's real profile.
 const emptyProfile = join(root, 'empty profile');
 const emptyLocalAppData = join(root, 'empty local app data');
+
+async function installEntry(app: string): Promise<void> {
+	for (const directory of ['scripts', 'src', 'dist/team'])
+		await mkdir(join(app, directory), { recursive: true });
+	for (const file of [
+		'scripts/installed-launch.ts',
+		'src/runtime-prerequisites.ts',
+		'src/cli-bundle.ts',
+	])
+		await copyFile(resolve(import.meta.dir, '..', file), join(app, file));
+}
+
+async function writeBundle(app: string, code: string): Promise<void> {
+	const buildId = '1234567890';
+	const version = '1.0.0';
+	const contents = code + cliBuildStamp(buildId);
+	await writeFile(join(app, 'package.json'), JSON.stringify({ version, summonStorageLayout: 1 }));
+	await writeFile(join(app, 'bun.lock'), '{}');
+	await writeFile(join(app, 'dist/team/cli.mjs'), contents);
+	await writeFile(
+		join(app, 'dist/team/cli-build.json'),
+		JSON.stringify({
+			buildId,
+			version,
+			storageLayout: 1,
+			cliSha256: createHash('sha256').update(contents).digest('hex'),
+			cliSourceSha256: cliSourceDigest(app),
+		}),
+	);
+}
+
+async function invokeInstalledEntry(app: string) {
+	const child = Bun.spawn([process.execPath, join(app, 'scripts/installed-launch.ts')], {
+		stdin: 'ignore',
+		stdout: 'pipe',
+		stderr: 'pipe',
+		windowsHide: true,
+	});
+	const [exit, stdout, stderr] = await Promise.all([
+		child.exited,
+		new Response(child.stdout).text(),
+		new Response(child.stderr).text(),
+	]);
+	return { exit, stdout, stderr };
+}
 
 async function launch(
 	path: string,
@@ -76,12 +125,9 @@ windows(
 	'actual generated CMD uses PATH Bun, preserves spaced paths/arguments and propagates CLI failure',
 	async () => {
 		const app = join(root, 'versions/fixture/app');
-		for (const directory of ['scripts', 'src'])
-			await mkdir(join(app, directory), { recursive: true });
-		for (const file of ['scripts/installed-launch.ts', 'src/runtime-prerequisites.ts'])
-			await writeFile(join(app, file), await readFile(resolve(import.meta.dir, '..', file)));
-		await writeFile(
-			join(app, 'src/cli.ts'),
+		await installEntry(app);
+		await writeBundle(
+			app,
 			`console.log(JSON.stringify({ args: process.argv.slice(2), path: process.env.PATH })); process.exit(37);`,
 		);
 		await writeFile(join(root, 'summon.cmd'), installerLauncher('fixture'));
@@ -96,11 +142,8 @@ windows(
 
 async function fallbackApp(): Promise<void> {
 	const app = join(root, 'versions/fixture/app');
-	for (const directory of ['scripts', 'src'])
-		await mkdir(join(app, directory), { recursive: true });
-	for (const file of ['scripts/installed-launch.ts', 'src/runtime-prerequisites.ts'])
-		await writeFile(join(app, file), await readFile(resolve(import.meta.dir, '..', file)));
-	await writeFile(join(app, 'src/cli.ts'), `console.log('fallback-bun-ran'); process.exit(0);`);
+	await installEntry(app);
+	await writeBundle(app, `console.log('fallback-bun-ran'); process.exit(0);`);
 	await writeFile(join(root, 'summon.cmd'), installerLauncher('fixture'));
 }
 
@@ -165,7 +208,7 @@ windows(
 	async () => {
 		await fallbackApp();
 		const app = join(root, 'versions/fixture/app');
-		await writeFile(join(app, 'src/cli.ts'), `console.log(process.execPath); process.exit(0);`);
+		await writeBundle(app, `console.log(process.execPath); process.exit(0);`);
 		const started = await mkdtemp(join(root, 'winning copy '));
 		const wins = join(started, 'qualified copy');
 		// Runnable Bun copies the relative entries would reach, from the working folder or its parent.
@@ -223,7 +266,7 @@ windows(
 	async () => {
 		await fallbackApp();
 		const app = join(root, 'versions/fixture/app');
-		await writeFile(join(app, 'src/cli.ts'), `console.log(process.execPath); process.exit(0);`);
+		await writeBundle(app, `console.log(process.execPath); process.exit(0);`);
 		const base = await mkdtemp(join(root, 'inherited '));
 		const inherited = join(base, 'older copy');
 		const installed = join(base, 'profile', '.bun', 'bin');
@@ -265,8 +308,7 @@ test('launcher cannot insert runtime directories or executable build text', () =
 
 test('installed entry refuses old and unverifiable Bun before importing its CLI consumer', async () => {
 	const app = join(root, 'old-version/app');
-	for (const directory of ['scripts', 'src'])
-		await mkdir(join(app, directory), { recursive: true });
+	await installEntry(app);
 	await writeFile(join(app, 'src/cli.ts'), `throw new Error('CLI must not be imported');`);
 	await copyFile(
 		resolve(import.meta.dir, '../src/runtime-prerequisites.ts'),
@@ -297,4 +339,155 @@ test('installed entry refuses old and unverifiable Bun before importing its CLI 
 		expect(stderr).toContain('open a new terminal or start Summon from Start');
 		expect(stderr).not.toContain('CLI must not be imported');
 	}
+});
+
+test('installed entry refuses missing, mismatched and stale CLI bundles before importing code', async () => {
+	const app = join(root, 'bundle-refusals/app');
+	await installEntry(app);
+	const manifest = join(app, 'dist/team/cli-build.json');
+	const bundle = join(app, 'dist/team/cli.mjs');
+	const code = "console.log('bundle ran');";
+	await writeBundle(app, code);
+	const goodManifest = await readFile(manifest, 'utf8');
+	const accepted = await invokeInstalledEntry(app);
+	expect(accepted.stdout.trim()).toBe('bundle ran');
+	expect({ exit: accepted.exit, stderr: accepted.stderr }).toEqual({ exit: 0, stderr: '' });
+	await rm(bundle);
+	const missing = await invokeInstalledEntry(app);
+	expect({ exit: missing.exit, stdout: missing.stdout }).toEqual({ exit: 1, stdout: '' });
+	expect(missing.stderr).toContain('Reinstall Summon');
+	await writeFile(bundle, code + cliBuildStamp('abcdefghij'));
+	const mismatched = await invokeInstalledEntry(app);
+	expect({ exit: mismatched.exit, stdout: mismatched.stdout }).toEqual({ exit: 1, stdout: '' });
+	expect(mismatched.stderr).toContain('CLI bundle does not match');
+	await writeBundle(app, code);
+	await writeFile(manifest, goodManifest.replace('1234567890', '0234567890'));
+	const stale = await invokeInstalledEntry(app);
+	expect({ exit: stale.exit, stdout: stale.stdout }).toEqual({ exit: 1, stdout: '' });
+	expect(stale.stderr).toContain('CLI bundle does not match');
+});
+
+test('linked checkouts use only a bundle built from their current source', async () => {
+	const checkout = join(root, 'linked checkout/app');
+	await installEntry(checkout);
+	await mkdir(join(checkout, '.git'));
+	await writeFile(join(checkout, 'src/cli.ts'), "console.log('checkout source');");
+	const first = await invokeInstalledEntry(checkout);
+	expect({ exit: first.exit, stdout: first.stdout.trim(), stderr: first.stderr }).toEqual({
+		exit: 0,
+		stdout: 'checkout source',
+		stderr: '',
+	});
+
+	const worktree = join(root, 'linked worktree/app');
+	await installEntry(worktree);
+	await writeFile(join(worktree, '.git'), 'gitdir: synthetic-worktree\n');
+	await writeFile(join(worktree, 'src/cli.ts'), "console.log('original worktree source');");
+	await writeBundle(worktree, "console.log('matching bundle');");
+	const built = await invokeInstalledEntry(worktree);
+	expect({ exit: built.exit, stdout: built.stdout.trim(), stderr: built.stderr }).toEqual({
+		exit: 0,
+		stdout: 'matching bundle',
+		stderr: '',
+	});
+	await writeFile(join(worktree, 'src/cli.ts'), "console.log('current worktree source');");
+	const changed = await invokeInstalledEntry(worktree);
+	expect({ exit: changed.exit, stdout: changed.stdout.trim(), stderr: changed.stderr }).toEqual({
+		exit: 0,
+		stdout: 'current worktree source',
+		stderr: '',
+	});
+});
+
+test('a real installed CLI bundle resolves templates and accepts Codex child reentry', async () => {
+	const app = join(root, 'bundle-templates/app');
+	await installEntry(app);
+	await mkdir(join(app, 'templates'));
+	for (const name of ['AGENTS.md.template', 'JOIN TEAM.md.template'])
+		await copyFile(
+			resolve(import.meta.dir, '../templates', name),
+			join(app, 'templates', name),
+		);
+	const options = teamBuildOptions(cliBuildEntry);
+	delete options.outdir;
+	const result = await Bun.build(options);
+	expect(result.success).toBe(true);
+	const output = result.outputs[0];
+	if (!output) throw new Error('Missing CLI build output.');
+	await writeBundle(app, await output.text());
+	const store = join(app, 'disposable store');
+	const child = Bun.spawn(
+		[process.execPath, join(app, 'scripts/installed-launch.ts'), '--help'],
+		{
+			cwd: app,
+			env: {
+				...process.env,
+				SUMMON_HOME: store,
+				SUMMON_TEAMS_HOME: '',
+				SUMMON_AGENT: '',
+				SUMMON_NONCE: '',
+			},
+			stdin: 'ignore',
+			stdout: 'pipe',
+			stderr: 'pipe',
+			windowsHide: true,
+		},
+	);
+	const [exit, stdout, stderr] = await Promise.all([
+		child.exited,
+		new Response(child.stdout).text(),
+		new Response(child.stderr).text(),
+	]);
+	expect({ exit, stderr }).toEqual({ exit: 0, stderr: '' });
+	expect(stdout).toContain('summon');
+	expect(await readFile(join(store, 'AGENTS.md'), 'utf8')).toEqual(
+		await readFile(join(app, 'templates/AGENTS.md.template'), 'utf8'),
+	);
+	const runtime = join(store, 'runtime/fixture');
+	await mkdir(runtime, { recursive: true });
+	await writeFile(
+		join(store, 'fixture.json'),
+		JSON.stringify(newRecord('fixture', app, 'codex')),
+	);
+	await writeFile(
+		join(runtime, 'activity.json'),
+		JSON.stringify({
+			nonce: 'fixture-launch',
+			state: 'idle',
+			workingOn: '',
+			updatedAt: new Date().toISOString(),
+		}),
+	);
+	const binding = Bun.spawn(
+		[process.execPath, join(app, 'scripts/installed-launch.ts'), '__mail-bind'],
+		{
+			cwd: app,
+			env: {
+				...process.env,
+				SUMMON_HOME: store,
+				SUMMON_TEAMS_HOME: '',
+				SUMMON_AGENT: 'fixture',
+				SUMMON_NONCE: 'fixture-launch',
+				CODEX_HOME: join(app, 'disposable codex profile'),
+			},
+			stdin: new Blob([
+				JSON.stringify({
+					hook_event_name: 'SessionStart',
+					source: 'startup',
+					session_id: 'thread-packaged-test',
+				}),
+			]),
+			stdout: 'pipe',
+			stderr: 'pipe',
+			windowsHide: true,
+		},
+	);
+	const [bindingExit, bindingError] = await Promise.all([
+		binding.exited,
+		new Response(binding.stderr).text(),
+	]);
+	expect({ exit: bindingExit, stderr: bindingError }).toEqual({ exit: 0, stderr: '' });
+	expect(await readFile(join(runtime, 'fixture-launch.binding'), 'utf8')).toBe(
+		'thread-packaged-test',
+	);
 });

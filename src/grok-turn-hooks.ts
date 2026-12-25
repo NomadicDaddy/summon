@@ -3,10 +3,11 @@ import { join, resolve } from 'node:path';
 
 import { publishGrokHook } from './grok-hook-lease.ts';
 import { initializeGrokTurn } from './grok-turn-state.ts';
+import { sourceDirectory } from './runtime-paths.ts';
 import { sessionStorageEnvironment } from './storage-launch.ts';
 
 export function grokTurnHooks(name: string, nonce: string, thread: string) {
-	const script = resolve(import.meta.dir, 'grok-turn-hook.ts');
+	const script = resolve(sourceDirectory, 'grok-turn-hook.ts');
 	const single = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
 	const windows = `& '${process.execPath.replaceAll("'", "''")}' '${script.replaceAll("'", "''")}'; exit $LASTEXITCODE`;
 	const command =

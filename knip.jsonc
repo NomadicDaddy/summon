@@ -2,6 +2,7 @@
 	"$schema": "./node_modules/knip/schema.json",
 	"entry": [
 		// Built from computed paths in src/team-build-options.ts.
+		"src/cli.ts",
 		"src/desktop/main.ts",
 		"src/desktop/preload.ts",
 		"src/desktop/renderer.ts",

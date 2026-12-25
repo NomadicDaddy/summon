@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+
+import { applicationRoot } from './runtime-paths.ts';
 
 const readySchema = z.object({
 	ready: z.literal(true),
@@ -30,7 +31,7 @@ export async function withRetentionPaths<T>(
 			'-NoProfile',
 			'-NonInteractive',
 			'-File',
-			fileURLToPath(new URL('../scripts/retention-path-guard.ps1', import.meta.url)),
+			resolve(applicationRoot, 'scripts/retention-path-guard.ps1'),
 		],
 		stdin: 'pipe',
 		stdout: 'pipe',

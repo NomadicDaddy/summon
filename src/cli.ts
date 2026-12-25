@@ -35,6 +35,7 @@ import { registrationCommand, routedTextEdit } from './registration-text.ts';
 import { confirmRegistration, listAgents } from './registration.ts';
 import { removeAgent } from './remove.ts';
 import { restCommand } from './rest.ts';
+import { cliEntrypoint } from './runtime-paths.ts';
 import { scheduleCommand } from './schedule-command.ts';
 import { acquireSessionLock, alreadyRunning, isAgentRunning } from './session-lock.ts';
 import { runSession } from './session.ts';
@@ -309,7 +310,7 @@ async function main(args: string[]): Promise<void> {
 	}
 
 	const command = terminalCommand(
-		import.meta.path,
+		cliEntrypoint,
 		slug,
 		record.provider,
 		record.cwd,
