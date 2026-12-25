@@ -61,7 +61,7 @@ function captureLaunch(options: {
 				.replace(/\.exe$/i, '')
 				.replace(/^wt$/, 'wt.exe')
 		: selected;
-	// Permit only the read-only PID start-time and guarded retention queries.
+	// Permit only the read-only PID start-time query.
 	if (
 		selected &&
 		basename(selected).toLowerCase() === 'pwsh.exe' &&
@@ -71,14 +71,6 @@ function captureLaunch(options: {
 		/^\$p = Get-CimInstance Win32_Process -Filter 'ProcessId=\d+' -ErrorAction Stop; if \(\$null -eq \$p -or \$null -eq \$p\.CreationDate\) \{ throw 'Process start unavailable' \}; \(\[DateTimeOffset\]\$p\.CreationDate\.ToUniversalTime\(\)\)\.ToUnixTimeMilliseconds\(\)$/.test(
 			options.cmd[4] ?? '',
 		)
-	)
-		return realSpawn(options);
-	if (
-		selected === 'pwsh' &&
-		options.cmd.slice(1, 5).join(' ') === '-NoLogo -NoProfile -NonInteractive -File' &&
-		options.cmd[5] ===
-			join(import.meta.dir, '..', '..', 'scripts', 'retention-path-guard.ps1') &&
-		options.cmd.length === 6
 	)
 		return realSpawn(options);
 	// The operator start's scratch expiry worker runs for real against the fixture store.

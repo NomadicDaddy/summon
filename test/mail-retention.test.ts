@@ -1,0 +1,177 @@
+import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { link, mkdir, readFile, rename, stat, symlink } from 'node:fs/promises';
+
+import { RETENTION_AGE_MS } from '../src/retention-files.ts';
+import { DAY, id, LATER, retentionStore } from './fixtures/retention-store.ts';
+
+let store: Awaited<ReturnType<typeof retentionStore>>;
+beforeEach(async () => {
+	store = await retentionStore();
+});
+afterEach(() => store.dispose());
+
+const archived = () => store.names('mailboxes', 'alpha', 'archive');
+
+test('handled mail older than 7 days goes with its records, and nothing else changes', async () => {
+	await store.handled(id(1));
+	const others = {
+		'room/events.jsonl': '{}',
+		'diary/entries.json': '[]',
+		'alpha.md': 'notes',
+		'board/state.json': '{}',
+		'schedules/state.json': '{}',
+		'compactions/alpha.json': '{}',
+		'runtime/alpha/checkpoint-skips/a.json': '{}',
+		'runtime/alpha/wake-errors/a.json': '{}',
+	};
+	for (const [path, text] of Object.entries(others)) await store.put(store.at(path), text);
+	await store.put(store.box('alpha', 'inbox', `${id(2)}.md`), store.message(id(2)));
+	await store.release();
+	const before = await store.snapshot();
+	const seat = await store.pass();
+	expect(seat).toEqual({
+		mail: { remove: 1, keep: { 'not handled': 1 } },
+		wake: { remove: 0, keep: {} },
+	});
+	const after = await store.snapshot();
+	expect(
+		Object.keys(before)
+			.filter((path) => !(path in after))
+			.sort(),
+	).toEqual([
+		`mailboxes/alpha/archive/${id(1)}.md`,
+		`mailboxes/alpha/delivery/${id(1)}.confirmed`,
+		`mailboxes/alpha/delivery/${id(1)}.offset`,
+		`mailboxes/alpha/delivery/${id(1)}.read`,
+		`mailboxes/beta/sent-status/${id(1)}.json`,
+	]);
+	expect(Object.keys(after).filter((path) => !(path in before))).toEqual([
+		'mailboxes/alpha/retired-mail.jsonl',
+	]);
+	for (const path of Object.keys(before))
+		if (path in after) expect([path, after[path]]).toEqual([path, before[path]]);
+});
+
+test('the age counts from archiving, and only strictly older mail goes', async () => {
+	await store.handled(id(1));
+	const path = store.box('alpha', 'archive', `${id(1)}.md`);
+	await store.age(path, Date.parse('2026-10-01T00:00:00Z'));
+	const { ctimeMs } = await stat(path);
+	await store.release();
+	const keep = async (now: number) => (await store.pass('count', now)).mail;
+	expect(await keep(ctimeMs + RETENTION_AGE_MS)).toEqual({ remove: 0, keep: { recent: 1 } });
+	expect(await keep(ctimeMs + RETENTION_AGE_MS + 1)).toEqual({ remove: 1, keep: {} });
+	expect(await keep(ctimeMs - DAY)).toEqual({ remove: 0, keep: { 'time unknown': 1 } });
+});
+
+test('mail that something still needs stays, each for its own reason', async () => {
+	for (let number = 1; number <= 12; number += 1) await store.handled(id(number));
+	// A hold on 1, which answers 2.
+	await store.handled(id(1), `In-Reply-To: ${id(2)}\n`);
+	await store.put(store.box('alpha', 'holds', `${id(90)}.json`), `{"messageId":"${id(1)}"}`);
+	// Inbox mail that answers 3, which answers 4.
+	await store.handled(id(3), `In-Reply-To: ${id(4)}\n`);
+	const reply = store.message(id(91), `In-Reply-To: ${id(3)}\n`);
+	await store.put(store.box('alpha', 'inbox', `${id(91)}.md`), reply);
+	await store.put(store.at('attention', 'question.json'), `{"mail":"${id(5)}"}`);
+	await store.put(store.box('alpha', 'delivery', 'pending-read', `${id(6)}.json`), '{}');
+	await store.put(store.at('runtime', 'beta', 'response-watchdog-relay.json'), `["${id(7)}"]`);
+	await store.put(store.at('runtime', 'alpha', 'checkpoint-package.json'), `["${id(8)}"]`);
+	await store.wake(
+		{ source: 'mail', key: 'inbox', through: 0, ids: [id(9)] },
+		{ state: 'uncertain' },
+	);
+	await store.remove(store.box('alpha', 'delivery', `${id(10)}.read`));
+	await link(
+		store.box('alpha', 'archive', `${id(11)}.md`),
+		store.box('alpha', 'archive', 'second-name'),
+	);
+	await store.put(store.box('alpha', 'archive', `${id(12)}.md`), 'not a message');
+	await store.release();
+	const seat = await store.pass();
+	expect(seat.mail).toEqual({
+		remove: 0,
+		keep: {
+			'not handled': 1,
+			hold: 1,
+			'reply chain': 3,
+			'still referenced': 3,
+			'read status pending': 1,
+			'wake record': 1,
+			'no read marker': 1,
+			'unusual file': 1,
+			unreadable: 1,
+		},
+	});
+	expect(await archived()).toHaveLength(13);
+});
+
+test('a card keeps the mail it names, shortened or retired, and the list keeps the rest', async () => {
+	const named = 'abcdef01-0000-4000-8000-000000000001';
+	const retired = 'abcdef02-0000-4000-8000-000000000002';
+	for (const key of [named, retired, id(3), id(4)]) await store.handled(key);
+	await store.put(store.at('board', 'state.json'), '{"body":"see mailabcdef01."}');
+	await store.put(store.at('board', 'history', 'old.json'), `{"body":"${retired}"}`);
+	await store.put(
+		store.at('settings', 'retention-protected.json'),
+		JSON.stringify({ version: 1, ids: [id(3)] }),
+	);
+	await store.release('required');
+	expect((await store.pass()).mail).toEqual({
+		remove: 1,
+		keep: { 'still referenced': 2, protected: 1 },
+	});
+});
+
+test('nothing is deleted without a release, or without a required list', async () => {
+	await store.handled(id(1));
+	expect(store.pass()).rejects.toThrow('Alpha was not visited.');
+	await store.release('required');
+	expect(store.pass()).rejects.toThrow('protected mail list is missing');
+	await store.put(store.at('settings', 'retention-protected.json'), '{"version":1,"ids":[]}');
+	expect(store.pass()).rejects.toThrow('protected mail list is unreadable');
+	await store.put(store.at('settings', 'retention.json'), 'broken');
+	expect(store.pass()).rejects.toThrow('release is unreadable');
+	expect(await archived()).toEqual([`${id(1)}.md`]);
+});
+
+test('counting chooses the same mail and writes nothing', async () => {
+	await store.handled(id(1));
+	await store.handled(id(2));
+	await store.put(store.at('claims', 'alpha.md'), `About ${id(2)}`);
+	const before = await store.snapshot();
+	const counted = await store.pass('count');
+	expect(await store.snapshot()).toEqual(before);
+	await store.release();
+	expect(await store.pass()).toEqual(counted);
+	expect(counted.mail).toEqual({ remove: 1, keep: { 'still referenced': 1 } });
+	process.env.SUMMON_AGENT = 'alpha';
+	try {
+		expect(store.pass('count')).rejects.toThrow('human operator only');
+	} finally {
+		delete process.env.SUMMON_AGENT;
+	}
+});
+
+test('a redirected folder or an unreadable reference file stops the pass', async () => {
+	await store.handled(id(1));
+	await store.release();
+	const outside = store.at('..', 'outside');
+	await rename(store.box('alpha', 'archive'), outside);
+	const type = process.platform === 'win32' ? 'junction' : 'dir';
+	await symlink(outside, store.box('alpha', 'archive'), type);
+	expect((await store.pass()).problem).toContain('redirected');
+	expect(await readFile(`${outside}/${id(1)}.md`, 'utf8')).toContain('Fixture text');
+	await mkdir(store.at('claims', 'alpha.md'), { recursive: true });
+	expect(store.pass()).rejects.toThrow('could not be checked');
+});
+
+test('a closing window stops before the next message', async () => {
+	await store.handled(id(1));
+	await store.handled(id(2));
+	await store.release();
+	let checks = 0;
+	const seat = await store.pass('delete', LATER, () => (checks += 1) > 2);
+	expect(seat.mail).toEqual({ remove: 1, keep: { stopped: 1 } });
+	expect(await archived()).toEqual([`${id(2)}.md`]);
+});

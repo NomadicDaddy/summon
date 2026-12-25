@@ -1,12 +1,17 @@
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
 import { assertCommunicationsOpen } from './communication-state.ts';
 import { optionalText } from './mail-files.ts';
 import { retainedText } from './retained-files.ts';
+import { findRetiredMail } from './retired-mail.ts';
 
 /** Retries regenerate only the transport timestamp; all other identity and body bytes matter. */
+function comparable(text: string): string {
+	return text.replace(/^Sent: [^\n]*\n/m, '');
+}
+
 export function sameMailContent(first: string, second: string): boolean {
-	const comparable = (text: string) => text.replace(/^Sent: [^\n]*\n/m, '');
 	return comparable(first) === comparable(second);
 }
 
@@ -26,6 +31,17 @@ function envelope(text: string): string | undefined {
 		return undefined;
 	if (!REQUIRED_HEADERS.every((name) => names.includes(name))) return undefined;
 	return lines.filter((line) => !line.startsWith('Sent: ')).join('\n');
+}
+
+const digest = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+/** Enough of a message to give the same three answers about its ID after it is deleted. */
+export function mailFingerprints(text: string): { content: string; envelope: string | null } {
+	const headers = envelope(text);
+	return {
+		content: digest(comparable(text)),
+		envelope: headers === undefined ? null : digest(headers),
+	};
 }
 
 /** A fixed message ID is already published at the recipient with different content. */
@@ -58,7 +74,7 @@ export const alreadyPublished =
 		return id;
 	};
 
-/** Check inbox before archive: acknowledgement only moves in that direction. */
+/** Check inbox, archive, then the retired list: a message only moves in that direction. */
 export async function publishedMailMatches(
 	root: string,
 	id: string,
@@ -76,5 +92,11 @@ export async function publishedMailMatches(
 		}
 		return true;
 	}
-	return false;
+	const retired = await findRetiredMail(root, id);
+	if (!retired) return false;
+	const attempt = mailFingerprints(body);
+	if (attempt.content === retired.content) return true;
+	if (attempt.envelope !== null && attempt.envelope === retired.envelope)
+		throw new MailTextConflictError();
+	throw new MailIdentityConflictError();
 }

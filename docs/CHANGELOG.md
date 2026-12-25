@@ -11,6 +11,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   shows the rest. A link jumps to the reply, loading its page when needed.
 - On Windows, opening the Team Window or running `summon all` warns when files listed in a member's
   `KEEP.txt` will expire from scratch within seven days, and when a listed file is missing.
+- Handled mail with its delivery records, and finished wake records, can be deleted automatically
+  after seven days. It is off until the operator runs `summon --retention release`.
+  `summon --retention count` shows what would go and why. Mail in an inbox is never deleted.
 
 ### Changed
 
@@ -24,6 +27,11 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - The installed CLI starts from a verified bundle. For a linked checkout, run `bun link` once
   to use the new launcher and `bun run build:cli` after each source update. Commands use the
   current source when no matching bundle is available.
+
+### Removed
+
+- `summon --mail-retention preview` and the mail family of `summon --store-retention preview`, which
+  always answered that everything stays. `summon --retention count` replaces them.
 
 ### Fixed
 

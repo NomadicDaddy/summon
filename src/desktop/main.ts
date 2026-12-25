@@ -32,6 +32,7 @@ import { registerOperatorIpc } from './operator-ipc.ts';
 import { trackOperatorView } from './operator-view.ts';
 import { OperatorTerminal } from './operator.ts';
 import { reposIpc } from './repos-ipc.ts';
+import { startRetention } from './retention-loop.ts';
 import { persistImage, roomImageIpc } from './room-images.ts';
 import { roomLinkIpc } from './room-link-ipc.ts';
 import { runtimeFaultDelivery } from './runtime-fault-delivery.ts';
@@ -302,6 +303,7 @@ if (!app.requestSingleInstanceLock()) {
 			await window.loadFile(fileURLToPath(new URL('./index.html', import.meta.url)));
 			window.show();
 			if (receipt) await writeFile(receipt, '{}');
+			startRetention(() => quitting);
 		})
 		.catch(async (error: unknown) => {
 			await appendRuntimeFault(

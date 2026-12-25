@@ -106,7 +106,13 @@ export async function markSentPublished(from: string, id: string): Promise<void>
 export async function sentStatus(name: string, id: string) {
 	ownMailbox(name);
 	const text = await retainedText(sentPath(name, id));
-	if (!text) return { id, status: 'unknown' as const, readAt: null };
+	if (!text)
+		return {
+			id,
+			status: 'unknown' as const,
+			readAt: null,
+			detail: 'It was never sent, or it was handled and cleaned up more than 7 days ago.',
+		};
 	const record = parseSent(text, id);
 	if (record.to === null) return { id, status: 'unknown' as const, readAt: null };
 	if (record.readAt) return { id, status: 'recorded-read' as const, readAt: record.readAt };
@@ -117,7 +123,7 @@ export async function sentStatus(name: string, id: string) {
 	};
 }
 
-/** Used by the operator's copied-store inventory to verify the exact recipient projection. */
+/** Operator only: verify the exact recipient projection. */
 export async function hasSettledSentProjection(
 	from: string,
 	id: string,
@@ -134,6 +140,17 @@ export async function hasSettledSentProjection(
 		slugFor(record.to) === record.to &&
 		(to === undefined || record.to === slugFor(to))
 	);
+}
+
+/** Retention only: remove the sender's finished record of a message that is already deleted. */
+export async function dropSettledSentRecord(from: string, id: string, to: string): Promise<void> {
+	const path = sentPath(from, id);
+	await locked(`${path}.lock`, async () => {
+		if (!(await hasSettledSentProjection(from, id, to))) return;
+		await unlink(path).catch((error: unknown) => {
+			if (!missing(error)) throw error;
+		});
+	});
 }
 
 /** Internal read-path write only: a recipient cannot query the sender's private projection. */

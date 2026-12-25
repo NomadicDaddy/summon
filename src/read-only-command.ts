@@ -3,7 +3,6 @@ import { currentRequestCommand } from './current-request-command.ts';
 import { diagnosticsCommand } from './diagnostics-command.ts';
 import { readLaunchStatus } from './launch-status.ts';
 import { localAgent } from './local-room-access.ts';
-import { mailRetentionCommand } from './mail-retention-command.ts';
 import { presenceCommand } from './presence-command.ts';
 import { roomLookup } from './room-lookup.ts';
 import { runtimeFaultCommand } from './runtime-fault-command.ts';
@@ -16,7 +15,6 @@ import { workView } from './work-view.ts';
 export async function readOnlyCommand(args: string[]): Promise<boolean> {
 	if (args[0] === '--current-requests') await currentRequestCommand(args.slice(1));
 	else if (args[0] === '--diagnostics') await diagnosticsCommand(args.slice(1));
-	else if (args[0] === '--mail-retention') await mailRetentionCommand(args.slice(1));
 	else if (args[0] === '--store-retention') await storeRetentionCommand(args.slice(1));
 	else if (args[0] === '--compactions') await compactionCommand(args.slice(1));
 	else if (args[0] === '--faults') await runtimeFaultCommand(args.slice(1));

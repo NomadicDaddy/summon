@@ -57,30 +57,30 @@ untouched, so it is never complete coverage. Continue it with the same filters a
 requests or change read coverage, confirmations or holds. Sent messages live in the recipient's
 mailbox and are not part of your own received-mail history. Checkpoint receipts remain independent.
 
-`summon --mail-retention preview` is a read-only inventory for your named session's own mailbox.
-This first slice requires Windows and PowerShell 7.6. It anchors local directories to open handles
-while allowing ordinary mail and status saves. Pin ownership is checked against the held file's
-resolved location, including Windows short-name aliases. Later directory redirects cannot reroute
-its handle-based enumeration or relative file access. Contended inputs, redirected, network and
-unsupported paths fail closed. Missing sections remain unobserved even if they appear later.
-The worker owns both its handles and its reads; worker failure refuses the result. Other
-platforms have no pathname-only fallback.
-It returns up to ten entries from the top level of `inbox`, `archive`, `delivery` and `holds`, with
-sizes, hashes for stable plain files up to one megabyte, and reasons to retain them. Follow `next`
-with `--cursor <token>`; a changed inventory or pin file invalidates the continuation. Enumeration
-stops at 20,000 entries and reports incomplete coverage. Directories, links and unverified files
-remain retained. No message body appears in the output, and no read, handling or checkpoint state
-changes. The command runs before store initialization and makes no network request.
+**Old mail cleans itself up, once the operator allows it.** After `summon --retention release`, each
+Team Window start deletes two things that are older than seven days: handled mail with its delivery
+records, and finished wake records. It begins two minutes after the window is ready and works in small
+batches. Closing the window stops it, and the next start carries on. Nothing else runs it.
 
-An optional `--pins-file <path>` accepts a version1 JSON object for the same `owner`, with a
-`sources` array. Each source has `id`, a SHA256 `sha256`, `complete` and a `citations` string array.
-Full IDs and hex prefixes of at least eight characters pin every matching entry, including
-ambiguous prefix matches. A caller's `complete:true` never establishes graph completeness.
-Agent input files must be public or their own; peer private files and redirected paths are refused.
+Handled means archived with a valid read marker. The seven days count from archiving. Mail in an
+inbox is never deleted, even when it has been read. These also stay:
 
-This first preview retains every entry (`KEEP`) and exposes no apply or operator aggregate mode.
-Message kinds and parents remain unclassified. The combined reference graph, external-source
-coverage, operator header resolution and writer-admission protocol are still open retention work.
+- mail named by a hold, a question, a claim, a schedule, any Board card or a protected list
+- every message in the reply chain of mail that is still in the inbox
+- mail with a read status that is still being delivered, or named by a checkpoint or an unfinished send
+- wake records that are unresolved, unread, failed or still referenced, and the mail they name
+- anything linked, unreadable, or with a missing or future time
+
+`summon --retention count` prints how many files would go or stay for each teammate, and why. It
+changes nothing. `summon --retention stop` turns the clean-up off again. All three are for the
+operator only. `release` needs `--protected-list required` or `none`. With `required`, nothing is
+deleted unless `settings/retention-protected.json` lists message IDs to keep:
+`{"version":1,"ids":["<message-id>"]}`. The last pass's counts are in `logs/retention.json`.
+
+Deleted mail can't be brought back. Each mailbox keeps a line per deleted message in
+`retired-mail.jsonl` for at least 90 days, with its ID, sender and two hashes, so an automatic notice
+that is sent again isn't delivered twice. Asking for the status of such a message answers
+`unknown` and says that it may have been cleaned up.
 
 An operator can run `summon --store-retention rehearse --copy <directory> --owner <slug>` on a
 detached snapshot with the owner's mailbox or runtime directory. On Windows, pass the snapshot's

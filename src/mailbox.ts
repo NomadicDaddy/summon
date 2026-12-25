@@ -21,6 +21,7 @@ import { publishedMailMatches } from './mail-replay.ts';
 import { markSentPublished, prepareSentStatus } from './mail-sent-status.ts';
 import { readOperatorAway } from './operator-away.ts';
 import { startupOperatorDisplay } from './operator-identity.ts';
+import { findRetiredMail } from './retired-mail.ts';
 import { loadAgent, slugFor, storageRoot } from './store.ts';
 import { parseSystemMail } from './system-mail.ts';
 
@@ -121,14 +122,20 @@ async function deliverMessage(
 	const root = mailboxPath(recipient);
 	const inbox = join(root, 'inbox');
 	await mkdir(inbox, { recursive: true, mode: 0o700 });
-	// A caller-chosen ID is checked against the retained inbox and archive copy, before publishing
-	// and again on a collision: identical content is already delivered, and differing content is
-	// refused instead of being dropped as if it were. Each attempt uses its own temporary file.
+	// A caller-chosen ID is checked against retained mail before publishing and on a collision:
+	// identical content is already delivered, and differing content is refused, never dropped.
 	const explicit = options.id !== undefined;
 	const body = messageBody(sender, recipient, text, options, id);
 	const tracksRead =
 		!options.system &&
 		(options.kind === undefined || options.kind === 'request' || options.kind === 'reply');
+	// A cleaned-up message has no status record left, and sending it again must not start one.
+	if (
+		explicit &&
+		(await findRetiredMail(root, id)) &&
+		(await publishedMailMatches(root, id, body))
+	)
+		return id;
 	if (tracksRead) await prepareSentStatus(sender, recipient, id);
 	const publish = async (): Promise<string> => {
 		if (explicit && (await publishedMailMatches(root, id, body))) return id;

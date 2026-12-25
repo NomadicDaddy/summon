@@ -119,11 +119,12 @@ Options:
 
 Mailbox (does not launch a session):
   summon --cleanup <path>        Remove a verified empty Windows directory owned by the current seat.
-  summon --mail-retention preview [--pins-file <path>] [--cursor <token>]
-                          Own-only read-only metadata; all rows KEEP, apply unavailable.
-  summon --store-retention preview [--family schedule-run|mail] [--cursor <token>]
+  summon --retention count | release --protected-list required|none | stop
+                          Operator only: count, allow or stop the 7-day clean-up of handled mail
+                          and finished wake records. Counting changes nothing.
+  summon --store-retention preview [--cursor <token>]
   summon --store-retention rehearse --copy <directory> --owner <slug>
-                          Read-only scheduled-run IDs or guarded own-mail metadata; all rows KEEP.
+                          Read-only scheduled-run IDs; all rows KEEP.
   summon --mail send <from> <to> <text>
   summon --mail check <name>
   summon --mail ack <name> <message-id>
@@ -135,6 +136,7 @@ Mailbox (does not launch a session):
   summon --mail history [cursor]             Own archive, newest first; read-only.
   summon --mail holds [cursor]
   summon --mail sent-status <message-id>       Own sent mail: unknown, unconfirmed, or recorded-read.
+                          Unknown means never sent, or handled and cleaned up over 7 days ago.
   summon --mail reply|confirm <message-id> <text>
   send, send-self and reply also accept --body-file <UTF-8-path> instead of <text>.
   summon --mail ack-self <message-id>

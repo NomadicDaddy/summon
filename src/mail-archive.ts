@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { errorCode, locked, missing, optionalText } from './mail-files.ts';
 import { sameMailContent } from './mail-replay.ts';
 import { packedFile } from './retained-files.ts';
+import { findRetiredMail } from './retired-mail.ts';
 
 export class MailArchiveConflictError extends Error {
 	constructor(inbox: string, archive: string) {
@@ -39,8 +40,9 @@ export async function archiveMessage(root: string, id: string): Promise<void> {
 		} catch (error: unknown) {
 			if (missing(error)) {
 				// A previous acknowledgement may already have removed the inbox name.
-				if ((await optionalText(archive)) === undefined) throw error;
-				return;
+				if ((await optionalText(archive)) !== undefined) return;
+				if (await findRetiredMail(root, id)) return;
+				throw error;
 			}
 			if (errorCode(error) !== 'EEXIST') throw error;
 			const [pending, retained] = await Promise.all([

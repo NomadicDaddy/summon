@@ -37,18 +37,26 @@ async function predecessors(name: string, firstNonce: string, expiresAt: number)
 export async function codexPredecessorInput(name: string, nonce: string, expiresAt: number) {
 	const chain = await predecessors(name, nonce, expiresAt);
 	const directory = join(runtimePath(name), 'wake-deliveries');
-	const ids = (await retainedFileNames(directory)).flatMap((file) => {
-		const id = outcomeName.exec(file)?.[1];
-		return id ? [id] : [];
-	});
+	const listed = async () =>
+		(await retainedFileNames(directory)).flatMap((file) => {
+			const id = outcomeName.exec(file)?.[1];
+			return id ? [id] : [];
+		});
+	const ids = await listed();
+	let relisted: Set<string> | undefined;
 	const targets: WakeTarget[] = [];
 	for (let offset = 0; offset < ids.length; offset += 16) {
 		if (Date.now() >= expiresAt) throw new Error('Codex recovery evidence window expired.');
 		const batch = await Promise.all(
 			ids.slice(offset, offset + 16).map((id) => inspectWakeOutcome(name, id)),
 		);
-		for (const record of batch) {
-			if (!record) throw new Error('Codex recovery input evidence disappeared.');
+		for (const [index, record] of batch.entries()) {
+			if (!record) {
+				// Retention deletes only finished records whose targets are all read.
+				relisted ??= new Set(await listed());
+				if (!relisted.has(ids[offset + index] ?? '')) continue;
+				throw new Error('Codex recovery input evidence disappeared.');
+			}
 			if (!chain.has(record.nonce) || !potentiallySubmitted.has(record.state)) continue;
 			for (const target of record.targets) {
 				if (target.source !== 'readiness') targets.push(target);

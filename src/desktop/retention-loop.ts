@@ -1,0 +1,44 @@
+import { join } from 'node:path';
+
+import { atomicWrite } from '../mail-files.ts';
+import { runRetention } from '../retention-run.ts';
+import { appendRuntimeFault } from '../runtime-faults.ts';
+import { storageRoot } from '../store.ts';
+
+/** Starts well after the window is ready, so opening it and resuming teammates come first. */
+const START_DELAY_MS = 120_000;
+/** About as long as a batch of deletions takes, so the pass uses at most half of one core. */
+const PAUSE_MS = 1000;
+
+/**
+ * One clean-up pass per window. It runs in the window's own process and stops when that closes;
+ * the next window carries on. A store without a release does nothing and says nothing.
+ */
+export function startRetention(closing: () => boolean, delayMs = START_DELAY_MS): () => void {
+	let ended = false;
+	const stopped = (): boolean => ended || closing();
+	const pass = async (): Promise<void> => {
+		if (stopped()) return;
+		const startedAt = new Date().toISOString();
+		const report = await runRetention('delete', { stopped, pauseMs: PAUSE_MS });
+		if (!report) return;
+		const saved = { ...report, startedAt, finishedAt: new Date().toISOString() };
+		await atomicWrite(
+			join(storageRoot(), 'logs', 'retention.json'),
+			`${JSON.stringify(saved)}\n`,
+		);
+	};
+	const timer = setTimeout(() => {
+		pass().catch(async (error: unknown) => {
+			const text = error instanceof Error ? error.message.slice(0, 512) : 'Unknown failure.';
+			await appendRuntimeFault(
+				{ level: 'warning', source: 'mail.retention', text: `Mail clean-up: ${text}` },
+				new Date().toISOString(),
+			).catch(() => undefined);
+		});
+	}, delayMs);
+	return () => {
+		ended = true;
+		clearTimeout(timer);
+	};
+}

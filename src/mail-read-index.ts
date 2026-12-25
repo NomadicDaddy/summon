@@ -8,6 +8,7 @@ import { messageId, ownMailbox } from './mail-identity.ts';
 import { readChunk } from './mail-read-bytes.ts';
 import { mailboxPath, pendingMessages } from './mailbox.ts';
 import { retainedFileNames } from './retained-files.ts';
+import { findRetiredMail } from './retired-mail.ts';
 import { slugFor } from './store.ts';
 import { decodeSystemMail, systemMailStatus } from './system-mail.ts';
 
@@ -80,6 +81,9 @@ export async function readListedMail(name: string, files: string[], archive = fa
 			mails.push(await header(name, id, archive));
 		} catch (error: unknown) {
 			let problem = error;
+			// Retention may delete a listed message before its header is opened.
+			if (archive && missing(error) && (await findRetiredMail(mailboxPath(name), id)))
+				continue;
 			if (!archive && missing(error)) {
 				try {
 					await header(name, id, true);

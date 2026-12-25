@@ -38,24 +38,16 @@ async function inboxFiles(name: string): Promise<string[]> {
 test('only the sender sees an unconfirmed then recorded read, without new receipt mail', async () => {
 	const id = await send();
 	expect(await status('alpha', id)).toEqual({ id, status: 'unconfirmed', readAt: null });
-	expect(await status('beta', id)).toEqual({ id, status: 'unknown', readAt: null });
+	expect(await status('beta', id)).toMatchObject({ id, status: 'unknown', readAt: null });
 	expect((await fixture.run(['--mail', 'receive'], 'beta')).code).toBe(0);
 	const read = await status('alpha', id);
 	expect(read.status).toBe('recorded-read');
 	expect(Number.isFinite(Date.parse(read.readAt ?? ''))).toBe(true);
-	const senderRetention = await fixture.run(['--mail-retention', 'preview'], 'alpha');
-	expect(senderRetention.code).toBe(0);
-	const senderInventory = JSON.parse(senderRetention.out) as {
-		coverage: { inventoryComplete: boolean };
-		rows: { path: string }[];
-	};
-	expect(senderInventory.coverage.inventoryComplete).toBe(true);
-	expect(senderInventory.rows.map((row) => row.path)).toContain(`sent-status/${id}.json`);
 	expect(await inboxFiles('alpha')).toEqual([]);
 	const confirmation = await fixture.run(['--mail', 'confirm', id, 'Understood.'], 'beta');
 	expect(confirmation.code).toBe(0);
 	const confirmationId = (JSON.parse(confirmation.out) as { id: string }).id;
-	expect(await status('beta', confirmationId)).toEqual({
+	expect(await status('beta', confirmationId)).toMatchObject({
 		id: confirmationId,
 		status: 'unknown',
 		readAt: null,
@@ -105,14 +97,6 @@ test('a failed projection keeps local read coverage and recovers on the next own
 				),
 			).exists(),
 		).toBe(true);
-		const retention = await fixture.run(['--mail-retention', 'preview'], 'beta');
-		expect(retention.code).toBe(0);
-		const inventory = JSON.parse(retention.out) as {
-			coverage: { inventoryComplete: boolean };
-			rows: { path: string }[];
-		};
-		expect(inventory.coverage.inventoryComplete).toBe(true);
-		expect(inventory.rows.map((row) => row.path)).toContain(`delivery/pending-read/${id}.json`);
 	} finally {
 		await rmdir(sent);
 		await rename(backup, sent);
