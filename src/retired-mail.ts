@@ -93,6 +93,8 @@ export async function pruneRetiredMail(
 		if (!entries) return;
 		const kept = [...entries.values()].filter(keep);
 		if (kept.length === entries.size) return;
-		await atomicWrite(path, kept.map((entry) => `${JSON.stringify(entry)}\n`).join(''));
+		const text = kept.map((entry) => `${JSON.stringify(entry)}\n`).join('');
+		// An empty list after a power cut would read as if nothing had ever been deleted.
+		await atomicWrite(path, text, undefined, true);
 	});
 }

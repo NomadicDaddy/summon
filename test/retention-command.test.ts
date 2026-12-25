@@ -19,6 +19,19 @@ async function settled(path: string): Promise<string> {
 	throw new Error(`Nothing was written to ${path}.`);
 }
 
+/** The first runtime fault that the clean-up records. */
+async function faultText(): Promise<string> {
+	for (let tries = 0; tries < 200; tries += 1) {
+		for (const [path, value] of Object.entries(await store.snapshot())) {
+			if (!path.startsWith('logs/runtime-faults/')) continue;
+			const text = Buffer.from(value.split(' ')[1] ?? '', 'base64').toString();
+			if (text.includes('Mail clean-up: ')) return text;
+		}
+		await Bun.sleep(25);
+	}
+	throw new Error('No fault was recorded.');
+}
+
 test('the operator counts, releases and stops; a named seat can do none of it', async () => {
 	await store.handled(id(1));
 	const before = await store.snapshot();
@@ -70,24 +83,21 @@ test('the window does nothing without a release, while closing, or once ended', 
 	expect(await store.snapshot()).toEqual(released);
 });
 
+test('a teammate with a problem is named in one runtime fault, without private paths', async () => {
+	await store.handled(id(1));
+	await store.release();
+	await store.put(store.box('alpha', 'acks'), 'a file, not a folder');
+	startRetention(() => false, 0);
+	const fault = await faultText();
+	expect(fault).toContain('Mail clean-up: alpha: A retention folder');
+	expect(fault).not.toContain(store.records);
+	expect(fault).not.toContain(id(1));
+});
+
 test('a refused pass deletes nothing and says why in the runtime faults', async () => {
 	await store.handled(id(1));
 	await store.release('required');
 	startRetention(() => false, 0);
-	for (let tries = 0; tries < 200; tries += 1) {
-		const files = await store.snapshot();
-		const fault = Object.entries(files).find(
-			([path, value]) =>
-				path.startsWith('logs/') &&
-				Buffer.from(value.split(' ')[1] ?? '', 'base64')
-					.toString()
-					.includes('protected mail list is missing'),
-		);
-		if (fault) {
-			expect(await store.names('mailboxes', 'alpha', 'archive')).toEqual([`${id(1)}.md`]);
-			return;
-		}
-		await Bun.sleep(25);
-	}
-	throw new Error('No fault was recorded.');
+	expect(await faultText()).toContain('protected mail list is missing');
+	expect(await store.names('mailboxes', 'alpha', 'archive')).toEqual([`${id(1)}.md`]);
 });

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 
+import { mailNeeds } from '../src/mail-needs.ts';
 import { retainMail } from '../src/mail-retention.ts';
 import { retentionTally } from '../src/retention-tally.ts';
 import { id, LATER, retentionStore } from './fixtures/retention-store.ts';
@@ -21,6 +22,7 @@ async function changedAfterChoice(change: () => void): Promise<Record<string, nu
 		apply: true,
 		protectedIds: new Set(),
 		wakeMail: new Set(),
+		needs: await mailNeeds(),
 		references: {
 			refresh: () => Promise.resolve(),
 			names: () => {

@@ -62,6 +62,18 @@ test('finished, read and unnamed wake records go; every other one stays with its
 	expect(new Set(left)).toEqual(new Set([...Object.values(kept), named]));
 });
 
+test('a record kept by its pointer keeps the one it names, and so on down the line', async () => {
+	const first = await store.wake(room(1));
+	const second = await store.wake(room(2), { submittedBy: first });
+	const third = await store.wake(room(3), { submittedBy: second });
+	const pointer = store.at('runtime', 'alpha', 'old-launch.wake-delivery');
+	await store.put(pointer, third);
+	expect((await store.pass()).wake).toEqual({ remove: 0, keep: { 'still referenced': 3 } });
+	expect(new Set(await records())).toEqual(new Set([first, second, third]));
+	await unlink(pointer);
+	expect((await store.pass()).wake).toEqual({ remove: 3, keep: {} });
+});
+
 test('an unreadable record stays, and so does everything it names', async () => {
 	const named = await store.wake(room(1));
 	const broken = 'b'.repeat(64);
@@ -88,7 +100,9 @@ test('packed records stay and keep the mail they name, through a packed reply to
 	const key = await store.wake({ source: 'mail', key: 'inbox', through: 0, ids: [id(1)] });
 	const record = await readFile(`${wakes}/${key}.json`, 'utf8');
 	await unlink(`${wakes}/${key}.json`);
-	pack(wakes, { [`${key}.json`]: record });
+	const broken = 'c'.repeat(64);
+	pack(wakes, { [`${key}.json`]: record, [`${broken}.json`]: `broken ${id(6)}` });
+	await store.handled(id(6));
 	// Inbox mail answers 4, which is packed and answers 2.
 	const reply = store.message(id(5), `In-Reply-To: ${id(4)}\n`);
 	await store.put(store.box('alpha', 'inbox', `${id(5)}.md`), reply);
@@ -96,10 +110,10 @@ test('packed records stay and keep the mail they name, through a packed reply to
 		[`${id(4)}.md`]: store.message(id(4), `In-Reply-To: ${id(2)}\n`),
 	});
 	const seat = await store.pass();
-	expect(seat.wake).toEqual({ remove: 0, keep: { packed: 1 } });
+	expect(seat.wake).toEqual({ remove: 0, keep: { packed: 1, unreadable: 1 } });
 	expect(seat.mail).toEqual({
 		remove: 1,
-		keep: { 'not handled': 1, 'wake record': 1, 'reply chain': 1 },
+		keep: { 'not handled': 1, 'wake record': 2, 'reply chain': 1 },
 	});
 });
 

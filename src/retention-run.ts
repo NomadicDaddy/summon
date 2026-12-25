@@ -1,8 +1,15 @@
+import { errorCode } from './mail-files.ts';
 import { operatorOnly } from './mail-identity.ts';
+import { mailNeeds } from './mail-needs.ts';
 import { retainMail } from './mail-retention.ts';
 import { mailReferences } from './retention-references.ts';
 import { protectedMail, retentionRelease } from './retention-release.ts';
-import { type RetentionCount, type RetentionPace, retentionTally } from './retention-tally.ts';
+import {
+	failures,
+	type RetentionCount,
+	type RetentionPace,
+	retentionTally,
+} from './retention-tally.ts';
 import { listAgentSlugs } from './store.ts';
 import { retainWakeRecords } from './wake-retention.ts';
 
@@ -10,6 +17,13 @@ export interface RetentionReport {
 	mode: 'count' | 'delete';
 	protectedList: 'present' | 'absent';
 	seats: Record<string, { mail: RetentionCount; wake: RetentionCount; problem?: string }>;
+}
+
+/** A system error's text names a private path, so only its code is kept. */
+function plainProblem(error: unknown): string {
+	const code = errorCode(error);
+	if (code) return `A file could not be read or changed (${code}).`;
+	return error instanceof Error ? error.message.slice(0, 200) : 'Unknown failure.';
 }
 
 /**
@@ -29,6 +43,7 @@ export async function runRetention(
 	if (apply && release?.protectedList === 'required' && !list)
 		throw new Error('The protected mail list is missing, so nothing is deleted.');
 	const references = await mailReferences();
+	const needs = await mailNeeds();
 	const report: RetentionReport = {
 		mode,
 		protectedList: list ? 'present' : 'absent',
@@ -50,13 +65,16 @@ export async function runRetention(
 				now,
 				apply,
 				references,
+				needs,
 				protectedIds: list ?? new Set(),
 				wakeMail,
 			});
 		} catch (error: unknown) {
-			seat.problem =
-				error instanceof Error ? error.message.slice(0, 200) : 'Unknown failure.';
+			seat.problem = plainProblem(error);
+			continue;
 		}
+		const failed = failures(mail.count) + failures(wake.count);
+		if (failed) seat.problem = `${failed} files could not be checked or deleted.`;
 	}
 	return report;
 }

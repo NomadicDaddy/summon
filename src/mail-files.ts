@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { link, lstat, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { link, lstat, mkdir, open, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -38,15 +38,26 @@ export interface WriteProgress {
 	failed?: boolean;
 }
 
+async function flushFile(path: string): Promise<void> {
+	const file = await open(path, 'r+');
+	try {
+		await file.sync();
+	} finally {
+		await file.close();
+	}
+}
+
 export async function atomicWrite(
 	path: string,
 	text: string,
 	progress?: WriteProgress,
+	flush = false,
 ): Promise<void> {
 	const temporary = `${path}.${randomUUID()}.tmp`;
 	try {
 		await mkdir(dirname(path), { recursive: true, mode: 0o700 });
 		await writeFile(temporary, text, { flag: 'wx', mode: 0o600 });
+		if (flush) await flushFile(temporary);
 		const retryStartedAt = performance.now();
 		for (let attempt = 0; ; attempt++) {
 			try {

@@ -1,16 +1,17 @@
-import { open, readFile, unlink } from 'node:fs/promises';
+import { readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import type { MailNeeds } from './mail-needs.ts';
 import type { MailReferences } from './retention-references.ts';
-import type { RetentionTally } from './retention-tally.ts';
 
 import { locked, missing, optionalText } from './mail-files.ts';
+import { messageFile } from './mail-needs.ts';
 import { header, statePath } from './mail-read-index.ts';
 import { mailFingerprints } from './mail-replay.ts';
 import { dropSettledSentRecord } from './mail-sent-status.ts';
 import { mailboxPath } from './mailbox.ts';
-import { packedFile } from './retained-files.ts';
-import { ageOf, entryAt, folderStamp, plainFile, plainNames } from './retention-files.ts';
+import { ageOf, entryAt, plainFile, plainNames } from './retention-files.ts';
+import { LEFTOVER, type RetentionTally, UNCHECKED, UNDELETED } from './retention-tally.ts';
 import {
 	appendRetiredMail,
 	pruneRetiredMail,
@@ -18,80 +19,17 @@ import {
 	type RetiredMail,
 } from './retired-mail.ts';
 
-const messageFile = /^([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.md$/;
-const uuid = /[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/g;
 const LIST_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 const MARKERS = ['read', 'confirmed', 'offset'];
-const HEADER_BYTES = 2048;
 
 export interface MailRetentionOptions {
 	now: number;
 	apply: boolean;
 	references: MailReferences;
+	needs: MailNeeds;
 	protectedIds: ReadonlySet<string>;
 	/** Messages named by wake records that are staying. */
 	wakeMail: ReadonlySet<string>;
-}
-
-/** The message this one answers, read from its headers without loading the rest. */
-async function answers(path: string): Promise<string | undefined> {
-	const file = await open(path, 'r').catch((error: unknown) => {
-		if (missing(error)) return undefined;
-		throw error;
-	});
-	let start: Uint8Array | undefined;
-	if (file)
-		try {
-			const read = await file.read(Buffer.alloc(HEADER_BYTES), 0, HEADER_BYTES, 0);
-			start = read.buffer.subarray(0, read.bytesRead);
-		} finally {
-			await file.close();
-		}
-	else start = (await packedFile(path, 0, HEADER_BYTES))?.bytes;
-	const [headers] = Buffer.from(start ?? [])
-		.toString('utf8')
-		.split('\n\n', 1);
-	return /^In-Reply-To: ([a-f0-9-]{36})$/m.exec(headers ?? '')?.[1];
-}
-
-/** Messages this mailbox still needs: everything a hold names, and every reply chain in the inbox. */
-function mailboxNeeds(root: string) {
-	const held = new Set<string>();
-	const context = new Set<string>();
-	const seenInbox = new Set<string>();
-	let holdsStamp = '';
-
-	const follow = async (first: string | undefined): Promise<void> => {
-		let id = first;
-		while (id && !context.has(id)) {
-			context.add(id);
-			id =
-				(await answers(join(root, 'archive', `${id}.md`))) ??
-				(await answers(join(root, 'inbox', `${id}.md`)));
-		}
-	};
-	const refreshHolds = async (): Promise<void> => {
-		const folder = join(root, 'holds');
-		const stamp = await folderStamp(folder);
-		if (stamp === holdsStamp) return;
-		for (const name of (await plainNames(folder)).filter((file) => file.endsWith('.json'))) {
-			const text = (await optionalText(join(folder, name))) ?? '';
-			for (const [id] of text.matchAll(uuid)) {
-				held.add(id);
-				await follow(id);
-			}
-		}
-		holdsStamp = stamp;
-	};
-	const refresh = async (): Promise<void> => {
-		await refreshHolds();
-		for (const name of await plainNames(join(root, 'inbox'))) {
-			if (seenInbox.has(name) || !messageFile.test(name)) continue;
-			seenInbox.add(name);
-			await follow(await answers(join(root, 'inbox', name)));
-		}
-	};
-	return { held, context, refresh, refreshHolds };
 }
 
 /**
@@ -103,7 +41,7 @@ export async function retainMail(
 	tally: RetentionTally,
 	options: MailRetentionOptions,
 ): Promise<void> {
-	const { now, apply, references, protectedIds, wakeMail } = options;
+	const { now, apply, references, needs, protectedIds, wakeMail } = options;
 	const root = mailboxPath(owner);
 	const names = (await plainNames(join(root, 'archive'))).filter((name) =>
 		messageFile.test(name),
@@ -117,8 +55,12 @@ export async function retainMail(
 		tally.keep('damaged list', names.length);
 		return;
 	}
-	const needs = mailboxNeeds(root);
-	await needs.refresh();
+	const refresh = async (): Promise<void> => {
+		await references.refresh();
+		await needs.refresh();
+	};
+	// Another seat's clean-up, or this seat's wake records, may have taken minutes.
+	if (apply) await refresh();
 
 	const keepReason = async (id: string): Promise<string | undefined> => {
 		const info = await entryAt(join(root, 'archive', `${id}.md`));
@@ -174,28 +116,30 @@ export async function retainMail(
 				retired.set(id, entry);
 			}
 			await unlink(path);
-			await clearRecords(entry);
+			await clearRecords(entry).catch(() => {
+				tally.keep(LEFTOVER);
+			});
 			return undefined;
 		});
 
 	if (apply) await finishEarlierRun();
 	for (const name of names) {
 		const id = name.slice(0, -3);
-		let reason = await keepReason(id);
+		let reason = await keepReason(id).catch(() => UNCHECKED);
 		// A header that can't be read can't be listed, so the message can't go.
 		reason ??= await header(owner, id, true).then(
 			() => undefined,
 			() => 'unreadable',
 		);
-		if (!reason && apply) reason = tally.stopped() ? 'stopped' : await remove(id);
+		if (!reason && apply)
+			reason = tally.stopped() ? 'stopped' : await remove(id).catch(() => UNDELETED);
 		if (reason) {
 			tally.keep(reason);
 			continue;
 		}
 		tally.remove();
 		if (apply && (await tally.breathe())) {
-			await references.refresh();
-			await needs.refresh();
+			await refresh();
 		}
 	}
 	if (apply && !tally.stopped())
@@ -220,7 +164,9 @@ export async function retainMail(
 				records.has(`${entry.id}.json`) ||
 				MARKERS.some((state) => markers.has(`${entry.id}.${state}`))
 			)
-				await exclusively(entry.id, () => clearRecords(entry));
+				await exclusively(entry.id, () => clearRecords(entry)).catch(() => {
+					tally.keep(LEFTOVER);
+				});
 		}
 	}
 }

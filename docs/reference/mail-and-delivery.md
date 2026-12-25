@@ -66,7 +66,8 @@ Handled means archived with a valid read marker. The seven days count from archi
 inbox is never deleted, even when it has been read. These also stay:
 
 - mail named by a hold, a question, a claim, a schedule, any Board card or a protected list
-- every message in the reply chain of mail that is still in the inbox
+- every message in the reply chain of mail that is still in any teammate's inbox or on hold, whichever
+  mailbox it lies in
 - mail with a read status that is still being delivered, or named by a checkpoint or an unfinished send
 - wake records that are unresolved, unread, failed or still referenced, and the mail they name
 - anything linked, unreadable, or with a missing or future time
@@ -75,7 +76,9 @@ inbox is never deleted, even when it has been read. These also stay:
 changes nothing. `summon --retention stop` turns the clean-up off again. All three are for the
 operator only. `release` needs `--protected-list required` or `none`. With `required`, nothing is
 deleted unless `settings/retention-protected.json` lists message IDs to keep:
-`{"version":1,"ids":["<message-id>"]}`. The last pass's counts are in `logs/retention.json`.
+`{"version":1,"ids":["<message-id>"]}`. The last pass's counts are in `logs/retention.json`. A file
+that can't be checked or deleted stays, the rest goes on, and a runtime fault names the teammate. A
+redirected mailbox or an unreadable Board file stops the whole pass.
 
 Deleted mail can't be brought back. Each mailbox keeps a line per deleted message in
 `retired-mail.jsonl` for at least 90 days, with its ID, sender and two hashes, so an automatic notice

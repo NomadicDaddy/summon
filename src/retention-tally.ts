@@ -1,6 +1,10 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 const BATCH = 64;
+/** One file in the way never stops the rest, but it is reported. */
+export const UNCHECKED = 'could not be checked';
+export const UNDELETED = 'could not be deleted';
+export const LEFTOVER = 'delivery records could not be deleted';
 
 export interface RetentionCount {
 	remove: number;
@@ -12,6 +16,11 @@ export interface RetentionPace {
 	stopped: () => boolean;
 	/** The rest between batches, so mail and the window always come first. */
 	pauseMs: number;
+}
+
+/** Files that something kept the pass from checking or deleting. */
+export function failures({ keep }: RetentionCount): number {
+	return [UNCHECKED, UNDELETED, LEFTOVER].reduce((sum, reason) => sum + (keep[reason] ?? 0), 0);
 }
 
 /** Counts one family for one seat, and paces the deletions. */

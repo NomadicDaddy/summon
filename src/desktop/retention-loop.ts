@@ -10,6 +10,17 @@ const START_DELAY_MS = 120_000;
 /** About as long as a batch of deletions takes, so the pass uses at most half of one core. */
 const PAUSE_MS = 1000;
 
+async function warn(text: string): Promise<void> {
+	await appendRuntimeFault(
+		{
+			level: 'warning',
+			source: 'mail.retention',
+			text: `Mail clean-up: ${text.slice(0, 1024)}`,
+		},
+		new Date().toISOString(),
+	).catch(() => undefined);
+}
+
 /**
  * One clean-up pass per window. It runs in the window's own process and stops when that closes;
  * the next window carries on. A store without a release does nothing and says nothing.
@@ -22,6 +33,11 @@ export function startRetention(closing: () => boolean, delayMs = START_DELAY_MS)
 		const startedAt = new Date().toISOString();
 		const report = await runRetention('delete', { stopped, pauseMs: PAUSE_MS });
 		if (!report) return;
+		const problems = Object.entries(report.seats).flatMap(([name, { problem }]) =>
+			problem ? [`${name}: ${problem}`] : [],
+		);
+		// Closing the window is ordinary, not a fault.
+		if (problems.length && !stopped()) await warn(problems.join(' '));
 		const saved = { ...report, startedAt, finishedAt: new Date().toISOString() };
 		await atomicWrite(
 			join(storageRoot(), 'logs', 'retention.json'),
@@ -30,11 +46,7 @@ export function startRetention(closing: () => boolean, delayMs = START_DELAY_MS)
 	};
 	const timer = setTimeout(() => {
 		pass().catch(async (error: unknown) => {
-			const text = error instanceof Error ? error.message.slice(0, 512) : 'Unknown failure.';
-			await appendRuntimeFault(
-				{ level: 'warning', source: 'mail.retention', text: `Mail clean-up: ${text}` },
-				new Date().toISOString(),
-			).catch(() => undefined);
+			await warn(error instanceof Error ? error.message : 'Unknown failure.');
 		});
 	}, delayMs);
 	return () => {

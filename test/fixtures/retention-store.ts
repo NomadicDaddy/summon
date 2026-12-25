@@ -51,6 +51,16 @@ export async function retentionStore() {
 			await put(box('beta', 'sent-status', `${key}.json`), JSON.stringify(status));
 			return key;
 		},
+		/** A handled message in either mailbox, sent by the other seat, optionally answering one. */
+		async handledBy(owner: 'alpha' | 'beta', key: string, answers?: string): Promise<void> {
+			await put(box(owner, 'archive', `${key}.md`), this.sent(owner, key, answers));
+			await put(box(owner, 'delivery', `${key}.read`), '2026-10-02T00:00:00.000Z');
+		},
+		sent(to: 'alpha' | 'beta', key: string, answers?: string): string {
+			const from = to === 'alpha' ? 'beta' : 'alpha';
+			const reply = answers ? `In-Reply-To: ${answers}\n` : '';
+			return `From: ${from}\nTo: ${to}\nSent: 2026-10-01T00:00:00.000Z\nID: ${key}\nKind: request\n${reply}\nFixture text\n`;
+		},
 		/** A finished wake record for alpha whose target alpha has read. */
 		async wake(
 			target: WakeTarget,
