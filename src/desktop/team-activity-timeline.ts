@@ -1,16 +1,11 @@
-import type {
-	ActivityMark,
-	ActivityRange,
-	ActivityTotals,
-	VisibleRow,
-} from './team-activity-model.ts';
+import type { ActivityMark } from './team-activity-marks.ts';
+import type { ActivityRange, ActivityTotals, VisibleRow } from './team-activity-model.ts';
 import type { TeamActivitySpan, TeamActivityState } from './team-activity-types.ts';
 
+import { activityMarks, markLabel } from './team-activity-marks.ts';
 import {
 	ACTIVITY_STATES,
-	activityMarks,
 	axisTicks,
-	markLabel,
 	rowLabel,
 	STATE_NAMES,
 	summaryText,

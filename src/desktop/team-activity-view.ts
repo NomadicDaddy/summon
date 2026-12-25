@@ -8,13 +8,8 @@ import { readableError } from './ipc-error.ts';
 import { element } from './required-element.ts';
 import { choices, moveByKey, toggleButton } from './team-activity-controls.ts';
 import { activityTable, teammateDetail } from './team-activity-detail.ts';
-import {
-	ACTIVITY_RANGES,
-	EIGHT_HOURS,
-	markLabel,
-	timeText,
-	visibleRows,
-} from './team-activity-model.ts';
+import { markLabel, sameMark } from './team-activity-marks.ts';
+import { ACTIVITY_RANGES, EIGHT_HOURS, timeText, visibleRows } from './team-activity-model.ts';
 import { activityNode, markOf, timeline } from './team-activity-timeline.ts';
 import { setupActivityTooltip } from './team-activity-tooltip.ts';
 
@@ -99,18 +94,23 @@ export function setupTeamActivity(): void {
 	const rememberFocus = (): (() => void) => {
 		const active = document.activeElement;
 		if (!(active instanceof HTMLElement) || !body.contains(active)) return () => {};
-		const at = markOf(active)?.from;
+		const was = markOf(active);
 		const slug = active.closest<HTMLElement>('.activity-row')?.dataset.slug;
 		const { className } = active;
 		return () => {
 			const scope = rowOf(slug) ?? body;
-			const marks = [...scope.querySelectorAll<HTMLElement>('.activity-mark')];
-			const target =
-				at === undefined
-					? [scope, ...scope.querySelectorAll<HTMLElement>('button, h2')].find(
-							(node) => node.className === className,
-						)
-					: marks.find((mark) => (markOf(mark)?.to ?? 0) > at);
+			let target: HTMLElement | undefined;
+			if (was) {
+				const nodes = [...scope.querySelectorAll<HTMLElement>('.activity-mark')];
+				const mark = sameMark(
+					nodes.map(markOf).filter((item) => item !== undefined),
+					was,
+				);
+				target = nodes.find((node) => markOf(node) === mark);
+			} else
+				target = [scope, ...scope.querySelectorAll<HTMLElement>('button, h2')].find(
+					(node) => node.className === className,
+				);
 			target?.focus({ preventScroll: true });
 		};
 	};

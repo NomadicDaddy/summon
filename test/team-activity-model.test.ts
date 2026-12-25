@@ -2,15 +2,14 @@ import { expect, test } from 'bun:test';
 
 import type { TeamActivitySpan, TeamActivityState } from '../src/desktop/team-activity-types.ts';
 
+import { activityMarks, markLabel, sameMark } from '../src/desktop/team-activity-marks.ts';
 import {
 	ACTIVITY_RANGES,
-	activityMarks,
 	activityTotals,
 	axisTicks,
 	clipSpans,
 	durationText,
 	EIGHT_HOURS,
-	markLabel,
 	percentText,
 	rowLabel,
 	spanLabel,
@@ -129,13 +128,43 @@ test('a week of a busy team never draws more marks than there are pixels', () =>
 		const before = marks[index - 1];
 		expect(mark.left).toBeCloseTo(before ? before.left + before.width : 0, 6);
 	}
-	for (const mark of marks) expect(mark.count).toBeGreaterThan(0);
+	for (const mark of marks) {
+		expect(mark.count).toBeGreaterThan(0);
+		expect(mark.width).toBeGreaterThanOrEqual(1);
+		// A redraw of the same picture puts the keyboard back on the very same mark.
+		expect(sameMark(marks, mark)).toBe(mark);
+	}
 });
 
 test('a lone span too narrow to see still gets one pixel, with its own text', () => {
 	const list = spans(['busy', 100], ['needs-you', 0.1, 'Your answer'], ['busy', 99.9]);
 	const [, mark] = activityMarks(list, start, start + 200 * minute, 200);
 	expect(mark).toMatchObject({ state: 'needs-you', width: 1, count: 1, text: 'Your answer' });
+});
+
+test('no neighbour covers a lone narrow span, wherever in its pixel it falls', () => {
+	for (let step = 0; step < 100; step++) {
+		const before = 100 + step / 100;
+		const list = spans(['busy', before], ['needs-you', 0.2], ['busy', 199.8 - before]);
+		const marks = activityMarks(list, start, start + 200 * minute, 200);
+		const at = marks.findIndex(({ state }) => state === 'needs-you');
+		const mark = marks[at];
+		if (!mark) throw new Error(`Missing mark at ${before}`);
+		expect(mark.width).toBeGreaterThanOrEqual(1);
+		expect((marks[at + 1]?.left ?? 0) - mark.left).toBeCloseTo(mark.width, 6);
+		expect((marks[at - 1]?.left ?? 0) + (marks[at - 1]?.width ?? 0)).toBeCloseTo(mark.left, 6);
+	}
+});
+
+test('a mark that is gone after a redraw gives way to the one at its time', () => {
+	const marks = activityMarks(
+		spans(['busy', 50], ['ready', 50]),
+		start,
+		start + 100 * minute,
+		100,
+	);
+	const was = { state: 'resting', from: start + 60 * minute, to: start + 61 * minute } as const;
+	expect(sameMark(marks, { ...was, left: 60, width: 1, count: 1 })?.state).toBe('ready');
 });
 
 test('the axis marks round local times inside the range', () => {
