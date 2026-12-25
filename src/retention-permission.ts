@@ -31,7 +31,7 @@ export async function retentionPermission(
 		const list = await protectedMail();
 		if (apply && release?.protectedList === 'required' && !list)
 			throw new RetentionProblem(
-				'The protected mail list is missing, so nothing is deleted.',
+				'The protected mail list is missing, so the clean-up has stopped.',
 			);
 		present = list !== undefined;
 		protectedIds.clear();

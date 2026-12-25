@@ -76,6 +76,8 @@ test('a release or list that breaks during a pass ends it and says why', async (
 		writeFileSync(protectedList(), 'broken');
 	});
 	expect(report.seats.alpha?.mail).toEqual({ remove: 1, keep: { stopped: 1 } });
-	expect(report.problem).toBe('The protected mail list is unreadable, so nothing is deleted.');
+	expect(report.problem).toBe(
+		'The protected mail list is unreadable, so the clean-up has stopped.',
+	);
 	expect(await archived()).toEqual([`${id(2)}.md`]);
 });

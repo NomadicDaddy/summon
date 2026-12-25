@@ -36,7 +36,7 @@ export async function retentionRelease(): Promise<Release | undefined> {
 		return releaseSchema.parse(JSON.parse(text) as unknown);
 	} catch {
 		throw new RetentionProblem(
-			'The saved retention release is unreadable, so nothing is deleted.',
+			'The saved retention release is unreadable, so the clean-up has stopped.',
 		);
 	}
 }
@@ -48,7 +48,9 @@ export async function protectedMail(): Promise<Set<string> | undefined> {
 	try {
 		return new Set(protectedSchema.parse(JSON.parse(text) as unknown).ids);
 	} catch {
-		throw new RetentionProblem('The protected mail list is unreadable, so nothing is deleted.');
+		throw new RetentionProblem(
+			'The protected mail list is unreadable, so the clean-up has stopped.',
+		);
 	}
 }
 
