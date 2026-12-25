@@ -267,16 +267,19 @@ export async function restSuppressed(name: string): Promise<boolean> {
 	}
 }
 
-/** A rest confirmation or resume owns this seat's wake. The Room scan must never wait for it. */
+/**
+ * A rest stop or resume owns this seat's wake, and so does a confirmed rest while the seat runs.
+ * `ready` can outlive its window, so the caller checks that. The Room scan must never wait here.
+ */
 export async function restMentionStartGate(
 	name: string,
-): Promise<'clear' | 'rest' | 'uncertain' | 'busy'> {
+): Promise<'clear' | 'ready' | 'rest' | 'uncertain' | 'busy'> {
 	ownMailbox(name);
 	try {
 		const state = await locked(`${path(name)}.lock`, () => readRest(name), 1);
 		if (state?.mode === 'uncertain' && state.resume) return 'uncertain';
+		if (state?.mode === 'ready') return 'ready';
 		if (
-			state?.mode === 'ready' ||
 			state?.mode === 'stopped' ||
 			(state?.resume === true && (state.mode === 'wake-requested' || state.mode === 'waking'))
 		)

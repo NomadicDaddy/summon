@@ -79,7 +79,10 @@ export async function startRoomTarget(
 	)
 		return 'handled';
 	const gate = await restMentionStartGate(slug);
-	if (gate === 'rest') return 'handled';
+	const running = team.sessions.get(slug)?.agent.status === 'running';
+	// The rest scan wakes a resting seat that runs. One that confirmed rest before the window
+	// closed does not run any more, and only a start here brings it back.
+	if (gate === 'rest' || (gate === 'ready' && running)) return 'handled';
 	if (gate === 'busy') {
 		if (retainOnBusy) {
 			try {
@@ -90,8 +93,6 @@ export async function startRoomTarget(
 		}
 		return 'deferred';
 	}
-	const session = team.sessions.get(slug);
-	const running = session?.agent.status === 'running';
 	if (gate === 'uncertain' && !running) {
 		team.error(
 			`${slug} was not woken: inspect the failed rest resume and start the seat manually.`,
@@ -143,7 +144,7 @@ async function flushTarget(team: Team, slug: string): Promise<boolean> {
 	const cursor = roomCursor((await optionalText(localCursorPath(slug))) ?? '0');
 	if (cursor >= pending.through) {
 		const gate = await restMentionStartGate(slug);
-		if (gate === 'rest' || gate === 'busy') return false;
+		if (gate === 'ready' || gate === 'rest' || gate === 'busy') return false;
 		await clearMentionWake(slug, cursor);
 		return true;
 	}
