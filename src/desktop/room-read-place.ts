@@ -1,3 +1,4 @@
+import type { RoomUnreadStats } from '../local-room-read-place.ts';
 import type { LocalEvent } from '../local-room.ts';
 
 import { readableError } from './ipc-error.ts';
@@ -96,9 +97,7 @@ export function setupRoomReadPlace(
 	let selected = false;
 	let valid = true;
 	let place: RoomReadPlace = { readThrough: null, leftAt: null };
-	let unread = 0;
-	let firstUnread: number | null = null;
-	let known = false;
+	let stats: (RoomUnreadStats & { readThrough: number }) | null = null;
 	let generation = 0;
 	// Counts team selections only; `generation` also moves with every marker change.
 	let selection = 0;
@@ -109,14 +108,16 @@ export function setupRoomReadPlace(
 	const draw = (): void => {
 		messages.querySelector('.room-first-unread-divider')?.remove();
 		messages.querySelector('.room-left-off-marker')?.remove();
-		status.textContent = !valid
-			? 'Saved Room place is invalid or unavailable. No read claim was made.'
-			: place.readThrough === null
-				? 'No read marker yet.'
-				: !known
-					? `Saved read marker #${place.readThrough} is outside readable history; place unknown.`
-					: `Read through #${place.readThrough} · ${unread} unread post${unread === 1 ? '' : 's'}`;
-		badge.textContent = valid && known && unread > 0 ? String(unread) : '';
+		if (!valid)
+			status.textContent =
+				'Saved Room place is invalid or unavailable. No read claim was made.';
+		else if (place.readThrough === null) status.textContent = 'No read marker yet.';
+		else if (stats?.readThrough === place.readThrough)
+			status.textContent = stats.known
+				? `Read through #${place.readThrough} · ${stats.unread} unread post${stats.unread === 1 ? '' : 's'}`
+				: `Saved read marker #${place.readThrough} is outside readable history; place unknown.`;
+		const firstUnread = stats?.firstUnread ?? null;
+		badge.textContent = valid && stats?.known && stats.unread > 0 ? String(stats.unread) : '';
 		first.disabled = !valid || firstUnread === null;
 		left.disabled = !valid || place.leftAt === null;
 		markVisible.disabled = !valid;
@@ -151,25 +152,20 @@ export function setupRoomReadPlace(
 	const sync = async (): Promise<void> => {
 		const current = ++refreshSerial;
 		const selectedGeneration = generation;
-		if (!valid || place.readThrough === null) {
-			known = false;
-			firstUnread = null;
-			unread = 0;
+		const readThrough = place.readThrough;
+		if (!valid || readThrough === null) {
+			stats = null;
 			redraw();
 			return;
 		}
 		try {
-			const result = await window.team.roomUnread(place.readThrough);
+			const result = await window.team.roomUnread(readThrough);
 			if (current !== refreshSerial || selectedGeneration !== generation) return;
-			known = result.known;
-			firstUnread = result.firstUnread;
-			unread = result.unread;
-			if (!known) report('Saved Room read marker is outside readable history.');
+			stats = { ...result, readThrough };
+			if (!result.known) report('Saved Room read marker is outside readable history.');
 		} catch (cause: unknown) {
 			if (current !== refreshSerial || selectedGeneration !== generation) return;
-			known = false;
-			firstUnread = null;
-			unread = 0;
+			stats = { firstUnread: null, known: false, readThrough, unread: 0 };
 			report(`Room unread count failed: ${readableError(cause)}`);
 		}
 		redraw();
@@ -177,7 +173,10 @@ export function setupRoomReadPlace(
 	const persist = (next: RoomReadPlace): boolean => {
 		try {
 			saveRoomPlace(localStorage, team, next);
-			if (next.readThrough !== place.readThrough) generation++;
+			if (next.readThrough !== place.readThrough) {
+				generation++;
+				if (!stats?.known) stats = null;
+			}
 			place = next;
 			redraw();
 			return true;
@@ -237,6 +236,7 @@ export function setupRoomReadPlace(
 		else void mark(id);
 	});
 	first.addEventListener('click', () => {
+		const firstUnread = stats?.firstUnread ?? null;
 		if (firstUnread !== null) jump(firstUnread);
 	});
 	left.addEventListener('click', () => {
@@ -249,12 +249,12 @@ export function setupRoomReadPlace(
 			selected = true;
 			selection++;
 			generation++;
-			known = false;
-			firstUnread = null;
-			unread = 0;
+			stats = null;
 			try {
 				place = parseRoomPlace(localStorage.getItem(roomPlaceKey(team)));
 				valid = true;
+				if (place.readThrough !== null)
+					status.textContent = 'Checking saved Room read marker…';
 			} catch (cause: unknown) {
 				valid = false;
 				report(`Saved Room place cannot be read: ${readableError(cause)}`);
@@ -283,7 +283,7 @@ export function setupRoomReadPlace(
 			return button;
 		},
 		readThrough: () => (valid ? place.readThrough : null),
-		firstUnread: () => (valid && known ? firstUnread : null),
+		firstUnread: () => (valid && stats?.known ? stats.firstUnread : null),
 		captureLeave: () => {
 			if (!selected || !valid) return;
 			const id = lastFullyVisibleMessage(messages);

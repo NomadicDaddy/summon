@@ -8,7 +8,7 @@ import {
 	roomPlaceKey,
 	saveRoomPlace,
 } from '../src/desktop/room-read-place.ts';
-import { beforePage, unreadStats } from '../src/local-room-read-place.ts';
+import { beforePage, localUnreadStats, unreadStats } from '../src/local-room-read-place.ts';
 
 const event = (id: number, text = `Post ${id}`, replyTo: number | null = null): LocalEvent => ({
 	id,
@@ -60,6 +60,21 @@ describe('Room read place storage', () => {
 });
 
 describe('Room history position', () => {
+	test('rechecks a snapshot whose head is behind the saved marker', async () => {
+		const initial = [event(1)];
+		let reads = 0;
+		const refreshed = await localUnreadStats(2, () =>
+			Promise.resolve(++reads === 1 ? initial : [...initial, event(2), event(3)]),
+		);
+		expect(refreshed).toEqual({ firstUnread: 3, unread: 1, known: true });
+		expect(reads).toBe(2);
+		expect(await localUnreadStats(2, () => Promise.resolve(initial))).toEqual({
+			firstUnread: null,
+			unread: 0,
+			known: false,
+		});
+	});
+
 	test('counts posts after the boundary rather than subtracting IDs', () => {
 		const events = [event(8), event(9), event(10, '👍', 8), event(11), event(12, '👍 note', 8)];
 		expect(unreadStats(events, 8, 12)).toEqual({ firstUnread: 9, unread: 3, known: true });

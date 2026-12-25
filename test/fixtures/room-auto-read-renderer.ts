@@ -10,3 +10,21 @@ Object.defineProperty(document, 'hasFocus', { value: () => control.roomAttend })
 Object.defineProperty(document, 'visibilityState', {
 	get: () => (control.roomAttend ? 'visible' : 'hidden'),
 });
+
+Object.assign(window, {
+	roomFixtureWatchText(id: string) {
+		const element = document.getElementById(id);
+		if (!element) throw new Error(`Missing Room element ${id}.`);
+		const texts = [element.textContent];
+		// Record each inserted text, including intermediate writes in the same task.
+		new MutationObserver((records) => {
+			for (const record of records) {
+				if (record.addedNodes.length === 0) texts.push('');
+				for (const node of record.addedNodes) {
+					if (node.textContent !== null) texts.push(node.textContent);
+				}
+			}
+		}).observe(element, { childList: true });
+		return texts;
+	},
+});

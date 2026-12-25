@@ -1,6 +1,6 @@
 import type { LocalEvent } from './local-room.ts';
 
-import { cachedLocalEvents, localHead } from './local-room.ts';
+import { cachedLocalEvents } from './local-room.ts';
 import { isRoomReaction } from './room-reaction-kind.ts';
 
 export interface RoomUnreadStats {
@@ -23,9 +23,15 @@ export function unreadStats(
 	return { firstUnread: posts[0]?.id ?? null, unread: posts.length, known: true };
 }
 
-export async function localUnreadStats(readThrough: number): Promise<RoomUnreadStats> {
-	const events = await cachedLocalEvents();
-	return unreadStats(events, readThrough, events.at(-1)?.id ?? (await localHead()));
+export async function localUnreadStats(
+	readThrough: number,
+	readEvents = cachedLocalEvents,
+): Promise<RoomUnreadStats> {
+	let events = await readEvents();
+	// The first snapshot may have started before the renderer saw the marked post.
+	if (Number.isSafeInteger(readThrough) && readThrough > (events.at(-1)?.id ?? 0))
+		events = await readEvents();
+	return unreadStats(events, readThrough, events.at(-1)?.id ?? 0);
 }
 
 export interface RoomBeforePage {

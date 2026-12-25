@@ -114,15 +114,28 @@ void app.whenReady().then(async () => {
 		);
 		await delay(200);
 		const dwellView = await fullyVisible();
+		await run(`window.roomFixtureHoldUnread(${String(dwellView.at(-1))})`);
+		await run("window.unreadBadgeHistory = window.roomFixtureWatchText('room-unread')");
 		await until(
 			`JSON.parse(localStorage.getItem('room-read-place:default')).readThrough > 100`,
 			'dwell advance',
 		);
+		await until('window.roomFixtureUnreadHeld()', 'new marker query held');
+		await until(
+			"!!document.querySelector('.room-first-unread-divider') && !document.getElementById('room-first-unread').disabled",
+			'first unread remains available while the marker is checked',
+		);
+		await run('window.roomFixtureReleaseUnread()');
 		await delay(600);
 		const dwelt = await marker();
 		steps.dwell = { view: [dwellView[0], dwellView.at(-1)], marker: dwelt };
 		if (dwelt === null || !dwellView.includes(dwelt) || dwelt !== dwellView.at(-1))
 			throw new Error(`Dwell read the wrong span: ${JSON.stringify(steps.dwell)}`);
+		const badges = await run<string[]>('window.unreadBadgeHistory');
+		if (badges.some((badge) => badge === ''))
+			throw new Error(
+				`Unread badge disappeared while marking a partially read Room: ${JSON.stringify(badges)}`,
+			);
 		await progress('dwell advanced');
 
 		// 6. The bottom of a history page is not the end of the Room: it reads what was seen only.
@@ -299,6 +312,7 @@ void app.whenReady().then(async () => {
 		await window.loadFile(join(assets, 'index.html'));
 		await until("document.title === 'ROOM_PLACE_READY'", 'renderer reloaded');
 		await until("document.querySelectorAll('#room-messages article').length === 300", 'posts');
+		await run("window.readStatusHistory = window.roomFixtureWatchText('room-read-status')");
 		await run('window.roomAttend = true');
 		await run("document.getElementById('room-toggle').click()");
 		await scrollTo('0');
@@ -317,13 +331,28 @@ void app.whenReady().then(async () => {
 			throw new Error(
 				`No-marker reading passed unloaded posts: ${JSON.stringify(steps.noMarker)}`,
 			);
+		await run('window.roomFixtureHoldUnread(450)');
 		await scrollTo('m.scrollHeight');
+		await until('window.roomFixtureUnreadHeld()', 'fresh read status query held');
+		await run('window.roomFixtureReleaseUnread()');
 		await until(
-			"JSON.parse(localStorage.getItem('room-read-place:default')).readThrough === 450",
+			"document.getElementById('room-read-status').textContent === 'Read through #450 · 0 unread posts'",
 			'no-marker bottom read',
 		);
+		const statuses = await run<string[]>('window.readStatusHistory');
+		if (statuses.some((status) => status.includes('outside readable history')))
+			throw new Error(`Fresh Room showed a false read status: ${JSON.stringify(statuses)}`);
 		steps.noMarkerBottom = await marker();
 		await progress('no-marker case complete');
+		await run('window.roomAttend = false');
+		await run(
+			"localStorage.setItem('room-read-place:named:beyond-head', JSON.stringify({ readThrough: 451, leftAt: null }))",
+		);
+		await run("window.roomFixtureTeam('beyond-head')");
+		await until(
+			"document.getElementById('room-read-status').textContent.includes('#451 is outside readable history')",
+			'saved marker really outside Room history',
+		);
 		await writeFile(join(root, 'result.json'), JSON.stringify(steps));
 	} catch (cause: unknown) {
 		await writeFile(join(root, 'error.txt'), `${String(cause)} ${JSON.stringify(steps)}`);

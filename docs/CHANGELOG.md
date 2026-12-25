@@ -18,6 +18,7 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 ### Fixed
 
 - Loading older Room messages keeps the reader's place in the conversation.
+- The Room no longer briefly warns of missing history after marking a message read on first open.
 
 ## [1.3.10] - 2026-12-23
 
