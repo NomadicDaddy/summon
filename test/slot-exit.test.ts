@@ -135,13 +135,13 @@ exit 7
 			expect(await Bun.file(marker).text()).toContain('child completed');
 			const snapshot = await fixture.run(['--slot', 'status']);
 			const [slot] = JSON.parse(snapshot.out) as {
-				lastSettlement?: { lease?: { supervision?: { observed?: unknown[] } } };
+				lastSettlement?: { lease?: { supervision?: { observed?: number } } };
 			}[];
 			expect(slot).toMatchObject({
 				state: 'free',
 				lastSettlement: { lease: { id, run: 'burst', source: pin } },
 			});
-			expect(slot?.lastSettlement?.lease?.supervision?.observed?.length).toBeGreaterThan(0);
+			expect(slot?.lastSettlement?.lease?.supervision?.observed).toBeGreaterThan(0);
 		} finally {
 			await fixture.dispose();
 		}

@@ -85,6 +85,14 @@ test('a finished run settles with every exit identified or with some programs to
 			{ state: 'free', lastSettlement: { evidence: evidence('2 of 2 process exits') } },
 			{ state: 'held', exit: 'unverified' },
 		]);
+		// The command prints counts, while the store keeps every identity as evidence.
+		const printed = await fixture.run(['--slot', 'status']);
+		expect((JSON.parse(printed.out) as unknown[])[1]).toMatchObject({
+			lastSettlement: { lease: { supervision: { observed: 1, proof: { exited: 2 } } } },
+		});
+		expect(status[1]).toMatchObject({
+			lastSettlement: { lease: { supervision: { observed: [child], proof: complete } } },
+		});
 		const id = status[2]?.lease?.id ?? '';
 		const release = await fixture.run(
 			['--slot', 'release', 'C', id, 'Unconfirmed startup'],

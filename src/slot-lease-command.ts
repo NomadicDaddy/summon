@@ -2,6 +2,15 @@ import { wyrdSlot } from './slot-grant.ts';
 import { runSupervisedSlot } from './slot-lease-run.ts';
 import { acquireSlotLease, settleSlotLease, slotLeaseStatus } from './slot-lease.ts';
 
+/** A supervised run can record tens of thousands of processes. Print counts; the store keeps all. */
+function printLease(value: unknown): void {
+	console.log(
+		JSON.stringify(value, (key, item: unknown) =>
+			(key === 'observed' || key === 'exited') && Array.isArray(item) ? item.length : item,
+		),
+	);
+}
+
 export async function slotLeaseCommand(args: string[]): Promise<void> {
 	const [action, slot, id, detail] = args;
 	if (
@@ -16,19 +25,17 @@ export async function slotLeaseCommand(args: string[]): Promise<void> {
 		return;
 	}
 	if (action === 'status' && args.length === 1) {
-		console.log(JSON.stringify(await slotLeaseStatus()));
+		printLease(await slotLeaseStatus());
 		return;
 	}
 	if (args.length === 4 && slot && id && detail) {
 		if (action === 'acquire') {
-			console.log(JSON.stringify(await acquireSlotLease(wyrdSlot.parse(slot), id, detail)));
+			printLease(await acquireSlotLease(wyrdSlot.parse(slot), id, detail));
 			return;
 		}
 		if (action === 'release' || action === 'override') {
-			console.log(
-				JSON.stringify(
-					await settleSlotLease(wyrdSlot.parse(slot), id, detail, action === 'override'),
-				),
+			printLease(
+				await settleSlotLease(wyrdSlot.parse(slot), id, detail, action === 'override'),
 			);
 			return;
 		}

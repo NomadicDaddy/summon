@@ -25,6 +25,7 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - The Room no longer briefly warns of missing history after marking a message read on first open.
 - `summon --slot run` releases its slot after a run that starts many short programs. A program that
   ended before Summon could identify it used to keep the slot locked until the operator released it.
+- `summon --slot` commands print how many processes a run recorded instead of listing every one.
 
 ## [1.3.10] - 2026-12-23
 
