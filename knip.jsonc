@@ -76,6 +76,8 @@
 		"test/fixtures/room-follow-renderer.ts",
 		"test/fixtures/room-read-place-electron.ts",
 		"test/fixtures/room-read-place-renderer.ts",
+		"test/fixtures/room-replies-electron.ts",
+		"test/fixtures/room-replies-renderer.ts",
 		"test/fixtures/runtime-fault-writer.ts",
 		"test/fixtures/schedule-dispatch.ts",
 		"test/fixtures/telegram-fetch.ts",
