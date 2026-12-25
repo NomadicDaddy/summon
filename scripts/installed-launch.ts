@@ -32,4 +32,5 @@ try {
 	process.exit(1);
 }
 process.argv[1] = entry;
+// An atomic build:cli replacement can expose the next complete bundle after verification.
 await import(pathToFileURL(entry).href);

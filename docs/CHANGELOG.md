@@ -11,6 +11,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   that the files smokestack delivers match their lock.
 - The leak guard and the push guards are updated to smokestack's current versions.
 - Room lookups, current-request reads, and initial checkpoints are faster on large Room histories.
+- The installed CLI starts from a verified bundle. For a linked checkout, run `bun link` once
+  to use the new launcher and `bun run build:cli` after each source update. Commands use the
+  current source when no matching bundle is available.
 
 ## [1.3.10] - 2026-12-23
 
