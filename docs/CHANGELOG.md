@@ -6,6 +6,10 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Added
 
+- Team activity, a new view in the Team Window, shows what each teammate's state was over the last
+  hour, 8 hours, 24 hours or 7 days, with the share of the time each was busy. Open a teammate for
+  every span and what they were working on, or switch to a table. Summon keeps these states for
+  7 days and then deletes them. Time it didn't record shows as No record.
 - The Team Room's Bookmarks button shows how many messages are saved for the current team.
 - A Room message lists links to its direct replies, oldest first. The first five show, and a button
   shows the rest. A link jumps to the reply, loading its page when needed.

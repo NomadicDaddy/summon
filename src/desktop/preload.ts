@@ -15,6 +15,7 @@ import type { TeamSettings } from '../team-settings.ts';
 import type { GallerySnapshot } from '../teammate-templates.ts';
 import type { CliStatus } from './cli-status.ts';
 import type { RoomFileOutcome } from './room-file-open.ts';
+import type { TeamActivityRow } from './team-activity-types.ts';
 import type {
 	OperatorEvent,
 	RoomImage,
@@ -124,6 +125,7 @@ const bridge: TeamBridge = {
 	notepadRead: () => ipcRenderer.invoke('team:notepad-read') as Promise<NotepadSnapshot>,
 	notepadSave: (text, revision) =>
 		ipcRenderer.invoke('team:notepad-save', text, revision) as Promise<NotepadSnapshot>,
+	teamActivity: () => ipcRenderer.invoke('team:activity') as Promise<TeamActivityRow[]>,
 	scheduleView: () => ipcRenderer.invoke('team:schedule-view') as Promise<ScheduleView>,
 	reposList: () => ipcRenderer.invoke('team:repos-list') as Promise<RepositoryList>,
 	reposDetail: (id) => ipcRenderer.invoke('team:repos-detail', id) as Promise<RepositoryDetail>,

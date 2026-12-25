@@ -435,6 +435,18 @@ reason) or mid-run, when it is next due and how its last run ended; open a row t
 instruction. Teammates with no schedule are named at the end. The list refreshes once a minute and
 is view only: create, pause and resume schedules with `summon --schedule`.
 
+Team activity shows what each teammate's state was over the last hour, 8 hours, 24 hours or 7 days:
+one bar per teammate, with the share of the range each state took. Busy, Ready, Resting, Needs you
+and Offline are the states the roster shows. No record is time nobody recorded: before the first
+state Summon kept, while the computer slept, or after a session that ended without a word. The
+percentages are of the recorded time, and the line says so when some of it is missing. Hover a part
+of a bar for its times and what the teammate was working on. Parts too narrow to see are drawn
+together; the teammate's own page and the table view list every one. Now keeps the right edge on
+the current time, and turning it off holds the picture still. From the keyboard, Up and Down change
+the teammate, Left and Right move along the bar, Enter opens the teammate and Esc closes the view.
+It reads `runtime/<name>/activity-history.jsonl`, which holds states, times and the working-on line,
+never message text, and which Summon deletes after 7 days.
+
 Board, Diary, Repos and Schedules use one draggable divider and the same remembered height above
 the session. Switching views preserves the session space below; the divider hides when all four
 views are closed.

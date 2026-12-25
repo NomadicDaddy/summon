@@ -42,6 +42,7 @@ import { scheduleViewIpc } from './schedule-view-ipc.ts';
 import { detectShells } from './shells.ts';
 import { prepareTeamWindowStorage } from './startup-root.ts';
 import { defaultStopRoot } from './stop-root.ts';
+import { teamActivityIpc } from './team-activity-ipc.ts';
 import { teamWindowsPty } from './team-snapshot.ts';
 import { createTeamTimers } from './team-timers.ts';
 import { Team } from './team.ts';
@@ -169,6 +170,7 @@ if (!app.requestSingleInstanceLock()) {
 			notepadIpc(trusted);
 			reposIpc(trusted, () => team.snapshot());
 			scheduleViewIpc(trusted, () => team.snapshot());
+			teamActivityIpc(trusted);
 			roomImageIpc(trusted);
 			roomLinkIpc(trusted);
 			ipcMain.handle('team:open-project-page', (event) => {

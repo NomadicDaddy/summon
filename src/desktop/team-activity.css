@@ -1,0 +1,419 @@
+/*
+ * Team activity: what each teammate's state was over a range, one bar per teammate, on variant C of
+ * Phillip's mockup (#86028). Every fill is a theme token. Resting, Offline and No record also carry
+ * a pattern, so the colour is never the only thing that tells two states apart.
+ */
+#team-activity {
+	width: min(1600px, 90vw);
+	max-width: none;
+	max-height: 88vh;
+	padding: 0;
+	overflow: hidden;
+}
+/* A closed dialog has to stay display: none, so the layout belongs to the open one only. */
+#team-activity[open] {
+	display: flex;
+	flex-direction: column;
+}
+#team-activity h2,
+#team-activity h3,
+#team-activity ul {
+	margin: 0;
+	padding: 0;
+}
+#team-activity ul {
+	list-style: none;
+}
+#team-activity h2:focus,
+#team-activity h2:focus-visible {
+	outline: none;
+}
+.activity-top {
+	padding: 16px 20px;
+	border-bottom: 1px solid var(--line);
+}
+#team-activity .room-header {
+	padding: 0;
+}
+.activity-status,
+.activity-quiet {
+	color: var(--muted);
+	font-size: 12px;
+}
+.activity-status {
+	margin: 0 0 14px;
+	font-variant-numeric: tabular-nums;
+}
+.activity-error {
+	margin: 0 0 14px;
+	color: var(--danger-text);
+	font-size: 13px;
+}
+.activity-controls,
+.activity-controls-end {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px 16px;
+}
+.activity-controls-end {
+	margin-left: auto;
+}
+.activity-choices {
+	display: flex;
+	gap: 4px;
+}
+.activity-controls button {
+	padding: 5px 12px;
+	font-size: 13px;
+}
+.activity-controls button[aria-pressed='true'] {
+	background: var(--accent-bg);
+	border-color: var(--accent-line);
+	color: var(--accent-text);
+}
+.activity-body {
+	flex: 0 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	/* The marks are placed in pixels, so a scrollbar must not change how wide a track is. */
+	scrollbar-gutter: stable;
+}
+
+/* The six fills, shared by the marks, the share bars and the swatches. */
+.activity-fill {
+	background-color: var(--bg-deep);
+}
+.activity-fill[data-state='busy'] {
+	background-color: var(--accent);
+}
+.activity-fill[data-state='ready'] {
+	background-color: var(--accent-bg-4);
+	/* An edge above and below: this is the fill closest to the panel's own colour. */
+	box-shadow:
+		inset 0 1px var(--accent-line-4),
+		inset 0 -1px var(--accent-line-4);
+}
+.activity-fill[data-state='resting'] {
+	background-color: var(--bg-raised);
+	background-image: repeating-linear-gradient(
+		135deg,
+		var(--accent-line) 0 2px,
+		transparent 2px 6px
+	);
+}
+.activity-fill[data-state='needs-you'] {
+	background-color: var(--warn-fill);
+}
+.activity-fill[data-state='offline'] {
+	background-color: var(--bg-strong);
+	background-image: radial-gradient(var(--muted-3) 1px, transparent 1.2px);
+	background-size: 5px 5px;
+}
+.activity-fill[data-state='no-record'] {
+	background-color: transparent;
+	outline: 1px dashed var(--line-stronger);
+	outline-offset: -1px;
+}
+.activity-swatch {
+	display: inline-block;
+	flex: none;
+	width: 18px;
+	height: 10px;
+	border-radius: 2px;
+}
+
+/* One grid for the heading, the guide lines and every row, so they line up. */
+.activity-row {
+	display: grid;
+	grid-template-columns: 150px minmax(0, 1fr) 260px;
+	column-gap: 16px;
+	align-items: center;
+	padding: 0 20px;
+}
+.activity-head {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	padding-block: 12px 10px;
+	background: var(--bg-panel);
+	border-bottom: 1px solid var(--line);
+}
+.activity-column {
+	color: var(--muted);
+	font-size: 12px;
+}
+.activity-column-end {
+	text-align: right;
+}
+.activity-axis {
+	position: relative;
+	height: 24px;
+	color: var(--text-2);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+.activity-tick,
+.activity-now-label {
+	position: absolute;
+	top: 0;
+	transform: translateX(-50%);
+	white-space: nowrap;
+}
+.activity-now-label {
+	right: 0;
+	color: var(--warn-text);
+	transform: none;
+}
+.activity-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	color: var(--text-2);
+	font-size: 12px;
+}
+.activity-legend li {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.activity-rows {
+	position: relative;
+}
+.activity-row[data-slug] {
+	height: 44px;
+	border-bottom: 1px solid var(--line-soft);
+}
+.activity-row[data-slug]:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: -3px;
+}
+.activity-guides {
+	position: absolute;
+	inset: 0;
+	align-items: stretch;
+	pointer-events: none;
+}
+.activity-guide-lines {
+	position: relative;
+	grid-column: 2;
+}
+.activity-guide,
+.activity-now-line {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	border-left: 1px dashed var(--line);
+}
+.activity-now-line {
+	right: -1px;
+	border-left: 2px solid var(--warn);
+}
+.activity-name {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	padding: 4px 6px;
+	border-color: transparent;
+	background: transparent;
+	font-weight: 600;
+	text-align: left;
+}
+.activity-name-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.activity-track {
+	position: relative;
+	height: 20px;
+}
+.activity-mark {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+}
+/* Two different things in a row in one state: a hairline shows where one ended. */
+.activity-mark[data-state='busy'] + .activity-mark[data-state='busy'],
+.activity-mark[data-state='needs-you'] + .activity-mark[data-state='needs-you'] {
+	box-shadow: inset 1px 0 var(--bg-panel);
+}
+.activity-mark:hover {
+	filter: brightness(1.12);
+}
+.activity-mark:focus-visible {
+	z-index: 1;
+	outline: 2px solid var(--accent);
+	outline-offset: 3px;
+}
+.activity-share {
+	display: flex;
+	height: 6px;
+	overflow: hidden;
+	border-radius: 2px;
+}
+.activity-share > span {
+	flex: 0 0 0;
+	min-width: 0;
+}
+.activity-summary {
+	display: grid;
+	gap: 5px;
+}
+.activity-summary-text {
+	color: var(--text-2);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+	white-space: nowrap;
+}
+
+/* One teammate. */
+.activity-detail {
+	display: grid;
+	gap: 12px;
+	padding: 14px 20px 24px;
+}
+.activity-back {
+	justify-self: start;
+	padding: 5px 12px;
+	font-size: 13px;
+}
+.activity-detail-title,
+.activity-shares {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 6px 12px;
+}
+.activity-shares {
+	margin-left: auto !important;
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+	gap: 6px 20px;
+}
+.activity-shares li {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+}
+.activity-detail .activity-track {
+	height: 44px;
+}
+.activity-detail-bar {
+	padding-bottom: 4px;
+}
+.activity-detail-list {
+	font-size: 14px;
+	font-weight: 600;
+}
+.activity-spans li {
+	display: grid;
+	grid-template-columns: 18px 80px 220px 70px minmax(0, 1fr);
+	column-gap: 12px;
+	align-items: baseline;
+	padding: 7px 0;
+	border-top: 1px solid var(--line-soft);
+	font-size: 13px;
+}
+.activity-span-state {
+	font-weight: 600;
+}
+.activity-span-times,
+.activity-span-length {
+	color: var(--text-2);
+	font-variant-numeric: tabular-nums;
+}
+.activity-span-length {
+	text-align: right;
+}
+.activity-span-text {
+	overflow-wrap: anywhere;
+}
+
+/* The table view. */
+.activity-table {
+	width: 100%;
+	border-collapse: collapse;
+	table-layout: fixed;
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+.activity-table caption {
+	padding: 12px 20px;
+	color: var(--muted);
+	font-size: 12px;
+	text-align: left;
+}
+.activity-table :is(th, td) {
+	width: 130px;
+	padding: 7px 12px;
+	border-bottom: 1px solid var(--line-soft);
+	text-align: left;
+	vertical-align: baseline;
+	overflow-wrap: anywhere;
+}
+.activity-table :is(th, td):first-child {
+	padding-left: 20px;
+}
+.activity-table :is(th, td):last-child {
+	width: auto;
+	padding-right: 20px;
+}
+.activity-table :is(th, td):nth-child(5) {
+	width: 100px;
+	text-align: right;
+}
+.activity-table thead th {
+	position: sticky;
+	top: 0;
+	background: var(--bg-panel);
+	color: var(--muted);
+	font-size: 12px;
+	font-weight: 400;
+}
+.activity-table .activity-swatch {
+	margin-right: 8px;
+}
+
+.activity-tooltip {
+	position: absolute;
+	z-index: 3;
+	display: grid;
+	gap: 2px;
+	max-width: 420px;
+	padding: 8px 11px;
+	border: 1px solid var(--line-stronger);
+	border-radius: 6px;
+	background: var(--bg-app);
+	color: var(--text);
+	font-size: 12px;
+	pointer-events: none;
+	overflow-wrap: anywhere;
+}
+.activity-tooltip[hidden] {
+	display: none;
+}
+.activity-tooltip span {
+	color: var(--text-2);
+}
+
+/* A small window: the summary goes under the bar instead of squeezing it. */
+@media (max-width: 1100px) {
+	.activity-row {
+		grid-template-columns: 120px minmax(0, 1fr);
+	}
+	.activity-row[data-slug] {
+		height: auto;
+		padding-block: 10px;
+	}
+	.activity-summary {
+		grid-column: 2;
+		margin-top: 8px;
+	}
+	.activity-column-end {
+		display: none;
+	}
+}

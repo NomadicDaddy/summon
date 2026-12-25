@@ -8,6 +8,7 @@ import type {
 import { ACTIVITY_RETENTION_MS, readActivityHistory } from '../activity-history.ts';
 import { memberLabel } from '../member-role.ts';
 import { listAgentSlugs, loadAgent } from '../store.ts';
+import { readableError } from './ipc-error.ts';
 
 const states: Record<ActivityLine['state'], TeamActivityState> = {
 	ready: 'ready',
@@ -53,7 +54,7 @@ export async function teamActivity(rangeMs: number, now = Date.now()): Promise<T
 				const lines = await readActivityHistory(slug, now);
 				return { slug, name, spans: spansOf(lines, from, now) };
 			} catch (error: unknown) {
-				const problem = error instanceof Error ? error.message : String(error);
+				const problem = readableError(error);
 				return { slug, name: slug, problem, spans: spansOf([], from, now) };
 			}
 		}),

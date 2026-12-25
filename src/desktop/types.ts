@@ -35,6 +35,7 @@ import type { PaneSwitchDiagnostic } from './mention-scan-metrics.ts';
 import type { NotificationPauseView } from './notification-pause.ts';
 import type { PageState } from './page-state.ts';
 import type { RoomFileOutcome } from './room-file-open.ts';
+import type { TeamActivityRow } from './team-activity-types.ts';
 
 export type { RuntimeFaultInput } from '../runtime-fault-model.ts';
 
@@ -211,6 +212,7 @@ export interface TeamBridge {
 	diaryRead: (before?: string, search?: string) => Promise<DiaryPage>;
 	notepadRead: () => Promise<NotepadSnapshot>;
 	notepadSave: (text: string, revision: string) => Promise<NotepadSnapshot>;
+	teamActivity: () => Promise<TeamActivityRow[]>;
 	scheduleView: () => Promise<ScheduleView>;
 	reposList: () => Promise<RepositoryList>;
 	reposDetail: (id: string) => Promise<RepositoryDetail>;
