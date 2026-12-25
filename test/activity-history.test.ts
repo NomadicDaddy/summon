@@ -17,6 +17,7 @@ import { startActivityTidy } from '../src/desktop/activity-loop.ts';
 import { sessionTransitions } from '../src/desktop/session-transitions.ts';
 import { sessionHeartbeat } from '../src/head-down-model.ts';
 import { setHibernation } from '../src/hibernation.ts';
+import { locked } from '../src/mail-files.ts';
 import { readRuntimeFaults } from '../src/runtime-faults.ts';
 import { acquireSessionLock } from '../src/session-lock.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
@@ -219,6 +220,33 @@ test('the sweep closes a dead session and leaves a live one, however late its he
 	await lock?.release();
 	await tidyActivityHistory();
 	expect(await story()).toEqual(['0 ready', '0 unknown']);
+});
+
+test('a seat heard from just now is left for the next sweep, without a process check', async () => {
+	await initializeActivity('alpha', FIRST);
+	after(10);
+	await sessionHeartbeat('alpha', FIRST);
+	// No session lock is held, so a check would close the line at once.
+	after(69);
+	await tidyActivityHistory();
+	expect(await story()).toEqual(['0 ready']);
+	after(310);
+	await tidyActivityHistory();
+	expect(await story()).toEqual(['0 ready', '10 unknown']);
+});
+
+test('a launch between the check and the lock is not closed', async () => {
+	await initializeActivity('alpha', FIRST);
+	after(3600);
+	let sweep: Promise<void> | undefined;
+	const next = [line(start, 'ready'), { ...line(start + 3600_000, 'ready'), launch: NEXT }];
+	await locked(`${file()}.lock`, async () => {
+		sweep = tidyActivityHistory();
+		await Bun.sleep(300);
+		await seed(next);
+	});
+	await sweep;
+	expect(await lines()).toEqual(next);
 });
 
 test('after a sleep the first heartbeat records the gap and restores a resting seat', async () => {

@@ -61,7 +61,8 @@ function retained(lines: ActivityLine[], now: number): ActivityLine[] {
 
 /**
  * The one writer. `decide` sees the last line under the file's lock; undefined changes nothing,
- * and 'close' ends a line whose session is gone without a word.
+ * and 'close' ends a line whose session is gone without a word. A status waits for this lock, and
+ * posts and mail wait for the status, so nothing slow may run in here.
  */
 async function update(
 	name: string,
@@ -173,15 +174,17 @@ export function recordEnded(name: string, launch: string): Promise<void> {
 
 /** The saved record decides: `update` writes Hibernated, and only a release is left for here. */
 export function recordHibernation(name: string, current: CurrentActivity): Promise<void> {
-	return safely(name, () =>
-		update(name, async (last) => {
+	return safely(name, async () => {
+		const released = !(await loadAgent(name))?.hibernation?.active;
+		const ended = released && (await sessionEnded(name));
+		await update(name, async (last) => {
 			if (last?.text !== HIBERNATED || last.state !== 'offline') return undefined;
 			const activity = await current();
-			return activity && activity.nonce === last.launch && !(await sessionEnded(name))
+			return activity && activity.nonce === last.launch && !ended
 				? fromActivity(activity)
 				: { launch: last.launch, state: 'offline' };
-		}),
-	);
+		});
+	});
 }
 
 /** Call before each heartbeat, while the file still holds the one before it. */
@@ -197,17 +200,30 @@ export async function recordSilence(name: string, launch: string): Promise<void>
 	});
 }
 
+/**
+ * Whether an open line's session is gone. The proof can start a process, so a seat that was heard
+ * from just now is left for the next sweep, and nobody may wait for a lock meanwhile.
+ */
+async function abandoned(name: string, last: ActivityLine): Promise<boolean> {
+	if (!isOpen(last)) return false;
+	const beat = await readHeartbeat(name);
+	if (beat?.nonce === last.launch && Date.now() - beat.at < SILENCE_MS) return false;
+	return sessionEnded(name);
+}
+
 /** Delete what expired for every seat, and close lines whose session ended without a word. */
 export async function tidyActivityHistory(): Promise<void> {
-	await Promise.all(
-		(await listAgentSlugs()).map((name) =>
-			safely(name, async () => {
-				const known = (await optionalText(pathFor(name))) !== undefined;
-				if (!known && !(await loadAgent(name))?.hibernation?.active) return;
-				await update(name, async (last) =>
-					last && isOpen(last) && (await sessionEnded(name)) ? 'close' : undefined,
-				);
-			}),
-		),
-	);
+	// One seat at a time: after a sleep every heartbeat is old, and each proof starts a process.
+	for (const name of await listAgentSlugs())
+		await safely(name, async () => {
+			const raw = await optionalText(pathFor(name));
+			if (raw === undefined && !(await loadAgent(name))?.hibernation?.active) return;
+			const checked = parseLines(raw ?? '').lines.at(-1);
+			const gone = checked !== undefined && (await abandoned(name, checked));
+			await update(name, (last) =>
+				gone && last && isOpen(last) && last.launch === checked.launch
+					? 'close'
+					: undefined,
+			);
+		});
 }

@@ -132,7 +132,8 @@ async function runLockedSession(
 		await retainCodexPredecessor(slug, nonce, recovery.fromNonce);
 	}
 	await initializeActivity(slug, nonce, launchNonce === undefined ? undefined : record.provider);
-	await tidyActivityHistory();
+	// Every seat of an `@all` does this at once, so no launch waits for it.
+	void tidyActivityHistory().catch(() => undefined);
 	await recordSeatBoardCapability(slug, lock.nonce, nonce);
 	const initialProviderEnv =
 		record.provider === 'kilo'
