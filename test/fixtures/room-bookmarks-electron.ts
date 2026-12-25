@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { checkAutomaticBookmarkViews } from './room-auto-bookmark-views.ts';
+import { bookmarkCount, checkBookmarkCount } from './room-bookmark-count-views.ts';
 
 // Record room-message-bookmarks clause 7: bookmark a loaded message and one older than the
 // 300-message tail, each by its button and by B, reload the Window, open the Bookmarks pane, jump
@@ -76,11 +77,13 @@ void app.whenReady().then(async () => {
 		await until("document.title === 'ROOM_BOOKMARKS_READY'");
 		await until("document.querySelectorAll('#room-messages article').length === 300");
 		await click('#room-toggle');
+		await until(bookmarkCount(2));
 		await step('room opened');
 		// A loaded message by its button, and the next one by B.
 		await keepsPlace('Bookmark on #300', async () => {
 			await click('#room-message-300 .room-bookmark');
 			await until(marked(300));
+			await until(bookmarkCount(3));
 		});
 		await keepsPlace('B on #301', async () => {
 			await pressB(301);
@@ -115,6 +118,7 @@ void app.whenReady().then(async () => {
 		await until("document.querySelectorAll('#room-messages article').length === 300");
 		await until(marked(300));
 		await click('#room-toggle');
+		await until(bookmarkCount(7));
 		// Opening returns to the saved left-off place, a history page; Latest goes back to the tail.
 		await delay(300);
 		if (!(await run<boolean>("document.getElementById('room-show-latest').hidden"))) {
@@ -322,6 +326,7 @@ void app.whenReady().then(async () => {
 			})()`);
 		});
 		devtools.detach();
+		await checkBookmarkCount(window, evidence, until);
 		await writeFile(join(root, 'result.json'), JSON.stringify({ listed, views, jumps, after }));
 	} catch (cause: unknown) {
 		await writeFile(join(root, 'error.txt'), String(cause));

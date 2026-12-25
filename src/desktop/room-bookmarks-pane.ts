@@ -237,8 +237,10 @@ export function setupBookmarksPane(
 		return item;
 	};
 	const render = (): void => {
-		if (pane.hidden) return;
 		const saved = bookmarks();
+		const count = saved?.length ?? 0;
+		toggle.textContent = count > 0 ? `Bookmarks (${count})` : 'Bookmarks';
+		if (pane.hidden) return;
 		const scrollTop = pane.scrollTop;
 		const active = document.activeElement;
 		const focus = active instanceof HTMLButtonElement && list.contains(active) ? active : null;

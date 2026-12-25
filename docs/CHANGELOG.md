@@ -4,6 +4,10 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ## [Unreleased]
 
+### Added
+
+- The Team Room's Bookmarks button shows how many messages are saved for the current team.
+
 ### Changed
 
 - `smoke:qc` and `smoke:qc:fast` run through smokestack's gate runner, with the same steps in the

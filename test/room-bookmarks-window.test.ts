@@ -9,7 +9,8 @@ import { unexpectedChromiumStderr } from './fixtures/chromium-stderr.ts';
 
 // Record room-message-bookmarks clause 7, in a disposable offscreen Team Window over a synthetic
 // Room bridge. The steps and checks are in fixtures/room-bookmarks-electron.ts; set
-// ROOM_BOOKMARKS_EVIDENCE to a folder to keep its eight captures.
+// ROOM_BOOKMARKS_EVIDENCE to a folder to keep the four desktop views and minimum-width header
+// in both themes.
 test('Room bookmarks set, survive a reload, list as text and jump in an Electron window', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'summon-room-bookmarks-'));
 	const desktop = fileURLToPath(new URL('../src/desktop/', import.meta.url));

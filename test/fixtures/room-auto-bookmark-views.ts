@@ -1,5 +1,6 @@
 import type { BrowserWindow } from 'electron';
 
+import { bookmarkCount } from './room-bookmark-count-views.ts';
 import { measureBookmarkViews } from './room-bookmarks-views.ts';
 
 export async function checkAutomaticBookmarkViews(
@@ -23,6 +24,7 @@ export async function checkAutomaticBookmarkViews(
 	await until(
 		"document.querySelectorAll('#room-bookmarks-list .room-bookmark-auto-label').length === 2",
 	);
+	await until(bookmarkCount(9));
 	await until(
 		"document.querySelector('#room-bookmarks-list li[data-room-id=\"461\"] strong')?.textContent === 'fixture'",
 	);
@@ -54,6 +56,7 @@ export async function checkAutomaticBookmarkViews(
 	);
 	pressEnter();
 	await until(`${button(462, 'Keep')} === null`);
+	await until(bookmarkCount(9));
 	await until(`document.activeElement === ${button(462, 'Jump')} && ${focusVisible}`);
 	await run(`${button(461, 'Remove')}.focus()`);
 	await run(`(() => {
@@ -65,10 +68,12 @@ export async function checkAutomaticBookmarkViews(
 	);
 	pressEnter();
 	await until(`${button(461, 'Remove')} === null`);
+	await until(bookmarkCount(8));
 	await until(focusVisible);
 	await run(`${button(462, 'Remove')}.click()`);
 	for (const rule of rules) await toggle(rule, false);
 	await until("document.querySelectorAll('#room-bookmarks-list li').length === 7");
+	await until(bookmarkCount(7));
 	if ((await run("localStorage.getItem('room-read-place:default')")) !== place)
 		throw new Error('Automatic bookmarks changed the Room read place.');
 	return views;

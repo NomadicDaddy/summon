@@ -90,6 +90,18 @@ const bridge = {
 };
 Object.assign(window, {
 	team: bridge,
+	appendBookmarkCountMention: () => {
+		const id = (events.at(-1)?.id ?? 0) + 1;
+		events.push({
+			id,
+			at: '2026-12-06T00:00:00.000Z',
+			sender: { kind: 'agent', id: 'fixture' },
+			text: 'Hi @operator',
+			replyTo: null,
+			source: 'local',
+		});
+		return id;
+	},
 	appendBookmarkFixtures: () => {
 		const tail = [
 			{
@@ -118,9 +130,9 @@ Object.assign(window, {
 	},
 });
 const update = setupRoom();
-update({
-	agents: [],
-	operator: DEFAULT_OPERATOR_IDENTITY,
-	team: undefined,
-} as unknown as TeamSnapshot);
+const selectTeam = (team: string | undefined): void => {
+	update({ agents: [], operator: DEFAULT_OPERATOR_IDENTITY, team } as unknown as TeamSnapshot);
+};
+Object.assign(window, { selectBookmarkFixtureTeam: selectTeam });
+selectTeam(undefined);
 document.title = 'ROOM_BOOKMARKS_READY';
