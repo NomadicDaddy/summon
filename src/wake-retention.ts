@@ -115,7 +115,7 @@ export async function retainWakeRecords(
 	for (const outcome of namersFirst(candidates)) {
 		if (pins.has(outcome.id)) keep(outcome, 'still referenced');
 		else if (!apply) tally.remove();
-		else if (tally.stopped()) keep(outcome, 'stopped');
+		else if (!(await tally.allowed())) keep(outcome, 'stopped');
 		else {
 			const reason = await deleteOutcome(outcome, now, pinned).catch(() => UNDELETED);
 			if (reason) keep(outcome, reason);

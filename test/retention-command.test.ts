@@ -56,8 +56,11 @@ test('the operator counts, releases and stops; a named seat can do none of it', 
 	expect(await Bun.file(settings).exists()).toBe(false);
 	const released = await store.run(['--retention', 'release', '--protected-list', 'none']);
 	expect(released.code).toBe(0);
+	expect(released.out).toContain('Deleted mail cannot be brought back.');
 	expect(JSON.parse(await readFile(settings, 'utf8'))).toMatchObject({ protectedList: 'none' });
-	expect((await store.run(['--retention', 'stop'])).code).toBe(0);
+	const stop = await store.run(['--retention', 'stop']);
+	expect(stop.code).toBe(0);
+	expect(stop.out).toContain('A clean-up that is running ends within a few seconds');
 	expect(await Bun.file(settings).exists()).toBe(false);
 });
 

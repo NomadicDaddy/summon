@@ -59,8 +59,6 @@ export async function retainMail(
 		await references.refresh();
 		await needs.refresh();
 	};
-	// Another seat's clean-up, or this seat's wake records, may have taken minutes.
-	if (apply) await refresh();
 
 	const keepReason = async (id: string): Promise<string | undefined> => {
 		const info = await entryAt(join(root, 'archive', `${id}.md`));
@@ -122,7 +120,11 @@ export async function retainMail(
 			return undefined;
 		});
 
-	if (apply) await finishEarlierRun();
+	if (apply) {
+		await finishEarlierRun();
+		// That, another seat's clean-up or this seat's wake records may have taken minutes.
+		await refresh();
+	}
 	for (const name of names) {
 		const id = name.slice(0, -3);
 		let reason = await keepReason(id).catch(() => UNCHECKED);
@@ -132,7 +134,7 @@ export async function retainMail(
 			() => 'unreadable',
 		);
 		if (!reason && apply)
-			reason = tally.stopped() ? 'stopped' : await remove(id).catch(() => UNDELETED);
+			reason = (await tally.allowed()) ? await remove(id).catch(() => UNDELETED) : 'stopped';
 		if (reason) {
 			tally.keep(reason);
 			continue;
@@ -142,7 +144,7 @@ export async function retainMail(
 			await refresh();
 		}
 	}
-	if (apply && !tally.stopped())
+	if (apply && (await tally.allowed()))
 		await pruneRetiredMail(
 			root,
 			({ at, id }) => now - Date.parse(at) <= LIST_AGE_MS || references.names(id),
@@ -160,13 +162,15 @@ export async function retainMail(
 				records = new Set(await plainNames(join(mailboxPath(entry.from), 'sent-status')));
 				sent.set(entry.from, records);
 			}
-			if (
+			const left =
 				records.has(`${entry.id}.json`) ||
-				MARKERS.some((state) => markers.has(`${entry.id}.${state}`))
-			)
-				await exclusively(entry.id, () => clearRecords(entry)).catch(() => {
-					tally.keep(LEFTOVER);
-				});
+				MARKERS.some((state) => markers.has(`${entry.id}.${state}`));
+			if (!left) continue;
+			if (!(await tally.allowed())) return;
+			await exclusively(entry.id, () => clearRecords(entry)).catch(() => {
+				tally.keep(LEFTOVER);
+			});
+			await tally.breathe();
 		}
 	}
 }

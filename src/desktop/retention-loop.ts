@@ -37,6 +37,7 @@ export function startRetention(closing: () => boolean, delayMs = START_DELAY_MS)
 		const problems = Object.entries(report.seats).flatMap(([name, { problem }]) =>
 			problem ? [`${name}: ${problem}`] : [],
 		);
+		if (report.problem) problems.unshift(report.problem);
 		// Closing the window is ordinary, not a fault.
 		if (problems.length && !stopped()) await warn(problems.join(' '));
 		const saved = { ...report, startedAt, finishedAt: new Date().toISOString() };

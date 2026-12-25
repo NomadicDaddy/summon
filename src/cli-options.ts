@@ -136,7 +136,7 @@ Mailbox (does not launch a session):
   summon --mail history [cursor]             Own archive, newest first; read-only.
   summon --mail holds [cursor]
   summon --mail sent-status <message-id>       Own sent mail: unknown, unconfirmed, or recorded-read.
-                          Unknown means never sent, or handled and cleaned up over 7 days ago.
+                          Unknown means never sent, or handled over 7 days ago and cleaned up.
   summon --mail reply|confirm <message-id> <text>
   send, send-self and reply also accept --body-file <UTF-8-path> instead of <text>.
   summon --mail ack-self <message-id>

@@ -111,7 +111,7 @@ export async function sentStatus(name: string, id: string) {
 			id,
 			status: 'unknown' as const,
 			readAt: null,
-			detail: 'It was never sent, or it was handled and cleaned up more than 7 days ago.',
+			detail: 'It was never sent, or it was handled more than 7 days ago and has been cleaned up.',
 		};
 	const record = parseSent(text, id);
 	if (record.to === null) return { id, status: 'unknown' as const, readAt: null };

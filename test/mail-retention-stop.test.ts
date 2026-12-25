@@ -176,7 +176,7 @@ test('asking about a cleaned-up message says so', async () => {
 		id: id(1),
 		status: 'unknown',
 		readAt: null,
-		detail: 'It was never sent, or it was handled and cleaned up more than 7 days ago.',
+		detail: 'It was never sent, or it was handled more than 7 days ago and has been cleaned up.',
 	});
 });
 

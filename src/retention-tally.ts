@@ -16,6 +16,8 @@ export interface RetentionPace {
 	stopped: () => boolean;
 	/** The rest between batches, so mail and the window always come first. */
 	pauseMs: number;
+	/** How long one look at the operator's release stands. Tests use 0. */
+	recheckMs?: number;
 }
 
 /** Files that something kept the pass from checking or deleting. */
@@ -24,12 +26,16 @@ export function failures({ keep }: RetentionCount): number {
 }
 
 /** Counts one family for one seat, and paces the deletions. */
-export function retentionTally(pace: RetentionPace) {
+export function retentionTally(
+	pace: RetentionPace,
+	allowed: () => Promise<boolean> = () => Promise.resolve(!pace.stopped()),
+) {
 	const count: RetentionCount = { remove: 0, keep: {} };
 	let since = 0;
 	return {
 		count,
-		stopped: pace.stopped,
+		/** Ask before every deletion. */
+		allowed,
 		remove: (): void => {
 			count.remove += 1;
 		},

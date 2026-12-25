@@ -95,7 +95,7 @@ export async function retentionStore() {
 				JSON.stringify({ version: 1, releasedAt: '2026-12-01T00:00:00Z', protectedList }),
 			),
 		async pass(mode: 'count' | 'delete' = 'delete', now = LATER, stopped = () => false) {
-			const report = await runRetention(mode, { stopped, pauseMs: 0 }, now);
+			const report = await runRetention(mode, { stopped, pauseMs: 0, recheckMs: 0 }, now);
 			const seat = report?.seats.alpha;
 			if (!seat) throw new Error('Alpha was not visited.');
 			return seat;

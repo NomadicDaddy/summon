@@ -48,11 +48,13 @@ export async function retentionRouted(args: string[]): Promise<boolean> {
 	) {
 		await releaseRetention(value);
 		console.log(
-			'Released. Each Team Window start now deletes handled mail and finished wake records older than 7 days. Undo with summon --retention stop.',
+			'Released. Each Team Window start now deletes handled mail and finished wake records older than 7 days. Turn it off with summon --retention stop. Deleted mail cannot be brought back.',
 		);
 	} else if (action === 'stop' && args.length === 2) {
 		await stopRetention();
-		console.log('Stopped. The next Team Window start deletes no mail or wake records.');
+		console.log(
+			'Stopped. A clean-up that is running ends within a few seconds, and later Team Window starts delete nothing.',
+		);
 	} else throw new Error(USAGE);
 	return true;
 }
