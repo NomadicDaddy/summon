@@ -21,90 +21,17 @@ afterEach(async () => {
 });
 
 test('reconciliation requires the exact creation identity, distinct exits and zero active members', () => {
-	expect(exitProofProblem(root, complete)).toBeUndefined();
-	expect(exitProofProblem(root, { ...complete, exited: [root] })).toContain('Verified 1 of 2');
-	expect(exitProofProblem(root, { ...complete, exited: [root, root] })).toContain('repeats');
-	expect(exitProofProblem(root, { ...complete, activeCount: 1 })).toContain('1 active');
+	const problem = (proof: typeof complete, observed = [child]) =>
+		exitProofProblem(root, observed, proof);
+	expect(problem(complete)).toBeUndefined();
+	expect(problem({ ...complete, exited: [root] }, [])).toBeUndefined();
+	expect(problem({ ...complete, exited: [root] })).toContain('1 recorded job processes');
+	expect(problem({ ...complete, lifetimeCount: 1 })).toContain('2 exits for 1 job processes');
+	expect(problem({ ...complete, exited: [root, root] })).toContain('repeats');
+	expect(problem({ ...complete, activeCount: 1 })).toContain('1 active');
 	const reused = { ...root, creationFileTime: '134119083000000000' };
-	expect(exitProofProblem(root, { ...complete, root: reused })).toContain('different root');
-	expect(exitProofProblem(root, { ...complete, exited: [reused, child] })).toContain(
-		'no verified exit',
-	);
-});
-
-test('a missing observation keeps the lease held and a member recovered by polling counts', async () => {
-	const fixture = await mailHarness();
-	try {
-		const script = `
-const lease = await import(process.argv[1]);
-const pin = process.argv[2];
-const proof = JSON.parse(process.argv[3]);
-for (const [slot, name, exited] of [
-    ['A', 'identity-missed', [proof.root]],
-    ['B', 'identity-recovered', proof.exited],
-]) {
-    const { id } = await lease.acquireSlotLease(slot, name, pin);
-    const attempt = await lease.reserveSlotSupervisor(slot, id);
-    await lease.recordSlotSupervisorRoot(slot, id, attempt, process.pid, proof.root, async () => {});
-    await lease.completeSlotSupervisor(slot, id, attempt, { ...proof, exited });
-}
-const uncertain = await lease.acquireSlotLease('C', 'startup-unconfirmed', pin);
-await lease.reserveSlotSupervisor('C', uncertain.id);
-console.log(JSON.stringify(await lease.slotLeaseStatus()));
-`;
-		const result = Bun.spawn(
-			[
-				process.execPath,
-				'-e',
-				script,
-				join(import.meta.dir, '../src/slot-lease.ts'),
-				pin,
-				JSON.stringify(complete),
-			],
-			{
-				cwd: fixture.root,
-				env: {
-					...process.env,
-					SUMMON_HOME: fixture.records,
-					SUMMON_AGENT: 'alpha',
-					SUMMON_NONCE: 'test-launch',
-				},
-				stdout: 'pipe',
-				stderr: 'pipe',
-			},
-		);
-		const [code, out, error] = await Promise.all([
-			result.exited,
-			new Response(result.stdout).text(),
-			new Response(result.stderr).text(),
-		]);
-		expect(code, error).toBe(0);
-		const [missing, recovered, uncertain] = JSON.parse(out) as [
-			unknown,
-			unknown,
-			{ lease: { id: string } },
-		];
-		expect(missing).toMatchObject({
-			slot: 'A',
-			state: 'held',
-			exit: 'unverified',
-			lease: { supervision: { proof: { exited: [root] } } },
-		});
-		expect(recovered).toMatchObject({
-			slot: 'B',
-			state: 'free',
-			lastSettlement: { lease: { supervision: { proof: complete } } },
-		});
-		expect(uncertain).toMatchObject({ slot: 'C', state: 'held', exit: 'unverified' });
-		const release = await fixture.run(
-			['--slot', 'release', 'C', uncertain.lease.id, 'Unconfirmed startup'],
-			'alpha',
-		);
-		expect(release.code).toBe(1);
-		expect(release.error).toContain('supervisor must verify exit');
-	} finally {
-		await fixture.dispose();
-	}
+	expect(problem({ ...complete, root: reused })).toContain('different root');
+	expect(problem({ ...complete, exited: [reused, child] })).toContain('no verified exit');
 });
 
 test('competing launches share one three-slot inventory and acquire retries keep their ID', async () => {

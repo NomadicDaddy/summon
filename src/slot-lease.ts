@@ -252,12 +252,12 @@ export function completeSlotSupervisor(slot: Slot, id: string, attemptId: string
 		if (!attempt?.root || attempt.attemptId !== attemptId || attempt.proof)
 			throw new Error('No matching unfinished slot supervisor attempt.');
 		attempt.proof = proof;
-		const problem = exitProofProblem(attempt.root, proof);
+		const problem = exitProofProblem(attempt.root, attempt.observed ?? [], proof);
 		if (problem) return { problem };
 		const settlement: Settlement = {
 			lease: active,
 			actor: { kind: 'seat', ...active.owner },
-			evidence: `Windows job supervisor ${attemptId} verified ${proof.lifetimeCount} process exits.`,
+			evidence: `Windows job supervisor ${attemptId} reported zero active processes and identified ${proof.exited.length} of ${proof.lifetimeCount} process exits.`,
 			settledAt: new Date().toISOString(),
 		};
 		record.settlements.push(settlement);

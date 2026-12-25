@@ -23,6 +23,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 - Loading older Room messages keeps the reader's place in the conversation.
 - The Room no longer briefly warns of missing history after marking a message read on first open.
+- `summon --slot run` releases its slot after a run that starts many short programs. A program that
+  ended before Summon could identify it used to keep the slot locked until the operator released it.
 
 ## [1.3.10] - 2026-12-23
 

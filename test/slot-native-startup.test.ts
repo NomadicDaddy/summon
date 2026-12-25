@@ -2,7 +2,10 @@ import { expect, test } from 'bun:test';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import type { ProcessIdentity } from '../src/slot-exit-proof.ts';
+
 import { requireExecutable } from '../src/executable.ts';
+import { exitProofProblem } from '../src/slot-exit-proof.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
 const fixtureScript = `
@@ -35,16 +38,25 @@ if ($Mode -eq 'crash') {
     [SlotExitSupervisor]::Run($shell, $args, $Folder, $authorize, [Action[SlotExitSupervisor+Identity[]]] {}, $true)
     throw 'The pre-resume supervisor crash did not take effect.'
 }
-$members = [Collections.Generic.List[int]]::new()
+$members = [Collections.Generic.List[object]]::new()
 $observe = [Action[SlotExitSupervisor+Identity[]]] {
     param($batch)
-    foreach ($member in $batch) { $members.Add($member.pid) }
+    foreach ($member in $batch) { $members.Add($member) }
 }
 $result = [SlotExitSupervisor]::Run($shell, $args, $Folder, [Action[SlotExitSupervisor+Identity]] {}, $observe, $false)
-@{ root = $result.root.pid; observed = @($members); exited = @($result.exited.pid); total = $result.lifetimeCount; active = $result.activeCount } | ConvertTo-Json -Compress
+@{ proof = $result; observed = @($members) } | ConvertTo-Json -Compress -Depth 4
 `;
 
-async function nativeFixture(mode: 'crash' | 'poll') {
+const shortPrograms = `
+$exe = Join-Path ([Environment]::SystemDirectory) 'cmd.exe'
+foreach ($index in 1..40) {
+    $process = [Diagnostics.Process]::Start($exe, '/d /c exit 0')
+    $process.WaitForExit()
+    $process.Dispose()
+}
+`;
+
+async function nativeFixture(mode: 'crash' | 'poll' | 'short') {
 	const fixture = await mailHarness();
 	try {
 		const harness = join(fixture.root, 'fixture.ps1');
@@ -55,6 +67,7 @@ async function nativeFixture(mode: 'crash' | 'poll') {
 			`
 param([string] $Marker)
 Set-Content -LiteralPath $Marker -Value 'Resumed'
+${mode === 'short' ? shortPrograms : ''}
 $script = Join-Path $PSScriptRoot 'hold.ps1'
 $arguments = '-NoProfile -File "' + $script + '"'
 Start-Process -FilePath ([Environment]::ProcessPath) -WindowStyle Hidden -ArgumentList $arguments
@@ -88,19 +101,23 @@ Start-Process -FilePath ([Environment]::ProcessPath) -WindowStyle Hidden -Argume
 			return;
 		}
 		expect(code, error).toBe(0);
-		const proof = JSON.parse(out) as {
-			root: number;
-			total: number;
-			active: number;
-			observed: number[];
-			exited: number[];
+		const { observed, proof } = JSON.parse(out) as {
+			observed: ProcessIdentity[];
+			proof: Parameters<typeof exitProofProblem>[2];
 		};
-		expect(proof.active).toBe(0);
-		expect(proof.total).toBeGreaterThan(1);
-		expect(proof.exited).toHaveLength(proof.total);
-		expect(proof.observed.toSorted()).toEqual(
-			proof.exited.filter((pid) => pid !== proof.root).toSorted(),
-		);
+		const pids = (identities: ProcessIdentity[]) => identities.map(({ pid }) => pid).toSorted();
+		expect(proof.activeCount).toBe(0);
+		expect(pids([proof.root, ...observed])).toEqual(pids(proof.exited));
+		expect(exitProofProblem(proof.root, observed, proof)).toBeUndefined();
+		if (mode === 'short') {
+			// Polling alone misses these programs, which is what a busy run does to notifications.
+			// The rule that needed every identity would have kept this finished run's slot held.
+			expect(proof.lifetimeCount).toBeGreaterThan(40);
+			expect(proof.exited.length).toBeLessThan(proof.lifetimeCount);
+		} else {
+			expect(proof.lifetimeCount).toBeGreaterThan(1);
+			expect(proof.exited).toHaveLength(proof.lifetimeCount);
+		}
 	} finally {
 		await fixture.dispose();
 	}
@@ -114,5 +131,10 @@ test.skipIf(process.platform !== 'win32')(
 test.skipIf(process.platform !== 'win32')(
 	'native membership polling recovers exits without consuming notifications',
 	() => nativeFixture('poll'),
+	15_000,
+);
+test.skipIf(process.platform !== 'win32')(
+	'a finished run settles when some programs ended before they could be identified',
+	() => nativeFixture('short'),
 	15_000,
 );
