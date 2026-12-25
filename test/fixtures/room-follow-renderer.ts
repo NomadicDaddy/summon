@@ -36,6 +36,7 @@ const bridge = {
 		});
 	},
 	roomBefore: () => Promise.resolve({ events: [], nextBefore: 1, more: false }),
+	roomReplies: () => Promise.resolve({}),
 	// Both run after the Room has pinned a new post (Phillip #93068). With `newestUnread` set, the
 	// newest post is the Room's first unread, so its First unread divider is drawn above it. With
 	// `leaveOnArrival` set, the Window loses focus, so the Room records where the reader left off and

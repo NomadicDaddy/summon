@@ -155,6 +155,22 @@ body.room-open {
 	margin-left: 6px;
 	min-width: 30px;
 }
+.room-mark-read {
+	margin-inline-start: 6px;
+}
+.room-reply-list {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 6px;
+	max-inline-size: 100%;
+	margin-block-start: 4px;
+	margin-inline-start: 6px;
+	font-size: 11px;
+}
+.room-reply-list a {
+	color: var(--accent-text);
+}
 /*
  * The copy control is an icon where its neighbours are words, so the mark is exactly one line box
  * tall (1lh of the button's own 11px text) and sits at the top of that line. The button then has

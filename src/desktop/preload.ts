@@ -102,6 +102,8 @@ const bridge: TeamBridge = {
 		ipcRenderer.invoke('team:room-before', before) as ReturnType<TeamBridge['roomBefore']>,
 	roomUnread: (after) =>
 		ipcRenderer.invoke('team:room-unread', after) as ReturnType<TeamBridge['roomUnread']>,
+	roomReplies: (parents) =>
+		ipcRenderer.invoke('team:room-replies', parents) as ReturnType<TeamBridge['roomReplies']>,
 	roomAnswer: (id, choice, text) =>
 		ipcRenderer.invoke('team:room-answer', id, choice, text) as Promise<LocalEvent>,
 	boardRead: () => ipcRenderer.invoke('team:board-read') as Promise<BoardSnapshot>,

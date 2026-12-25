@@ -10,6 +10,7 @@ import { communicationStatus } from '../communication-state.ts';
 import { requireExecutable } from '../executable.ts';
 import { sendHuman } from '../local-room-access.ts';
 import { localBeforePage, localUnreadStats } from '../local-room-read-place.ts';
+import { localRoomReplies } from '../local-room-replies.ts';
 import { localPage, localTail } from '../local-room.ts';
 import { dismissResponseEpisode } from '../response-watchdog-store.ts';
 import { answerRoom } from '../room-question-access.ts';
@@ -202,6 +203,10 @@ if (!app.requestSingleInstanceLock()) {
 				trusted(event);
 				if (typeof after !== 'number') throw new Error('Invalid Room read marker.');
 				return localUnreadStats(after);
+			});
+			ipcMain.handle('team:room-replies', async (event, parents: unknown) => {
+				trusted(event);
+				return localRoomReplies(parents);
 			});
 			ipcMain.handle(
 				'team:room-answer',

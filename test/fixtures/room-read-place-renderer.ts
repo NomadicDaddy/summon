@@ -55,6 +55,7 @@ const bridge = {
 			more: prior.length > page.length,
 		});
 	},
+	roomReplies: () => Promise.resolve({}),
 	// With `unreadDelay` set, each unread query answers that late, so the test can land a second
 	// post while the first one's query is still in flight. The answer reflects the moment it lands.
 	roomUnread: async (after: number) => {

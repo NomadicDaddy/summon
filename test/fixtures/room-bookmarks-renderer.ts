@@ -78,6 +78,7 @@ const bridge = {
 			more: prior.length > page.length,
 		};
 	},
+	roomReplies: () => Promise.resolve({}),
 	roomUnread: (after: number) =>
 		Promise.resolve({
 			firstUnread: after < 460 ? after + 1 : null,

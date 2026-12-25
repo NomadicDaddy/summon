@@ -6,6 +6,7 @@ import type { HeadDownView } from '../head-down-model.ts';
 import type { KiloProviderLimit } from '../kilo-provider-limit.ts';
 import type { LaunchPhaseView } from '../launch-phase-model.ts';
 import type { RoomBeforePage, RoomUnreadStats } from '../local-room-read-place.ts';
+import type { RoomReplies } from '../local-room-replies.ts';
 import type { DeliveryState } from '../mail-session.ts';
 import type { ModelInfo } from '../model-info.ts';
 import type { NotepadSnapshot } from '../notepad.ts';
@@ -196,6 +197,7 @@ export interface TeamBridge {
 	roomTail: () => Promise<number>;
 	roomBefore: (before: number) => Promise<RoomBeforePage>;
 	roomUnread: (after: number) => Promise<RoomUnreadStats>;
+	roomReplies: (parents: number[]) => Promise<RoomReplies>;
 	clipboardImage: () => Promise<string>;
 	roomImage: (id: string) => Promise<RoomImage>;
 	roomSend: (text: string, replyTo: number | null, image?: string) => Promise<LocalEvent>;

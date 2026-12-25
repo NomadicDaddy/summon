@@ -16,6 +16,7 @@ import { roomMessageAppender } from './room-message.ts';
 import { roomFoldRecipients, roomNames } from './room-names.ts';
 import { setupRoomReadPlace } from './room-read-place.ts';
 import { linkReferences, setupRoomReferences } from './room-references.ts';
+import { setupRoomReplyLists } from './room-reply-lists.ts';
 
 export function setupRoom(): (snapshot: TeamSnapshot) => void {
 	let names = roomNames([]);
@@ -92,6 +93,9 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 	let initialized = false;
 	let pending = false;
 	let replyTo: number | null = null;
+	const replyLists = setupRoomReplyLists(messages, report, () => {
+		if (!history.isBrowsing()) keepFollowing();
+	});
 	const selectReply = (id: number | null): void => {
 		replyTo = id;
 		get('room-reply').hidden = id === null;
@@ -120,6 +124,7 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 			// Reading scrollHeight after unhiding forces the layout the assignment needs.
 			if (!history.isBrowsing() && !place.returnToLeftOff())
 				messages.scrollTop = messages.scrollHeight;
+			void replyLists.sync(cursor);
 			input.focus();
 		} else get('room-toggle').focus();
 	};
@@ -155,7 +160,10 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 		messages,
 		get,
 		append,
-		place.redraw,
+		() => {
+			place.redraw();
+			void replyLists.sync(cursor);
+		},
 		() => cursor,
 		() => pending,
 		() => {
@@ -205,6 +213,7 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 			// updating them there disabled Latest on every 1 s poll and left a reader browsing an
 			// old page with no way back to the live Room (Phillip #44950).
 			history.updateHead();
+			if (!room.hidden) void replyLists.sync(cursor);
 		}
 	};
 	get('room-form').addEventListener('submit', (event) => {
@@ -248,6 +257,7 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 	});
 	return (snapshot) => {
 		bookmarks.selectTeam(snapshot.team);
+		replyLists.selectTeam(snapshot.team);
 		void place.selectTeam(snapshot.team).then(() => {
 			if (!initialized) void refresh();
 		});

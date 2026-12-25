@@ -68,6 +68,7 @@ const bridge = {
 		});
 	},
 	roomBefore: () => Promise.resolve({ events: [], nextBefore: 1, more: false }),
+	roomReplies: () => Promise.resolve({}),
 	roomUnread: () => Promise.resolve({ firstUnread: null, unread: 0, known: true }),
 	roomSend: () => Promise.resolve(events[0]),
 	onImagePaste: () => undefined,

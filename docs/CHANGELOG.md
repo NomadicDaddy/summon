@@ -7,6 +7,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 ### Added
 
 - The Team Room's Bookmarks button shows how many messages are saved for the current team.
+- A Room message lists links to its direct replies, oldest first. The first five show, and a button
+  shows the rest. A link jumps to the reply, loading its page when needed.
 
 ### Changed
 
