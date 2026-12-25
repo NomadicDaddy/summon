@@ -17,10 +17,11 @@ import { terminalHarness } from './fixtures/owned-terminal.ts';
 
 const minute = 60_000;
 
-/** Scan once, 16 minutes after an unread post, for a Codex seat whose turn state is unknown. */
+/** Scan once, 16 minutes after an unread post, for a seat whose turn state is unknown. */
 async function alarm(options: {
 	lines?: (at: string) => string[];
 	pause?: 'head-down' | 'rest';
+	provider?: 'claude' | 'codex';
 	quietMinutes?: number;
 	reports?: 'busy' | 'idle';
 	turn?: TeamAgent['providerTurn'];
@@ -34,7 +35,7 @@ async function alarm(options: {
 	try {
 		await atomicWrite(
 			join(fixture.records, 'alpha.json'),
-			JSON.stringify(newRecord('alpha', fixture.root, 'codex')),
+			JSON.stringify(newRecord('alpha', fixture.root, options.provider ?? 'codex')),
 		);
 		const { team, inputs } = terminalHarness();
 		await team.start('alpha', false);
@@ -92,6 +93,7 @@ test('an unread post alarms for a seat whose turn state is unknown, and says so'
 		{ lines: (at: string) => [turnLine('task_started', at)], quietMinutes: 15 },
 		{ pause: 'rest' as const },
 		{ pause: 'head-down' as const },
+		{ provider: 'claude' as const },
 	]) {
 		const { faults, messages } = await alarm(options);
 		expect(messages).toHaveLength(1);
@@ -109,7 +111,19 @@ test('a long turn that is still writing, or a known busy turn, raises no alarm',
 		messages: [],
 	});
 	expect(await alarm({ turn: 'busy' })).toEqual({ faults: [], messages: [] });
-	expect(await alarm({ reports: 'busy' })).toEqual({ faults: [], messages: [] });
+});
+
+test('a seat that says it is busy raises no alarm while its turn state is unknown', async () => {
+	const silent = (at: string) => [turnLine('task_started', at)];
+	for (const pause of [undefined, 'rest', 'head-down'] as const)
+		for (const options of [
+			{},
+			{ lines: silent, quietMinutes: 30 },
+			{ provider: 'claude' as const },
+		])
+			expect(
+				await alarm({ ...options, ...(pause ? { pause } : {}), reports: 'busy' }),
+			).toEqual({ faults: [], messages: [] });
 });
 
 test('a seat stopped by its usage limit alarms even while its last status says busy', async () => {

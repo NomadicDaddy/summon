@@ -15,8 +15,8 @@ interface WakeTurnContext {
 
 /**
  * Whether a seat's turn lets the Room wake alarm consider it, or undefined while it may be working.
- * An unknown Codex turn is checked against its session log: an open turn that wrote within
- * `quietMs` is still working. Without a readable log the turn stays unknown and the alarm says so.
+ * When the turn is unknown, a seat that reports itself busy is believed, paused or not, and a Codex
+ * turn that is open in its session log and wrote within `quietMs` is still working.
  */
 export async function wakeTurn(
 	agent: TeamAgent,
@@ -25,19 +25,20 @@ export async function wakeTurn(
 ): Promise<WakeTurn | undefined> {
 	const { slug, provider } = agent;
 	if (agent.providerTurn === 'busy') return undefined;
+	const unknown = agent.providerTurn === 'unknown';
 	const log =
 		provider === 'codex'
 			? await currentCodexTurnLog(slug, launch.nonce, launch.since).catch(() => undefined)
 			: undefined;
-	if (agent.providerTurn === 'unknown' && log && !log.ended && now - log.lastWriteAt < quietMs)
-		return undefined;
+	if (unknown && log && !log.ended && now - log.lastWriteAt < quietMs) return undefined;
 	// A seat stopped by its limit mid-task still reports the status it last set.
 	const limited = log?.ended === true && log.limit !== undefined;
-	if (!paused && !reportsIdle && !limited) return undefined;
-	if (paused && agent.providerTurn !== 'unknown' && !log?.ended) {
+	if (limited) return 'usage-limit';
+	if (!reportsIdle && (unknown || !paused)) return undefined;
+	if (unknown) return 'unknown';
+	if (paused && !log?.ended) {
 		const idle = await idleTurnEvidence(provider, slug, launch.nonce).catch(() => undefined);
 		if (!idle) return undefined;
 	}
-	if (limited) return 'usage-limit';
-	return agent.providerTurn === 'unknown' ? 'unknown' : 'known';
+	return 'known';
 }

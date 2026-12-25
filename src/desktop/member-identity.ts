@@ -131,6 +131,13 @@ export function memberWorkingText(agent: TeamAgent): string {
 	return (readyAddsNothing && task === 'Ready') || task === memberStateLabel(agent) ? '' : task;
 }
 
+/** A head-down goal gives way to a reached usage limit: it can't move until the limit resets. */
+export function memberRowText(agent: TeamAgent, headDownLine: string | undefined): string {
+	const working = memberWorkingText(agent);
+	if (agent.providerLimit?.provider === 'codex' && working) return working;
+	return headDownLine ?? working;
+}
+
 /**
  * The roster row's state tooltip, explaining whichever state its label shows (memberStateLabel), in
  * the same order. A Stop that is unverified comes first, as in the label and the header, so a row
@@ -231,7 +238,7 @@ export function memberRow(agent: TeamAgent, selected: string): HTMLButtonElement
 	const active = headDown?.phase === 'active' ? headDown : undefined;
 	const self = unavailable ? UNAVAILABLE_NOTE : statusText(agent.workingOn);
 	const row = headDownRow(agent.status, self, headDown);
-	working.textContent = row.phase ? row.line : memberWorkingText(agent);
+	working.textContent = memberRowText(agent, row.phase ? row.line : undefined);
 	if (row.phase) button.dataset.headDown = row.phase;
 	button.classList.toggle('overdue', row.overdue);
 	working.title = [

@@ -58,6 +58,7 @@ test('only the session bound to the exact launch is read', async () => {
 	const previous = { home: process.env.SUMMON_HOME, codex: process.env.CODEX_HOME };
 	process.env.SUMMON_HOME = fixture.records;
 	process.env.CODEX_HOME = join(fixture.root, 'codex');
+	const clock = spyOn(Date, 'now');
 	const daemon = spyOn(rpc, 'readCodexThreadStatuses').mockResolvedValue(new Map());
 	try {
 		await mkdir(join(fixture.root, 'codex/sessions/2026'), { recursive: true });
@@ -70,6 +71,9 @@ test('only the session bound to the exact launch is read', async () => {
 		await atomicWrite(join(fixture.records, 'runtime/alpha/launch-one.binding'), 'own-thread');
 		expect(await current('launch-one')).toBeUndefined();
 		await atomicWrite(log('own-thread'), limited);
+		// A missing log is remembered as briefly as one that was read.
+		expect(await current('launch-one')).toBeUndefined();
+		clock.mockReturnValue(Date.now() + 15_000);
 		expect((await current('launch-one'))?.limit?.observedAt).toBe(at(2));
 		expect(await current('launch-two')).toBeUndefined();
 
@@ -102,6 +106,7 @@ test('only the session bound to the exact launch is read', async () => {
 		});
 		expect(row?.providerTurn).toBe('unknown');
 	} finally {
+		clock.mockRestore();
 		daemon.mockRestore();
 		for (const [key, value] of [
 			['SUMMON_HOME', previous.home],

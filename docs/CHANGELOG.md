@@ -29,8 +29,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   ended before Summon could identify it used to keep the slot locked until the operator released it.
 - The Team Window shows "Usage limit" for a Codex teammate whose last turn ended on its usage limit,
   until a later turn completes without an error.
-- The Room wake alarm covers Codex teammates whose turn state Summon can't read. It used to skip
-  them. It still waits while a turn is open and writing to its session log.
+- The Room wake alarm covers teammates whose turn state Summon can't read. It used to skip them. It
+  still skips one that says it is busy, unless Codex stopped it on its usage limit, and a Codex turn
+  that is still writing to its session log.
 - `summon --slot` commands print how many processes a run recorded instead of listing every one.
 
 ## [1.3.10] - 2026-12-23

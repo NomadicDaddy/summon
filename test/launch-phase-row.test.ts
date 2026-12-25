@@ -8,6 +8,7 @@ import { launchEndedNote, launchLabel, launchTooltip } from '../src/desktop/laun
 import { providerLimitFact } from '../src/desktop/member-facts.ts';
 import {
 	headerState,
+	memberRowText,
 	memberStateLabel,
 	memberWorkingText,
 } from '../src/desktop/member-identity.ts';
@@ -125,7 +126,12 @@ test('a provider limit is visible separately from process and turn state', () =>
 	expect(memberStateLabel(usage)).toBe('Ready');
 	const stopped = { ...usage, activity: 'busy' as const, workingOn: 'Fixture work' };
 	expect(memberWorkingText(stopped)).toBe('Usage limit');
-	expect(providerLimitFact(usage)).toStartWith('Usage limit reached: Codex');
+	expect(memberRowText(stopped, 'Fixture goal')).toBe('Usage limit');
+	expect(memberRowText(limited, 'Fixture goal')).toBe('Fixture goal');
+	expect(memberRowText(agent({ workingOn: 'Fixture work' }), undefined)).toBe('Fixture work');
+	expect(providerLimitFact(usage)).toStartWith(
+		"Usage limit reached: it stopped Codex's last turn at ",
+	);
 });
 
 test('the tooltip names the observation and never claims a sign-in', () => {

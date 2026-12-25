@@ -89,13 +89,16 @@ export async function currentCodexTurnLog(
 	const thread = await codexBinding({ name, nonce });
 	const started = Date.parse(since);
 	if (!thread || !Number.isFinite(started)) return undefined;
-	const path = await codexSessionPath(homedir(), thread);
-	if (!path) return undefined;
-	const key = `${path}:${nonce}`;
+	const home = homedir();
+	const key = `${process.env.CODEX_HOME ?? home}:${thread}:${nonce}`;
 	const prior = cache.get(key);
 	if (prior && Date.now() - prior.at < 15_000) return prior.value;
-	const { text, observedAt } = await transcriptTail(path);
-	const value = codexTurnLog(text, started, Date.parse(observedAt));
+	const path = await codexSessionPath(home, thread);
+	let value: CodexTurnLog | undefined;
+	if (path) {
+		const { text, observedAt } = await transcriptTail(path);
+		value = codexTurnLog(text, started, Date.parse(observedAt));
+	}
 	if (cache.size > 64) cache.clear();
 	cache.set(key, { at: Date.now(), value });
 	return value;
