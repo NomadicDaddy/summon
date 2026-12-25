@@ -37,8 +37,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 - Clicking a file path in a Room message no longer closes the whole Team Window when terminals are
   open.
-- A post that names a teammate, or `@all`, starts one that was resting when the Team Window was last
-  closed. Before, such a teammate could stay off without any message.
+- A post that names a teammate, or your own `@all`, starts one that was resting when the Team Window
+  was last closed. Before, such a teammate could stay off without any message.
 - Loading older Room messages keeps the reader's place in the conversation.
 - The Room no longer briefly warns of missing history after marking a message read on first open.
 - `summon --slot run` releases its slot after a run that starts many short programs. A program that
