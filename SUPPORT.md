@@ -22,7 +22,7 @@ include the Summon version and build fingerprint from the window footer, or the 
 `package.json` version for a source checkout. Include your Bun version from `bun --version`.
 
 summon drives the provider CLIs rather than replacing them. If the problem is inside a session -
-the model's answer, the CLI's own behaviour, authentication to a provider - it belongs with that
+the model's answer, the CLI's own behavior, authentication to a provider - it belongs with that
 CLI's own support, not here. If the problem is that a session did not open, a name did not resume,
 mail did not arrive, or the window misbehaved, that is summon.
 

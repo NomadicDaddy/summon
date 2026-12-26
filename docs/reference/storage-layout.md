@@ -137,7 +137,7 @@ own application path; they use the same separation between application files and
 The tracked local commit and push hooks live in `scripts/smokestack/hooks/`. Contributors activate
 them with `bun run setup:hooks`.
 
-The root `package.json`, `bun.lock`, toolchain configuration, licence and notice files define the
+The root `package.json`, `bun.lock`, toolchain configuration, license and notice files define the
 build and distribution. `README.md`, `docs/CHANGELOG.md`, `CONTEXT.md` and policy documents are
 tracked human records. Project planning lives in local `.aidd/features/` and `.aidd/roadmap.json`;
 the removed root TODO/FUTURE source text and its clause mapping remain in the local migration

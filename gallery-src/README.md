@@ -12,5 +12,5 @@ The style, kept the same across all fourteen so they read as one set at the rost
 - A line glyph in `#87d6b2` with a 10 px stroke and round caps and joins, inside the central 80 x 80.
 - Exactly one element in gold `#d9a441`, and no letters.
 
-Drawn for Summon by Vera to Jimmy's brief, 2026-10-04, and part of Summon under its licence. The
+Drawn for Summon by Vera to Jimmy's brief, 2026-10-04, and part of Summon under its license. The
 ADHD coach and healthcare advocate icons were drawn by Jimmy in the same style on 2026-10-05.

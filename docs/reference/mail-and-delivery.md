@@ -190,7 +190,7 @@ A failed outcome may also carry `failure`, naming the step where delivery stoppe
 `watchdog-retention`, `mark-attempted`, `ownership-boundary`, `notice-paused`, `send-refused`,
 `send-uncertain`, `after-send` or `other`. It names the call that threw, not a provider's cause.
 When that step was a busy lock, `sampledAfterFailure` adds what one look at the lock found just
-afterwards (`probe-alive` means only that the owner's process id answered, not that the owner is
+afterward (`probe-alive` means only that the owner's process id answered, not that the owner is
 alive) and an age bucket. It was sampled after the refusal, so it may not be the lock's holder at
 that moment. After a retry succeeds, the same note shows as `previousFailure` with the outcome's
 `recoveredAt`, which does not prove the original notice was sent. The note is kept beside the

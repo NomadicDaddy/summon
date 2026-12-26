@@ -81,7 +81,7 @@ Stop the teammate before switching. Changing this field clears the previous acco
 from the form. Each account retains its conversation, so switching back restores its saved ID.
 The roster and session header show the directory name, or **Default** for the inherited account,
 with its full path on hover. Before the account, the session header lists the teammate's recorded
-model, reasoning and context capacity (with its exact token count) beside the provider, unlabelled,
+model, reasoning and context capacity (with its exact token count) beside the provider, unlabeled,
 and ends with the working directory. The roster's provider mark shows the same values on hover,
 one per line, and a Shift+click copy carries the same line. Capacity is what the model's window
 can hold, never how full it is; a value the provider has not recorded names its field, such as
@@ -114,7 +114,7 @@ Maintenance field, does not, and neither does switching windows. The pinned
 **Read Provider Usage** performs an on-demand read. Codex uses its installed app-server protocol
 to read shared account allowance/reset windows and estimated session tokens/cost, when supplied.
 It does not start a turn or read conversation messages. Values are timestamped, estimates are
-labelled, and unavailable data is never presented as zero or unlimited. Claude/Grok telemetry is
+labeled, and unavailable data is never presented as zero or unlimited. Claude/Grok telemetry is
 not connected; use their CLI usage displays. Older Codex versions may not support these reads.
 
 **Macros** beside Team Maintenance edits ten persistent slots shared by the bars below agent
@@ -175,10 +175,10 @@ while the session runs; a teammate that is not running shows no Ready line under
 Hover for the full status, expertise and domain. A session that exits during startup names its
 last phase in the tooltip and retained error history. Operator stops retain their stopped state.
 A dot carries the state: green running and idle, a green ring running somewhere other than this
-window, amber reported or observed native busy, grey offline on purpose, and red exited when nobody asked it to.
+window, amber reported or observed native busy, gray offline on purpose, and red exited when nobody asked it to.
 Red is kept for that last one alone, because it is the only state worth interrupting yourself for.
 A purple dot with a halo is a hibernated teammate, its own state; see [Hibernation](sessions-and-communication.md#hibernation).
-The words **Ready** and **Busy** are written in their dot's colour, in the sidebar and beside the
+The words **Ready** and **Busy** are written in their dot's color, in the sidebar and beside the
 name in the session header; the other state words are unchanged.
 A raised hand means the agent needs you.
 An idle teammate that confirmed rest reads **Resting** in the sidebar, header and statusbar when
@@ -207,7 +207,7 @@ separately for each provider; fixture and built-UI checks do not establish it.
 
 For a bounded task, a teammate can request **Head-down** with
 `summon --head-down request "goal" "completion condition" --return-to-normal`. The commitment
-requires returning to Normal when complete, blocked, cancelled, or needing a human decision.
+requires returning to Normal when complete, blocked, canceled, or needing a human decision.
 By default, the operator approves the exact request in the Room or selected teammate controls.
 The optional team setting **Auto-approve new head-down requests** is off by default. When enabled,
 new eligible requests start immediately and are recorded in the Room; earlier pending requests still
@@ -269,7 +269,7 @@ the program has exited, every child it recorded has exited, and Windows reports 
 running in the tree. A child can end too quickly to be recorded, so the settlement says how many
 exits were identified. If Summon cannot verify all three, the lease stays held. The slot commands
 print process counts. The team's slot lease file keeps the full list while the run is active, and
-afterwards only the counts and any process whose exit wasn't verified. Check `summon --slot status`
+afterward only the counts and any process whose exit wasn't verified. Check `summon --slot status`
 before trying again. For work delegated to WSL, Docker, services, scheduled tasks or other outside
 processes, use the manual release procedure above after verifying that all work has stopped.
 
@@ -385,7 +385,7 @@ Board card id (`150e`) or the start of a teammate's name, then press Enter. A me
 Team Room, or in the message preview when it is older than what is loaded. A card opens on the
 Board, scrolled to and unfolded, even when it belongs to another teammate or is archived. A
 teammate is selected as if you had clicked their row. When what you typed could be more than one
-of these, each is listed and labelled; a leading `#` always means a message. Jump matches numbers,
+of these, each is listed and labeled; a leading `#` always means a message. Jump matches numbers,
 ids and names only and never searches message or card text. Escape closes it and returns focus to
 where it was. The window takes the key before a terminal sees it.
 
@@ -577,19 +577,19 @@ attempt. The only way out is to end the Team Window's own process outside Summon
 forced exit with the risks that carries.
 Closing the window requests shutdown of all sessions it started, including their child processes.
 If a stop fails, the window stays open and reports the failure. Sessions already running elsewhere
-are labelled and never adopted, duplicated, or stopped by this window. When a start is skipped
+are labeled and never adopted, duplicated, or stopped by this window. When a start is skipped
 because Summon can't check the process in a teammate's session lock, an error names both, once per
 process, and again when you press Start.
 
 The footer links to the GitHub repository and identifies the version, Git revision, build ID and
 build time. The time uses the viewing machine's local zone; the tooltip keeps the UTC original.
 A `+dirty` revision marks a build containing uncommitted changes.
-Maintenance's **Light theme for this window** checkbox selects warm off-white and grey surfaces.
+Maintenance's **Light theme for this window** checkbox selects warm off-white and gray surfaces.
 The preference belongs to the window's browser profile; dark is the default when it is absent or
-unreadable. Open teammate and operator terminals recolour immediately when it changes. Loading
+unreadable. Open teammate and operator terminals recolor immediately when it changes. Loading
 the theme implementation requires a full Team Window restart; later toggles need no provider
 restart. The native window background can briefly flash dark before the page loads. Terminal
-programs can supply their own colours, so the supplied palette is not a guarantee for every
+programs can supply their own colors, so the supplied palette is not a guarantee for every
 provider's rendered output.
 Under Display, three checkboxes choose what the sidebar shows: domain coverage, the amber
 "Furthest behind" line, and the amber delivery alerts ("Delivered, awaiting read confirmation").

@@ -207,7 +207,7 @@ begin
   if Outcome = 'installed' then
     DependencyReport := DependencyReport + Name + ' ' + ReadHelperValue(Lines, 'version') + ' was installed. '
   else if Outcome = 'cancelled' then
-    DependencyReport := DependencyReport + Name + ' was not installed: the installation was cancelled. '
+    DependencyReport := DependencyReport + Name + ' was not installed: the installation was canceled. '
   else if (Outcome = 'unverified') or (Outcome = 'unfinished') then
     DependencyReport := DependencyReport + Name + ': ' + Detail + ' '
   else

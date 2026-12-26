@@ -17,7 +17,7 @@ const launchLabels: Record<LaunchPhaseView['phase'], string> = {
 };
 const launchEvidence: Record<LaunchPhaseView['evidence'], string> = {
 	'owned-process-spawn': 'The session process has started; waiting for the CLI to show itself.',
-	'claude-mcp-initialized': 'Claude initialised its MCP connection.',
+	'claude-mcp-initialized': 'Claude initialized its MCP connection.',
 	'codex-session-start': 'Codex reported its session start.',
 	'grok-session-metadata': 'Grok wrote fresh session metadata for this launch.',
 	'kilo-owned-session': 'Kilo answered for its own session.',

@@ -376,7 +376,7 @@ export async function restCommand(args: string[]): Promise<void> {
 		assertRestWakeFinished(previous);
 		if (args[0] === 'cancel') {
 			if (previous) await save(name, { ...previous, mode: 'awake', resume: false });
-			return 'Rest confirmation cancelled.';
+			return 'Rest confirmation canceled.';
 		}
 		if (await isHibernated(name)) throw new Error('Hibernation takes precedence over rest.');
 		// Resting is one command: every other reason is checked first, and only then is the

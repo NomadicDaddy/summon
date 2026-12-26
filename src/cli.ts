@@ -264,7 +264,7 @@ async function main(args: string[]): Promise<void> {
 	if (options.claudeMailChannel && record.provider !== 'claude')
 		throw new Error('--claude-mail-channel requires a Claude agent.');
 	if (!existing && !(await confirmRegistration(options.name))) {
-		console.log('Cancelled. No agent created.');
+		console.log('Canceled. No agent created.');
 		return;
 	}
 	const editLock = await acquireSessionLock(slug);

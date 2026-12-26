@@ -137,7 +137,7 @@ test('a provider limit is visible separately from process and turn state', () =>
 test('the tooltip names the observation and never claims a sign-in', () => {
 	const text = launchTooltip(view({ evidence: 'claude-mcp-initialized', phase: 'logging-in' }));
 	expect(text).toContain('Logging in since');
-	expect(text).toContain('Claude initialised its MCP connection.');
+	expect(text).toContain('Claude initialized its MCP connection.');
 	expect(text).toContain('Sign-in is not checked by Summon');
 	expect(text.toLowerCase()).not.toContain('signed in');
 	expect(launchTooltip(view({ evidence: 'mail-readiness', phase: 'startup' }))).toContain(

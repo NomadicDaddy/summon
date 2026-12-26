@@ -65,7 +65,7 @@ test.each(['', '\n', 'n\n', 'quit\n', 'maybe\n'])(
 		const result = await invoke(['bob', '--note', 'Do not save this'], input);
 		expect(result.code).toBe(0);
 		expect(result.stdout).toContain('Create a new agent?');
-		expect(result.stdout).toContain('Cancelled');
+		expect(result.stdout).toContain('Canceled');
 		expect(result.launches).toEqual([]);
 		expect(await readdir(join(root, 'agents'))).toEqual(['AGENTS.md', 'JOIN TEAM.md']);
 	},

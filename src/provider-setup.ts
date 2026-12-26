@@ -84,7 +84,7 @@ const providers: Record<Provider, ProviderSetup> = {
 			delivery:
 				'Live mail through the Summon MCP channel, or mailbox checks at startup and checkpoints, following the team-wide Claude delivery setting.',
 			startup:
-				'The live channel must be initialised and trusted, with confirmation at each start. Checkpoint mode reads notices at startup and checkpoints without that prompt.',
+				'The live channel must be initialized and trusted, with confirmation at each start. Checkpoint mode reads notices at startup and checkpoints without that prompt.',
 			suitedTo:
 				'Pick it when timely new instructions matter; enable the team-wide live delivery setting.',
 		},

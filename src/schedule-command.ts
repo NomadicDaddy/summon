@@ -30,7 +30,7 @@ export async function scheduleCommand(args: string[]): Promise<void> {
 		console.log('Schedule prompt updated. Existing runs are unchanged.');
 	} else if ((action === 'pause' || action === 'resume') && id && args.length === 2) {
 		await enableSchedule(id, action === 'resume');
-		console.log('Schedule updated. Pending runs are not cancelled.');
+		console.log('Schedule updated. Pending runs are not canceled.');
 	} else if (action === 'delete' && id && args.length === 2) {
 		await deleteSchedule(id);
 		console.log('Schedule deleted. Its runs were kept.');

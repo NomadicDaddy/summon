@@ -56,7 +56,7 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   which teammate you are looking at. Only the teammates it concerns are told, and only when it changes.
 - `summon --rest ready` is no longer refused with "Mailbox operation is locked" because the Team
   Window is checking, before a notice, whether that teammate still rests. The check looks for new work
-  without holding the lock, and a rest confirmed or cancelled meanwhile counts.
+  without holding the lock, and a rest confirmed or canceled meanwhile counts.
 - A teammate that isn't started because Summon can't check the process in its session lock no longer
   stays silent. The Team Window shows an error with the teammate and the process ID, and
   `summon <name>` and `summon all` say so instead of calling it already running.

@@ -28,7 +28,7 @@ adding a teammate, the welcome pane offers **Start &lt;name&gt;**. For a registr
 provider conversation, its first launch creates one. Summon notes and mailbox history remain
 available; this does not promise to clear provider memory or project instructions. This guide
 describes saved-conversation resume, not a general fresh-conversation selector. A session running
-elsewhere is labelled and is not adopted or duplicated.
+elsewhere is labeled and is not adopted or duplicated.
 
 Maintenance can set an optional known provider session ID while the teammate is stopped. Use an
 ID you actually know belongs to that provider conversation. Codex fresh launches instead bind
@@ -51,7 +51,7 @@ when applicable and working folder. Capacity describes a model window, not remai
 Missing or stale observations are not a promise of the current native configuration.
 
 **Read Provider Usage** reads Codex account windows and session estimates when its installed CLI
-supplies them. Estimates are labelled; unavailable is not zero or unlimited. Claude and Grok
+supplies them. Estimates are labeled; unavailable is not zero or unlimited. Claude and Grok
 telemetry is not connected, and Kilo usage is unavailable. Use each provider's own displays.
 CLI setup checks versions separately from sign-in and model access.
 

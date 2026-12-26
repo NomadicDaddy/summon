@@ -83,7 +83,7 @@ export async function requestHeadDown(goal: string, completion: string, assuranc
 			const event = await askRoom([
 				'--approval',
 				`Allow ${name} to work head-down on: ${goal}? Completion condition: ${completion}. ` +
-					'I commit to return to Normal when complete, blocked, cancelled, or needing a human decision. ' +
+					'I commit to return to Normal when complete, blocked, canceled, or needing a human decision. ' +
 					'Notifications remain queued. No goal deadline or automatic stop is requested.',
 			]);
 			const state = {

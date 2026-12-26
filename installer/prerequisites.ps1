@@ -407,7 +407,7 @@ function Install-Prerequisite([string]$PrerequisiteId) {
 			$result = @{ outcome = 'installed'; route = 'winget'; code = '0x00000000'; detail = "Installed $($source.winget) with winget." }
 		}
 		elseif ($CancelCodes -contains $code) {
-			return @{ outcome = 'cancelled'; route = 'winget'; code = (Format-Code $process.ExitCode); detail = 'The installation was cancelled; no other source was tried.' }
+			return @{ outcome = 'cancelled'; route = 'winget'; code = (Format-Code $process.ExitCode); detail = 'The installation was canceled; no other source was tried.' }
 		}
 		elseif ($PrerequisiteId -eq 'bun' -and $FallbackCodes -contains $code) {
 			$result = Install-Fallback $PrerequisiteId $source

@@ -33,9 +33,9 @@ yourself. Checked items are installed during setup, after Summon's own files:
   an interrupted copy is cleaned up so it does not occupy the final version folder.
 - Summon finds PowerShell 7 through `PATH` only, so the page counts a `pwsh.exe` as found only when
   it is on the machine or user `PATH`. A copy elsewhere shows as missing.
-- Leaving a box checked accepts that package's licence, which is its winget package agreement, and
+- Leaving a box checked accepts that package's license, which is its winget package agreement, and
   the agreements of winget's community source. The page links all three.
-- A cancelled, declined, blocked, offline, stalled or failed dependency install never stops Summon's
+- A canceled, declined, blocked, offline, stalled or failed dependency install never stops Summon's
   own installation. Every wait is bounded, including each download read, by the dependency step's
   deadline. A version check stopped at its limit gets up to 2 more seconds to exit and release its
   output. Local steps on the verified ZIP (hash, extract, copy, swap) start only before that
@@ -81,7 +81,7 @@ pre-release. Then run `bun run build:installer`. The build records payload hashe
 toolchain and external prerequisite requirements, refuses staged runtimes and checks required
 Electron assets and licenses.
 It writes the installer plus SHA-256 beside its staging directory under
-`dist/installer/`. Dirty builds are explicitly labelled. Installer binaries are unsigned until a
+`dist/installer/`. Dirty builds are explicitly labeled. Installer binaries are unsigned until a
 publisher signing process is configured; a successful build is not clean-host acceptance.
 The normal payload gate retains isolated CLI/help, default-team initialization and headless
 Electron/node-pty load/spawn checks using the build host's external Bun with a restricted child PATH.
@@ -227,7 +227,7 @@ Every message carries a copy control: click copies the message text alone, Shift
 under a header with the message number, the sender, the local date and time, any reply target,
 and for a teammate the session header's line as it reads now (provider, model, reasoning, context
 capacity, Claude account and directory), because the room does not record which model wrote a
-message. The control confirms through its colour and its
+message. The control confirms through its color and its
 accessible name; it shows no visible word.
 Restart the team window and agent sessions after upgrading to load the UI and live receiver.
 

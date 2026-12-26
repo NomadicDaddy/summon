@@ -343,7 +343,7 @@ working directory is gone is reported and skipped so the rest still open, and th
 nonzero for the shortfall.
 
 On Windows, launches join one named Windows Terminal team window per `SUMMON_HOME`. Each agent
-gets a tab labelled with its name and provider; application output cannot replace that label.
+gets a tab labeled with its name and provider; application output cannot replace that label.
 Switching tabs leaves the other agents running. `summon <name> --new-window` opens a separate
 window, and `summon all --new-window` opens one window per agent. `--same-window` runs directly
 in the current terminal and cannot be combined with `--new-window`.
@@ -437,7 +437,7 @@ summon --registration audit jimmy
     - An `applied` line then names the same id.
     - The outcome comes from the write's own report, never from rereading the record.
     - If the write completed, `applied` follows. That holds even when releasing the record lock
-      fails afterwards; the command then fails and says the record changed.
+      fails afterward; the command then fails and says the record changed.
     - If the write failed before replacing the file, `not-applied` follows and the command fails.
     - If the outcome cannot be told, no outcome line is written, the intent stays unresolved, and
       the command says to run `summon --registration audit`.
