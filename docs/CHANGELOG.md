@@ -51,6 +51,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   the folder has changed, or after 30 seconds; listing 20,000 files cost 430 file operations each time.
 - The Team Window no longer makes every running teammate check for news every 2 seconds because it notes
   which teammate you are looking at. Only the teammates it concerns are told, and only when it changes.
+- `summon --rest ready` is no longer refused with "Mailbox operation is locked" because the Team
+  Window is checking, before a notice, whether that teammate still rests. The check looks for new work
+  without holding the lock, and a rest confirmed or cancelled meanwhile counts.
 - After your `@all` or `@offline`, the PM starts first and the others follow side by side. They used to
   start one after another in alphabetical order, each waiting until the window had gathered the state
   of the whole team again; the last of 13 started 91 seconds after the post.

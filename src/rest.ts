@@ -136,13 +136,7 @@ export async function refreshRest(
 	readRoom?: RestRoomRead,
 ): Promise<RestState | undefined> {
 	ownMailbox(name);
-	let started = timing ? performance.now() : 0;
-	const mark = (stage: 'snapshotMs' | 'evidenceMs' | 'recheckMs'): void => {
-		if (!timing) return;
-		const now = performance.now();
-		timing[stage] = Math.round(now - started);
-		started = now;
-	};
+	const started = timing ? performance.now() : 0;
 	// Polling may skip writes, but must observe an existing confirmation lock before state.
 	const held = await optionalText(`${path(name)}.lock`).catch((error: unknown) => {
 		if (['EPERM', 'EBUSY', 'EACCES'].includes(errorCode(error) ?? '')) return 'uncertain';
@@ -151,12 +145,30 @@ export async function refreshRest(
 	if (held === undefined) {
 		const current = await readRest(name);
 		if (!refreshableRest(current)) {
-			mark('snapshotMs');
+			if (timing) timing.snapshotMs = Math.round(performance.now() - started);
 			return current;
 		}
 	}
-	// A short locked snapshot protects against an in-flight confirmation. The expensive evidence
-	// scan then runs outside the lock, so the Window poll cannot starve an explicit command.
+	return checkRest(name, timing, readRoom);
+}
+
+/**
+ * A short locked snapshot protects against an in-flight confirmation. The expensive evidence scan
+ * then runs outside the lock, so no check can starve an explicit command, and a state written
+ * meanwhile wins over what the scan found.
+ */
+async function checkRest(
+	name: string,
+	timing?: RestRefreshTiming,
+	readRoom?: RestRoomRead,
+): Promise<RestState | undefined> {
+	let started = timing ? performance.now() : 0;
+	const mark = (stage: 'snapshotMs' | 'evidenceMs' | 'recheckMs'): void => {
+		if (!timing) return;
+		const now = performance.now();
+		timing[stage] = Math.round(now - started);
+		started = now;
+	};
 	const observed = await lockRestRefresh(name, timing, async () => ({
 		state: await readRest(name),
 		version: await restVersion(name),
@@ -259,13 +271,7 @@ export async function restSuppressed(name: string): Promise<boolean> {
 	ownMailbox(name);
 	try {
 		// Permission to send must serialize with confirmation; a polling snapshot is insufficient.
-		const state = await locked(`${path(name)}.lock`, async () => {
-			const current = await readRest(name);
-			if (!refreshableRest(current)) return current;
-			const next = await refreshedState(name, current);
-			if (next !== current) await save(name, next);
-			return next;
-		});
+		const state = await checkRest(name);
 		return state?.mode === 'ready' || state?.mode === 'stopped';
 	} catch (error: unknown) {
 		// A concurrent confirmation/stop must settle before an automatic notice can proceed.
