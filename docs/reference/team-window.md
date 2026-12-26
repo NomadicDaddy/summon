@@ -286,8 +286,8 @@ summon --slot run <A|B|C> <lease-id> --local-process-tree -- <executable> [args.
 Use this only when all work stays in the local Windows process tree. Summon releases the lease when
 the program has exited, every child it recorded has exited, and Windows reports nothing still
 running in the tree. A child can end too quickly to be recorded, so the settlement says how many
-exits were identified. If Summon cannot verify all three, the lease stays held. The slot commands
-print process counts. While the run is active, the full list is in
+exits were identified. If Summon cannot verify all three, the lease stays held until the check below
+finds nothing of the run left. The slot commands print process counts. While the run is active, the full list is in
 `runtime/slot-runs/<lease-id>.jsonl`; afterward the team's slot lease file keeps only the counts and
 any process whose exit wasn't verified. Check `summon --slot status` before trying again.
 
