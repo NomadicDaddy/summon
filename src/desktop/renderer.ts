@@ -20,7 +20,7 @@ import { memberDetail } from './member-detail.ts';
 import { headerState, memberRow, memberWorkingText, writeStateLabel } from './member-identity.ts';
 import { setupNotepad } from './notepad.ts';
 import { setupNotificationPause } from './notification-pause-control.ts';
-import { renderWelcome, welcomeHasMessage } from './onboarding.ts';
+import { renderWelcome } from './onboarding.ts';
 import { setupOperator } from './operator-pane.ts';
 import { watchPageShift } from './page-shift.ts';
 import { paneSwitch } from './pane-switch.ts';
@@ -238,7 +238,7 @@ function render(value: TeamSnapshot): void {
 	empty.hidden = !!selected && panes.has(selected.slug);
 	renderWelcome(element, selected, addedSlug, noTeammates, addedNote);
 	updateBoard();
-	updatePulse(value, !empty.hidden && !welcomeHasMessage(selected, addedSlug, noTeammates));
+	updatePulse(value);
 	requestAnimationFrame(panes.fitSelected);
 }
 for (const control of [start, element('empty-start')])

@@ -3,23 +3,6 @@ import type { TeamAgent } from './types.ts';
 import { unverifiedTitle } from './hibernation-controls.ts';
 import { leadWithSetup } from './provider-setup-view.ts';
 
-/**
- * Whether the empty panel has something of its own to say about this selection: no teammates yet,
- * a lock that can't be verified, a session running elsewhere, a hibernated teammate, or one just
- * added. Pulse takes the panel's place in every other case.
- */
-export function welcomeHasMessage(
-	selected: TeamAgent | undefined,
-	addedSlug: string,
-	noTeammates: boolean,
-): boolean {
-	return (
-		noTeammates ||
-		['elsewhere', 'unknown', 'hibernated'].includes(selected?.status ?? '') ||
-		(selected?.slug === addedSlug && selected.status === 'offline')
-	);
-}
-
 export function renderWelcome(
 	get: (id: string) => HTMLElement,
 	selected: TeamAgent | undefined,

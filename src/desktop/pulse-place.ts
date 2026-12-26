@@ -1,11 +1,18 @@
 import { element } from './required-element.ts';
 
 const TOOLS = ['board', 'diary', 'repos', 'schedules'];
-const COVERED = [...TOOLS, 'split-work', 'terminals'];
+const COVERED = [
+	...TOOLS,
+	'agent-quick-replies',
+	'head-down-bar',
+	'split-work',
+	'terminals',
+	'toolbar',
+];
 
 export interface PulseCover {
-	/** Every snapshot: who is selected, and whether the empty panel has nothing of its own to say. */
-	update: (selected: string, emptyIsFree: boolean) => void;
+	/** Every snapshot, once the roster is drawn: who is selected, and whether anyone is registered. */
+	update: (selected: string, hasTeammates: boolean) => void;
 	/** Back to what was open, when the operator had asked for Pulse. */
 	escape: () => void;
 	/** Give way to whatever is opened next. */
@@ -13,8 +20,9 @@ export interface PulseCover {
 }
 
 /**
- * When Pulse is on screen: by itself while no session or tool is open, and over anything at the
- * press of its button. What it covers is inert, so Tab never reaches a panel nobody can see.
+ * When Pulse is on screen: by itself while no teammate is selected and no tool is open, and over
+ * anything at the press of its button. What it covers is inert, so Tab never reaches a panel nobody
+ * can see. It shows the whole team, so meanwhile no roster row is marked as the current one.
  */
 export function pulseCover(panel: HTMLElement, changed: (shown: boolean) => void): PulseCover {
 	const toggle = element('pulse-toggle');
@@ -23,12 +31,20 @@ export function pulseCover(panel: HTMLElement, changed: (shown: boolean) => void
 	let selected = '';
 	let free = false;
 	const toolOpen = (id: string): boolean => !element(id).hidden;
+	const markRows = (): void => {
+		for (const row of element('roster').querySelectorAll<HTMLElement>('.member'))
+			row.setAttribute(
+				'aria-current',
+				String(Boolean(panel.hidden) && row.dataset['slug'] === selected),
+			);
+	};
 	const apply = (): void => {
 		const shown = asked ?? (free && !TOOLS.some(toolOpen));
 		if (shown !== Boolean(panel.hidden)) return;
 		panel.hidden = !shown;
 		toggle.setAttribute('aria-pressed', String(shown));
 		for (const id of COVERED) element(id).inert = shown;
+		markRows();
 		changed(shown);
 	};
 	const leave = (): void => {
@@ -51,7 +67,13 @@ export function pulseCover(panel: HTMLElement, changed: (shown: boolean) => void
 			},
 			{ capture: true },
 		);
-		new MutationObserver(leave).observe(element(id), { attributeFilter: ['hidden'] });
+		// The Board writes its hidden attribute on every snapshot, changed or not.
+		let open = toolOpen(id);
+		new MutationObserver(() => {
+			if (open === toolOpen(id)) return;
+			open = !open;
+			leave();
+		}).observe(element(id), { attributeFilter: ['hidden'] });
 	}
 	// Jump asks for a card, and a Board that is open already doesn't change when it does.
 	element('board').addEventListener('board-jump', leave);
@@ -60,11 +82,12 @@ export function pulseCover(panel: HTMLElement, changed: (shown: boolean) => void
 		if (target instanceof Element && target.closest('[data-slug]')) leave();
 	});
 	return {
-		update: (slug, emptyIsFree) => {
+		update: (slug, hasTeammates) => {
 			if (slug !== selected) asked = undefined;
 			selected = slug;
-			free = emptyIsFree;
+			free = !slug && hasTeammates;
 			apply();
+			markRows();
 		},
 		escape: () => {
 			if (!asked) return;

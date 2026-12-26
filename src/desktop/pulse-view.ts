@@ -61,11 +61,11 @@ function buildRing(): HTMLElement {
 
 /**
  * The live picture of the team. It fills the empty panel, or covers whatever is open on request.
- * The returned function takes every snapshot, and whether the empty panel is free for the picture.
+ * The returned function takes every snapshot, once the roster is drawn.
  */
 export function setupPulse(
 	selectMember: (slug: string) => Promise<boolean>,
-): (value: TeamSnapshot, emptyIsFree: boolean) => void {
+): (value: TeamSnapshot) => void {
 	const panel = element('pulse');
 	const ring = buildRing();
 	const legend = activityNode('ul', 'pulse-legend');
@@ -222,9 +222,9 @@ export function setupPulse(
 	// The button that opened the picture still has the keyboard, so Escape works from there too.
 	element('pulse-toggle').addEventListener('keydown', onKey);
 	new ResizeObserver(draw).observe(ring);
-	return (value, emptyIsFree) => {
+	return (value) => {
 		snapshot = value;
-		cover.update(value.selected, emptyIsFree);
+		cover.update(value.selected, value.agents.length > 0);
 		draw();
 	};
 }

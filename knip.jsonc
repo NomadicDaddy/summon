@@ -57,6 +57,7 @@
 		"test/fixtures/owned-command-child.ts",
 		"test/fixtures/page-shift-electron.ts",
 		"test/fixtures/page-shift-renderer.ts",
+		"test/fixtures/pulse-cover-renderer.ts",
 		"test/fixtures/provider-filter-dom.ts",
 		"test/fixtures/provider-filter-electron.ts",
 		"test/fixtures/radio-decoy.ts",

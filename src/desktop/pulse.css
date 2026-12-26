@@ -1,6 +1,6 @@
 /*
- * Pulse lies over the area between the toolbar and the quick replies. It is placed by
- * its neighbors rather than sized into the column, so the terminal below keeps its size.
+ * Pulse lies over everything from the toolbar to the quick replies. It is placed by its neighbors
+ * rather than sized into the column, so the terminal below keeps its size.
  */
 main {
 	position: relative;
@@ -8,18 +8,22 @@ main {
 .toolbar {
 	anchor-name: --main-toolbar;
 }
-#head-down-bar {
-	anchor-name: --main-head-down;
-}
 #terminals {
 	anchor-name: --main-terminals;
+}
+#agent-quick-replies {
+	anchor-name: --main-replies;
+}
+/* The status line's left end is the selected teammate's state. */
+main:has(> #pulse:not([hidden])) :is(#status, #status-elapsed) {
+	visibility: hidden;
 }
 #pulse {
 	position: absolute;
 	z-index: 5;
-	/* The head-down bar asks for a decision, so it stays in sight. Hidden, it has no anchor. */
-	top: anchor(--main-head-down bottom, anchor(--main-toolbar bottom));
-	bottom: anchor(--main-terminals bottom);
+	top: anchor(--main-toolbar top);
+	/* The quick replies are hidden, and no anchor, unless a running session is selected. */
+	bottom: anchor(--main-replies bottom, anchor(--main-terminals bottom));
 	left: 0;
 	right: 0;
 	display: flex;
