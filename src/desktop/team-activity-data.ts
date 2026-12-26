@@ -54,8 +54,14 @@ export async function teamActivity(rangeMs: number, now = Date.now()): Promise<T
 				const record = await loadAgent(slug);
 				const name = record ? memberLabel(record) : slug;
 				const lines = await readActivityHistory(slug, now);
-				const notes = (await readActivityNotes(slug, now)).filter(({ at }) => at >= from);
-				return { slug, name, spans: spansOf(lines, from, now), notes };
+				// Unreadable notes must not take the history away with them.
+				const notes = await readActivityNotes(slug, now).catch(() => []);
+				return {
+					slug,
+					name,
+					spans: spansOf(lines, from, now),
+					notes: notes.filter(({ at }) => at >= from),
+				};
 			} catch (error: unknown) {
 				const problem = readableError(error);
 				return { slug, name: slug, problem, spans: spansOf([], from, now), notes: [] };

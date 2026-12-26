@@ -5,15 +5,15 @@ import { initializeClaudeTurn, observeClaudeTurn } from '../../src/claude-turn-s
 import { Team, type TerminalProcess } from '../../src/desktop/team.ts';
 
 /** A started Claude session, a roster row taken while it was idle, and a way to begin a turn. */
-export async function idleThenBusy() {
-	const h = stopHarness();
+export async function idleThenBusy(beforeTerminate?: (pid: number) => Promise<void>) {
+	const h = stopHarness(beforeTerminate);
 	await h.team.start('alpha');
 	const nonce = h.team.sessions.get('alpha')?.launch.nonce;
 	if (!nonce) throw new Error('Missing launch.');
 	await initializeActivity('alpha', nonce, 'claude');
 	await initializeClaudeTurn('alpha', nonce, 'thread', 'observer');
 	let sequence = 0;
-	const event = (kind: 'attach' | 'idle' | 'start') =>
+	const event = (kind: 'attach' | 'idle' | 'start' | 'compact-start') =>
 		observeClaudeTurn('alpha', nonce, 'observer', {
 			session: 'thread',
 			epoch: 1,
@@ -27,7 +27,13 @@ export async function idleThenBusy() {
 	await event('idle');
 	const stale = (await h.team.snapshot()).agents.find((agent) => agent.slug === 'alpha');
 	if (!stale) throw new Error('Missing alpha.');
-	return { h, nonce, stale, beginTurn: () => event('start') };
+	return {
+		h,
+		nonce,
+		stale,
+		beginTurn: () => event('start'),
+		compact: () => event('compact-start'),
+	};
 }
 
 /** A Team with one fixture process per launch, so a stop can only reach the process it names. */

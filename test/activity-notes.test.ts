@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { tidyActivityHistory } from '../src/activity-history.ts';
@@ -35,6 +35,13 @@ test('a teammate’s row carries the notes of its range, oldest first, and no ot
 	]);
 	expect((await row(2))?.notes).toEqual([{ at: now - HOUR, text: 'You set effort to low' }]);
 	expect((await row(8))?.spans.map(({ state }) => state)).toEqual(['no-record']);
+});
+
+test('notes that cannot be read leave the history as it is', async () => {
+	await writeFile(join(runtimePath('alpha'), 'activity-notes.json'), 'broken');
+	const row = (await teamActivity(HOUR)).find(({ slug }) => slug === 'alpha');
+	expect(row?.problem).toBeUndefined();
+	expect(row?.notes).toEqual([]);
 });
 
 test('expired notes are not shown, and the sweep deletes them from the file', async () => {

@@ -29,8 +29,8 @@ afterEach(async () => {
 });
 
 /** An idle session with an earlier choice, and answers that the test hands out itself. */
-async function idle(during: { save?: () => Promise<void> } = {}) {
-	const { h, nonce, beginTurn } = await idleThenBusy();
+async function idle(beforeTerminate?: () => Promise<void>) {
+	const { h, nonce, beginTurn, compact } = await idleThenBusy(beforeTerminate);
 	await updateAgentRecord('alpha', (record) => {
 		record.launchChoice = { model: 'sonnet' };
 	});
@@ -38,7 +38,7 @@ async function idle(during: { save?: () => Promise<void> } = {}) {
 	let checks = 0;
 	const control = launchChoiceControl(
 		h.team,
-		() => during.save?.() ?? Promise.resolve(),
+		() => Promise.resolve(),
 		() => Bun.sleep(1),
 		() => {
 			checks += 1;
@@ -49,6 +49,7 @@ async function idle(during: { save?: () => Promise<void> } = {}) {
 		h,
 		nonce,
 		beginTurn,
+		compact,
 		control,
 		checks: () => checks,
 		answers: (value: Answer) => {
@@ -202,6 +203,41 @@ test('a start that returns without a session is not called a restart', async () 
 		'alpha stopped but did not start again. Your choice is saved; start alpha to use it.',
 	);
 	expect(await seat.choice()).toEqual(wanted);
+	await seat.h.team.shutdown();
+});
+
+test('a wake-up during the stop is the restart, with the new choice, and gets confirmed', async () => {
+	let wake: Promise<void> | undefined;
+	const seat = await idle(() => {
+		wake ??= seat.h.team.start('alpha', false, 'mention');
+		return Promise.resolve();
+	});
+	const starts: string[] = [];
+	const start = seat.h.team.start.bind(seat.h.team);
+	seat.h.team.start = async (...args) => {
+		await start(...args);
+		starts.push(seat.h.team.sessions.get('alpha')?.agent.status ?? 'none');
+	};
+	seat.answers({ model: 'claude-opus-5-6', effort: 'high' });
+	const result = await seat.control.apply('alpha', seat.nonce, wanted);
+	await wake;
+	expect(result.phase).toBe('waiting');
+	// Our own start came back while the old session was the only one on record.
+	expect(starts).toContain('stopped');
+	await until(async () => (await phaseOf(seat.control)) === 'confirmed');
+	expect(seat.errors()).toEqual([]);
+	await seat.h.team.shutdown();
+});
+
+test('a conversation that is being compacted is left to finish', async () => {
+	const seat = await idle();
+	await seat.compact();
+	const result = await seat.control.apply('alpha', seat.nonce, wanted);
+	expect(result.text).toBe(
+		'Not restarted: alpha is compacting its conversation. Nothing was changed.',
+	);
+	expect(await seat.choice()).toEqual({ model: 'sonnet' });
+	expect(seat.h.terminated).toEqual([]);
 	await seat.h.team.shutdown();
 });
 

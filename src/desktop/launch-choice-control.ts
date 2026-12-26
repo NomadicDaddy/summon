@@ -5,6 +5,7 @@ import type { LaunchChoiceResult, LaunchChoiceView } from './launch-choice-types
 import type { Team } from './team.ts';
 
 import { addActivityNote } from '../activity-notes.ts';
+import { claudeTurn } from '../claude-turn-state.ts';
 import { restoreLaunchChoice, saveLaunchChoice } from '../launch-choice-store.ts';
 import { answerText, choiceText } from '../launch-choice-text.ts';
 import {
@@ -25,6 +26,9 @@ type Session = NonNullable<ReturnType<Team['sessions']['get']>>;
 type Outcome = Omit<LaunchChoiceResult, 'at'>;
 
 const ANSWER_CHECK_MS = 3000;
+/** Ten seconds in all for a session that another start has already begun. */
+const START_CHECK_MS = 250;
+const START_CHECKS = 40;
 
 /** Everything that a stop would destroy, read from the session itself. */
 async function blockedReason(name: string, session: Session): Promise<string | undefined> {
@@ -38,6 +42,8 @@ async function blockedReason(name: string, session: Session): Promise<string | u
 	if (held) return `${name} holds slot ${held.slot}.`;
 	const turn = await providerTurn(provider, slug, nonce, { missingIsUnknown: true });
 	if (turn === 'busy') return `${name} is in the middle of a turn.`;
+	if (provider === 'claude' && (await claudeTurn(slug, nonce))?.compactions)
+		return `${name} is compacting its conversation.`;
 	return turn ? `Summon can’t tell whether ${name} is in the middle of a turn.` : undefined;
 }
 
@@ -148,7 +154,10 @@ export function launchChoiceControl(
 		} catch (error: unknown) {
 			problem = ` ${readableError(error)}`;
 		}
-		// A start can return without starting anything, and a wake-up can have been quicker.
+		// A wake-up during the stop has reserved the start: ours then returns at once, before that
+		// session exists. A start can also return without starting anything.
+		for (let check = 0; !problem && !running(slug) && check < START_CHECKS; check += 1)
+			await wait(START_CHECK_MS);
 		const next = running(slug);
 		if (!next || next === session)
 			return report(slug, {
