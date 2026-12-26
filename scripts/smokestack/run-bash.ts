@@ -28,9 +28,14 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { argv, env, exit, platform } from 'node:process';
 
+import { requireExecutable, resolveExecutable } from '../../src/executable.ts';
+
 // .../Git/mingw64/libexec/git-core -> .../Git/bin/bash.exe
 function bashBesideGit(): string | undefined {
-	const located = spawnSync('git', ['--exec-path'], { encoding: 'utf8', windowsHide: true });
+	// Summon starts programs only from absolute PATH entries, never from the working folder.
+	const git = resolveExecutable('git');
+	if (!git) return undefined;
+	const located = spawnSync(git, ['--exec-path'], { encoding: 'utf8', windowsHide: true });
 	if (located.status !== 0) return undefined;
 
 	let directory = path.resolve(located.stdout.trim());
@@ -57,7 +62,7 @@ function installedGitBash(): string | undefined {
 }
 
 function resolveBash(): string {
-	if (platform !== 'win32') return 'bash';
+	if (platform !== 'win32') return requireExecutable('bash');
 
 	const found = bashBesideGit() ?? installedGitBash();
 	if (found !== undefined) return found;

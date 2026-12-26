@@ -19,7 +19,7 @@ for (const command of [
 	['git', 'config', '--local', 'core.hooksPath', 'scripts/smokestack/hooks'],
 	[
 		process.execPath,
-		resolve(root, 'scripts/run-bash.ts'),
+		resolve(root, 'scripts/smokestack/run-bash.ts'),
 		'scripts/smokestack/hooks/leak-guard-setup.sh',
 	],
 ]) {

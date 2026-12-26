@@ -12,7 +12,7 @@ test('explicit hook setup rejects non-checkouts and parent repositories, then co
 		for (const file of [
 			'src/executable.ts',
 			'scripts/setup-hooks.ts',
-			'scripts/run-bash.ts',
+			'scripts/smokestack/run-bash.ts',
 			'scripts/smokestack/hooks/leak-guard-setup.sh',
 		])
 			await copyFile(resolve(file), join(root, file));
