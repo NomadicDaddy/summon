@@ -168,6 +168,15 @@ export function talksWith(
 	return [...counts.values()].sort((a, b) => b.posts - a.posts);
 }
 
+/** A running clock from 00:00, with the hours in front once there are any. */
+export function clockText(since: number, now: number): string {
+	const seconds = Math.floor(Math.max(0, now - since) / 1000);
+	const pad = (value: number): string => String(value).padStart(2, '0');
+	const hours = Math.floor(seconds / 3600);
+	const rest = `${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)}`;
+	return hours ? `${hours}:${rest}` : rest;
+}
+
 /** "just now", "14m", "3h" or "2d", short enough for a chip. */
 export function ageText(since: number, now: number): string {
 	const minutes = Math.floor(Math.max(0, now - since) / 60_000);

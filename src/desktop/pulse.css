@@ -74,6 +74,9 @@ main:has(> #pulse:not([hidden])) :is(#status, #status-elapsed) {
 	color: var(--text);
 	font: inherit;
 }
+.pulse-clock {
+	font-variant-numeric: tabular-nums;
+}
 .pulse-first {
 	min-width: 0;
 	overflow: hidden;

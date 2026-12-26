@@ -4,7 +4,13 @@ import type { PulseLink } from '../src/desktop/pulse-types.ts';
 import type { TeamAgent } from '../src/desktop/types.ts';
 import type { HeadDownView } from '../src/head-down-model.ts';
 
-import { ageText, pulseSeat, pulseWaiting, talksWith } from '../src/desktop/pulse-data.ts';
+import {
+	ageText,
+	clockText,
+	pulseSeat,
+	pulseWaiting,
+	talksWith,
+} from '../src/desktop/pulse-data.ts';
 
 const now = Date.parse('2026-12-25T18:00:00Z');
 const minute = 60_000;
@@ -130,6 +136,14 @@ test('who a teammate talks to counts both directions, but not a reply to oneself
 		{ party: operator, posts: 1 },
 	]);
 	expect(talksWith('edgar', links)).toEqual([]);
+});
+
+test('a held slot counts like a clock from its first second', () => {
+	const clocks = [0, 7, 60, 34 * 60 + 5, 3600, 10 * 3600 + 62].map((seconds) =>
+		clockText(now - seconds * 1000, now),
+	);
+	expect(clocks).toEqual(['00:00', '00:07', '01:00', '34:05', '1:00:00', '10:01:02']);
+	expect(clockText(now + minute, now)).toBe('00:00');
 });
 
 test('ages are short', () => {

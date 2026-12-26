@@ -1,12 +1,14 @@
 import type { PulseWaiting } from './pulse-data.ts';
 import type { PulseReading } from './pulse-types.ts';
 
-import { ageText } from './pulse-data.ts';
+import { ageText, clockText } from './pulse-data.ts';
 import { activityNode } from './team-activity-timeline.ts';
 
 interface PulseTop {
 	root: HTMLElement;
 	draw: (reading: PulseReading, waiting: readonly PulseWaiting[], facts: TopFacts) => void;
+	/** Counts the held slots on between two readings. */
+	tick: (now: number) => void;
 }
 interface TopFacts {
 	nameOf: (slug: string) => string;
@@ -46,20 +48,26 @@ export function pulseTop(open: (item: PulseWaiting) => void): PulseTop {
 		open(item);
 	});
 	let drawnRest = '';
+	let clocks: { since: number; text: HTMLElement }[] = [];
+	const tick = (now: number): void => {
+		for (const { since, text } of clocks) text.textContent = clockText(since, now);
+	};
 	return {
 		root,
+		tick,
 		draw: (reading, waiting, { nameOf, now }) => {
 			items = waiting;
+			clocks = [];
 			slots.replaceChildren(
 				...reading.slots.map(({ since, slot, slug }) => {
 					const chip = activityNode('span', 'pulse-chip');
-					chip.append(
-						activityNode('b', '', `Slot ${slot}`),
-						` ${nameOf(slug)} ${ageText(since, now)}`,
-					);
+					const text = activityNode('span', 'pulse-clock');
+					clocks.push({ since, text });
+					chip.append(activityNode('b', '', `Slot ${slot}`), ` ${nameOf(slug)} `, text);
 					return chip;
 				}),
 			);
+			tick(now);
 			if (reading.slotProblem) {
 				const chip = activityNode('span', 'pulse-chip', 'Slots unavailable');
 				chip.title = reading.slotProblem;

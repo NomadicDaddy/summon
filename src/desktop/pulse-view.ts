@@ -85,6 +85,7 @@ export function setupPulse(
 	let history: TeamActivityRow[] | string = READING;
 	let shownSeat: string | undefined;
 	let timer: number | undefined;
+	let clock: number | undefined;
 	let busy = false;
 	let motion: PulseMotion = 'system';
 	const system = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -188,6 +189,7 @@ export function setupPulse(
 	};
 	const cover = pulseCover(panel, (shown) => {
 		window.clearInterval(timer);
+		window.clearInterval(clock);
 		if (!shown) {
 			shownSeat = undefined;
 			card.root.hidden = true;
@@ -197,6 +199,7 @@ export function setupPulse(
 		draw();
 		void load();
 		timer = window.setInterval(() => void load(), REFRESH_MS);
+		clock = window.setInterval(() => top.tick(Date.now()), 1000);
 	});
 
 	panel.append(top.root, problem, stage, legend);

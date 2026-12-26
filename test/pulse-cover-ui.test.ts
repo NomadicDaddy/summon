@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 import { measureBoardUi } from './fixtures/board-ui-harness.ts';
 
-test('an open Pulse stays through team activity, shows nobody as selected, and follows Ctrl+P', async () => {
+test('an open Pulse stays through team activity, shows nobody as selected, counts a held slot, and follows Ctrl+P', async () => {
 	const size = { height: 900, room: false, width: 1440 };
 	const [seen] = await measureBoardUi('pulse-cover-renderer', 'PULSE_COVER', [size]);
 	const session = { covers: false, current: 'carl', pulse: false, status: 'visible' };
@@ -25,5 +25,6 @@ test('an open Pulse stays through team activity, shows nobody as selected, and f
 		nobody: true,
 		noTeammates: false,
 		session,
+		slot: true,
 	});
 }, 65000);

@@ -8,9 +8,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 - Pulse, a live picture of the team, fills the Team Window while nobody is selected and no tool is
   open, and its button or Ctrl+P opens it over anything else. It shows each teammate's state, unread
-  mail and head-down, who answers whom in the Room, who holds a test slot and what waits on you. A
-  question leaves that list when you answer it or name its number in a post. Select a teammate for
-  their details. Team settings can turn its movement off.
+  mail and head-down, who answers whom in the Room, who holds a test slot and for how long, and what
+  waits on you. A question leaves that list when you answer it or name its number in a post. Select
+  a teammate for their details. Team settings can turn its movement off.
 - Right-click a Claude or Codex teammate and choose Model and Effort… to change either one. Summon
   restarts that teammate with the same conversation, then says which model answered. The choice
   holds for later starts and leaves your own Claude and Codex defaults alone.

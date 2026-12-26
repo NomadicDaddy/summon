@@ -10,8 +10,9 @@ import { element } from '../../src/desktop/required-element.ts';
  * The Board is the real one: closed, it still writes its hidden attribute each time.
  */
 const never = new Promise<never>(() => undefined);
+const slots = [{ since: Date.now(), slot: 'C', slug: 'carl' }];
 const team = {
-	pulse: () => Promise.resolve({ links: [], questions: [], slots: [] }),
+	pulse: () => Promise.resolve({ links: [], questions: [], slots }),
 	settings: () => Promise.resolve({}),
 };
 Object.defineProperty(window, 'team', { value: team });
@@ -53,6 +54,22 @@ function seen() {
 	};
 }
 
+/**
+ * Whether the held slot reads as a clock and counts by single seconds. A reading comes only every
+ * two seconds, so a step of one shows that the clock runs between them.
+ */
+async function slotCounts(): Promise<boolean> {
+	let before = Number.NaN;
+	for (let look = 0; look < 60; look++) {
+		const text = document.querySelector('.pulse-slots')?.textContent ?? '';
+		const seconds = Number(/^Slot C Carl 00:(\d\d)$/.exec(text)?.[1]);
+		if (seconds === before + 1) return true;
+		before = seconds;
+		await settled();
+	}
+	return false;
+}
+
 /** Ctrl+P, pressed where the keyboard is. */
 function pressKey(): void {
 	const press = { bubbles: true, cancelable: true, code: 'KeyP', ctrlKey: true };
@@ -73,6 +90,7 @@ async function measure(): Promise<void> {
 	element('pulse-toggle').click();
 	const asked = seen();
 	const afterActivity = await snapshot('carl');
+	const slot = await slotCounts();
 	element('board-toggle').click();
 	await settled();
 	const board = seen().pulse;
@@ -94,6 +112,6 @@ async function measure(): Promise<void> {
 	const keyFromMessage = pressTwice(message);
 	const nobody = (await snapshot('')).pulse;
 	const noTeammates = (await snapshot('', [])).pulse;
-	document.title = `PULSE_COVER ${JSON.stringify({ afterActivity, asked, back, board, height: innerHeight, keyFromCard, keyFromMessage, keyFromSession, nobody, noTeammates, session, width: innerWidth })}`;
+	document.title = `PULSE_COVER ${JSON.stringify({ afterActivity, asked, back, board, height: innerHeight, keyFromCard, keyFromMessage, keyFromSession, nobody, noTeammates, session, slot, width: innerWidth })}`;
 }
 void measure();
