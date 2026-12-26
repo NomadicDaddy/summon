@@ -51,6 +51,7 @@
 		"test/fixtures/grok-compaction-command.ts",
 		"test/fixtures/grok-hook-owner.ts",
 		"test/fixtures/high-integrity.ts",
+		"test/fixtures/launch-choice-renderer.ts",
 		"test/fixtures/lock-counter.ts",
 		"test/fixtures/maintenance-busy-renderer.ts",
 		"test/fixtures/old-build-delivery.ts",

@@ -5,7 +5,7 @@ import { canPauseNotifications, isHeadsDown } from './head-down-row.ts';
 import { STOP_UNVERIFIED, STOP_UNVERIFIED_TITLE } from './stop-unverified-view.ts';
 
 export interface TeammateMenuAction {
-	id: 'start' | 'stop' | 'hibernate' | 'pause' | 'delegate';
+	id: 'start' | 'stop' | 'hibernate' | 'pause' | 'delegate' | 'model';
 	label: string;
 	disabled?: boolean;
 	checked?: boolean;
@@ -60,6 +60,9 @@ export function teammateMenuActions(
 		label: DELEGATE_LABEL,
 		checked: agent.canManageHeadDown ?? false,
 	});
+	// Kilo has its own model field in the profile, and Grok offers no choice at a start.
+	if (agent.provider === 'claude' || agent.provider === 'codex')
+		items.push({ id: 'model', label: 'Model and Effort…' });
 	if (agent.ownedSession)
 		items.push({
 			id: 'stop',

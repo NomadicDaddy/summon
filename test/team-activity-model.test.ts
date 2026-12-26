@@ -10,6 +10,7 @@ import {
 	clipSpans,
 	durationText,
 	EIGHT_HOURS,
+	inTimeOrder,
 	percentText,
 	rowLabel,
 	spanLabel,
@@ -89,6 +90,24 @@ test('rows sort by busy share, then name, or by name alone', () => {
 		visibleRows(rows, start, sort).map(({ name }) => name);
 	expect(names('busy')).toEqual(['Dov', 'Bram', 'Cleo']);
 	expect(names('name')).toEqual(['Bram', 'Cleo', 'Dov']);
+});
+
+test('a change keeps its place between the spans, and one before the range is left out', () => {
+	const early = { at: start + 10 * minute, text: 'You set effort to low' };
+	const late = { at: start + 90 * minute, text: 'You set effort to high' };
+	const row = {
+		slug: 'c',
+		name: 'Cleo',
+		spans: spans(['ready', 60], ['busy', 60]),
+		notes: [early, late],
+	};
+	expect(inTimeOrder(row).map((entry) => ('at' in entry ? entry.text : entry.state))).toEqual([
+		'ready',
+		early.text,
+		'busy',
+		late.text,
+	]);
+	expect(visibleRows([row], start + hour, 'name')[0]?.notes).toEqual([late]);
 });
 
 test('wide spans are drawn exactly and narrow ones share one mark per pixel column', () => {

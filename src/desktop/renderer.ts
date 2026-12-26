@@ -12,6 +12,7 @@ import { focusedHeadDown, headDownRosterRow, restoreHeadDownFocus } from './head
 import { canPauseNotifications, isHeadsDown } from './head-down-row.ts';
 import { setupHibernationControls, toggleHibernation } from './hibernation-controls.ts';
 import { keepScroll } from './keep-scroll.ts';
+import { setupLaunchChoiceDialog } from './launch-choice-dialog.ts';
 import { connectingSince, markElapsed, startElapsedTicker } from './launch-elapsed.ts';
 import { setupMacroBar } from './macro-bar.ts';
 import { setupMacros } from './macros.ts';
@@ -89,6 +90,7 @@ const updateBoard = setupBoardToggle(
 let snapshot: TeamSnapshot = { agents: [], selected: '' };
 const sessionActions = teammateSessionActions(action, () => render(snapshot));
 const { stopNotes } = sessionActions;
+const openLaunchChoice = setupLaunchChoiceDialog(roster);
 const teammateMenu = setupTeammateMenu(
 	roster,
 	() => snapshot,
@@ -110,6 +112,9 @@ const teammateMenu = setupTeammateMenu(
 				break;
 			case 'delegate':
 				toggleHeadDownDelegation(agent, headDownError);
+				break;
+			case 'model':
+				openLaunchChoice(agent);
 				break;
 		}
 	},

@@ -11,6 +11,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   mail and head-down, who answers whom in the Room, who holds a test slot and what waits on you. A
   question leaves that list when you answer it or name its number in a post. Select a teammate for
   their details. Team settings can turn its movement off.
+- Right-click a Claude or Codex teammate and choose Model and Effort… to change either one. Summon
+  restarts that teammate with the same conversation, then says which model answered. The choice
+  holds for later starts and leaves your own Claude and Codex defaults alone.
 - Team activity, a new view in the Team Window, shows what each teammate's state was over the last
   hour, 8 hours, 24 hours or 7 days, with the share of the time each was busy. Open a teammate for
   every span and what they were working on, or switch to a table. Summon keeps these states for

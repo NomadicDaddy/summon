@@ -76,7 +76,7 @@ export function checkTeammateMenu(): number {
 	key(item('hibernate') ?? row, 'End');
 	assert(document.activeElement === item('stop'), 'End focuses Stop Session');
 	key(item('stop') ?? row, 'ArrowUp');
-	assert(document.activeElement === item('delegate'), 'ArrowUp skips the separator');
+	assert(document.activeElement === item('model'), 'ArrowUp skips the separator');
 	state = { ...state, agents: [alpha, { ...beta, canManageHeadDown: true }] };
 	menu.refresh();
 	assert(

@@ -17,7 +17,10 @@ test('offers session actions according to the clicked teammate, including unveri
 		'Summon',
 		'Hibernate',
 		'Can Approve Heads-down',
+		'Model and Effort…',
 	]);
+	const kilo = teammateMenuActions({ ...member, provider: 'kilo' }, false, undefined);
+	expect(kilo.map(({ id }) => id)).toEqual(['start', 'hibernate', 'delegate']);
 	expect(teammateMenuActions({ ...member, status: 'stopped' }, false, undefined)[0]?.label).toBe(
 		'Resume',
 	);
@@ -31,7 +34,13 @@ test('offers session actions according to the clicked teammate, including unveri
 		stopUnverified: true,
 	} as const;
 	const actions = teammateMenuActions(running, false, undefined);
-	expect(actions.map(({ id }) => id)).toEqual(['hibernate', 'pause', 'delegate', 'stop']);
+	expect(actions.map(({ id }) => id)).toEqual([
+		'hibernate',
+		'pause',
+		'delegate',
+		'model',
+		'stop',
+	]);
 	expect(actions.at(-1)).toMatchObject({
 		id: 'stop',
 		label: 'Stop unverified',
@@ -64,5 +73,6 @@ test('an unselected teammate never inherits the selected conversation hold', () 
 	expect(teammateMenuActions(elsewhere, false, pause).map(({ id }) => id)).toEqual([
 		'hibernate',
 		'delegate',
+		'model',
 	]);
 });

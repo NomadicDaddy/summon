@@ -1,3 +1,4 @@
+import type { ActivityNote } from '../activity-notes.ts';
 import type {
 	TeamActivityRow,
 	TeamActivitySpan,
@@ -151,6 +152,16 @@ export interface VisibleRow extends TeamActivityRow {
 	totals: ActivityTotals;
 }
 
+/** The spans and the operator's changes in one order, oldest first. */
+export function inTimeOrder({
+	spans,
+	notes,
+}: Pick<TeamActivityRow, 'notes' | 'spans'>): (ActivityNote | TeamActivitySpan)[] {
+	const start = (entry: ActivityNote | TeamActivitySpan): number =>
+		'at' in entry ? entry.at : entry.from;
+	return [...spans, ...notes].sort((a, b) => start(a) - start(b));
+}
+
 export function visibleRows(
 	rows: TeamActivityRow[],
 	from: number,
@@ -162,7 +173,8 @@ export function visibleRows(
 		// An unreadable history says why wherever a span shows its text.
 		const spans =
 			problem === undefined ? clipped : clipped.map((span) => ({ ...span, text: problem }));
-		return { ...row, spans, totals: activityTotals(spans) };
+		const notes = row.notes.filter(({ at }) => at >= from);
+		return { ...row, spans, notes, totals: activityTotals(spans) };
 	});
 	return visible.sort(
 		(a, b) =>

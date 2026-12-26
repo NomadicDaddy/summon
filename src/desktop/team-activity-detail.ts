@@ -1,3 +1,4 @@
+import type { ActivityNote } from '../activity-notes.ts';
 import type { VisibleRow } from './team-activity-model.ts';
 import type { ActivityFrame } from './team-activity-timeline.ts';
 import type { TeamActivitySpan } from './team-activity-types.ts';
@@ -5,6 +6,7 @@ import type { TeamActivitySpan } from './team-activity-types.ts';
 import {
 	ACTIVITY_STATES,
 	durationText,
+	inTimeOrder,
 	percentText,
 	rangePhrase,
 	STATE_NAMES,
@@ -12,7 +14,7 @@ import {
 } from './team-activity-model.ts';
 import { activityNode, axis, legend, shareBar, swatch, track } from './team-activity-timeline.ts';
 
-const count = (total: number): string => (total === 1 ? '1 span' : `${total} spans`);
+const count = (total: number, one: string): string => `${total} ${one}${total === 1 ? '' : 's'}`;
 
 function endText(span: TeamActivitySpan, frame: ActivityFrame, date = frame.range.date): string {
 	return span.open ? 'now' : timeText(span.to, date);
@@ -48,6 +50,19 @@ function spanItem(span: TeamActivitySpan, frame: ActivityFrame): HTMLElement {
 	return item;
 }
 
+/** Something the operator set. It has a time and no length, so it is only in the lists. */
+function noteItem({ at, text }: ActivityNote, frame: ActivityFrame): HTMLElement {
+	const item = document.createElement('li');
+	item.append(
+		activityNode('span', ''),
+		activityNode('span', 'activity-span-state', 'Change'),
+		activityNode('span', 'activity-span-times', timeText(at, frame.range.date)),
+		activityNode('span', 'activity-span-length'),
+		activityNode('span', 'activity-span-text', text),
+	);
+	return item;
+}
+
 /** One teammate: the same bar, larger, and every exact span in words. */
 export function teammateDetail(
 	row: VisibleRow,
@@ -72,18 +87,22 @@ export function teammateDetail(
 	const bar = activityNode('div', 'activity-detail-bar');
 	bar.append(axis(frame), track(row.spans, frame, width));
 	const spans = activityNode('ul', 'activity-spans');
-	spans.append(...row.spans.toReversed().map((span) => spanItem(span, frame)));
+	spans.append(
+		...inTimeOrder(row)
+			.toReversed()
+			.map((entry) => ('at' in entry ? noteItem(entry, frame) : spanItem(entry, frame))),
+	);
+	const counts = [
+		count(row.spans.length, 'span'),
+		...(row.notes.length ? [count(row.notes.length, 'change')] : []),
+	];
 	node.append(
 		button,
 		title,
 		bar,
 		shareBar(row.totals),
 		legend(),
-		activityNode(
-			'h3',
-			'activity-detail-list',
-			`Activity, newest first, ${count(row.spans.length)}`,
-		),
+		activityNode('h3', 'activity-detail-list', `Activity, newest first, ${counts.join(', ')}`),
 		spans,
 	);
 	return node;
@@ -95,9 +114,9 @@ const COLUMNS = ['Teammate', 'State', 'Start', 'End', 'Duration', 'Working on'];
 export function activityTable(rows: VisibleRow[], frame: ActivityFrame): HTMLElement {
 	const table = activityNode('table', 'activity-table');
 	const date = frame.range.date === 'day' ? 'day' : 'weekday';
-	const total = rows.reduce((sum, row) => sum + row.spans.length, 0);
+	const total = rows.reduce((sum, row) => sum + row.spans.length + row.notes.length, 0);
 	const caption = document.createElement('caption');
-	caption.textContent = `Activity spans, ${rangePhrase(frame.range)}. ${total} ${total === 1 ? 'row' : 'rows'}.`;
+	caption.textContent = `Activity spans, ${rangePhrase(frame.range)}. ${count(total, 'row')}.`;
 	const head = document.createElement('thead');
 	const names = document.createElement('tr');
 	for (const column of COLUMNS) {
@@ -108,21 +127,26 @@ export function activityTable(rows: VisibleRow[], frame: ActivityFrame): HTMLEle
 	head.append(names);
 	const body = document.createElement('tbody');
 	for (const row of rows)
-		for (const span of row.spans) {
+		for (const entry of inTimeOrder(row)) {
 			const line = document.createElement('tr');
 			const name = activityNode('th', '', row.name);
 			name.scope = 'row';
+			body.append(line);
+			if ('at' in entry) {
+				const cells = ['Change', timeText(entry.at, date), '', '', entry.text];
+				line.append(name, ...cells.map((text) => activityNode('td', '', text)));
+				continue;
+			}
 			const state = document.createElement('td');
-			state.append(swatch(span.state), STATE_NAMES[span.state]);
+			state.append(swatch(entry.state), STATE_NAMES[entry.state]);
 			line.append(
 				name,
 				state,
-				activityNode('td', '', timeText(span.from, date)),
-				activityNode('td', '', endText(span, frame, date)),
-				activityNode('td', '', durationText(span.to - span.from)),
-				activityNode('td', '', span.text ?? ''),
+				activityNode('td', '', timeText(entry.from, date)),
+				activityNode('td', '', endText(entry, frame, date)),
+				activityNode('td', '', durationText(entry.to - entry.from)),
+				activityNode('td', '', entry.text ?? ''),
 			);
-			body.append(line);
 		}
 	table.append(caption, head, body);
 	return table;

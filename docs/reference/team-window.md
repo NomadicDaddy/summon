@@ -215,6 +215,22 @@ need an answer. Turning it off leaves active goals in place. **Can Approve Heads
 manual approval and management (including steer and end) for head-down only; it grants neither
 mail-hold approval nor general authority. Agents cannot approve their own requests.
 
+Right-click a Claude or Codex teammate and choose **Model and Effort…** to set the model they use and
+the effort it puts into an answer. The dialog shows both as Summon last read them. **Restart with these**
+stops the session and starts it again with the same conversation; for a teammate who isn't running
+here, the button is **Save for the next start**. The choice then holds for every later start. Not set
+means that Summon passes nothing: a continued conversation keeps its last model, and Claude takes the
+effort from your own settings. Your saved Claude and Codex defaults never change.
+
+A restart has to wait while the teammate is in a turn, compacts their conversation or holds a test
+slot, while unsent text is in their terminal, and when Summon can't tell; the dialog says which. After
+the restart it waits for the first answer and then says Confirmed, or names the model that answered
+instead. While it waits, or when the change failed, **Restart with the previous settings** takes the
+change back; once it is confirmed, choose the old values again. You can close the dialog meanwhile: a
+failure also shows in the Team Window's error line. The models for Claude are its short names, which
+follow the newest version; those for Codex come from the list Codex keeps on this PC. Kilo has its
+model in the profile.
+
 Active head-down queues automatic room, Telegram and mail notices, schedules and idle nudges.
 The current request's approval or decline gets one separate response, so a teammate waiting for
 permission can learn the decision. Human pauses, hibernation, provider busy turns, unsent drafts
@@ -481,7 +497,8 @@ that can't be read shows as No record too, with the reason in its tooltip. The p
 the recorded time, and the line says so when some of it is missing.
 
 Hover a part of a bar for its times and what the teammate was working on. Parts too narrow to see
-are drawn together; the teammate's own page and the table view list every one. Now keeps the right
+are drawn together; the teammate's own page and the table view list every one. A line named Change is
+a model or effort you set for that teammate. Now keeps the right
 edge on the current time, and turning it off holds the picture still. From the keyboard, Up and Down
 change the teammate, Left and Right move along the bar, and Enter opens the teammate's page. Back to
 team returns from there; Esc closes the whole view.
