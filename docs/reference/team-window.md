@@ -82,7 +82,7 @@ for `CLAUDE_CONFIG_DIR`. Leave it blank for the account inherited by Summon. Sig
 directory manually in Claude first; Summon does not copy credentials or log in for you.
 Stop the teammate before switching. Changing this field clears the previous account's session ID
 from the form. Each account retains its conversation, so switching back restores its saved ID.
-The roster and session header show the directory name, or **Default** for the inherited account,
+The session header shows the directory name, or **Default** for the inherited account; the roster names an account only when you chose one for the teammate,
 with its full path on hover. Before the account, the session header lists the teammate's recorded
 model, reasoning and context capacity (with its exact token count) beside the provider, unlabeled,
 and ends with the working directory. The roster's provider mark shows the same values on hover,
