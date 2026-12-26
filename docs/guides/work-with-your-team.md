@@ -25,9 +25,10 @@ the teammate has finished every unresolved request.
 
 Each teammate's message has two buttons:
 
-- **Thumbs-up** posts 👍 as your reply to that message, and the button stays lit. Teammates read it
-  as your yes to what that message proposes, so press it only when you mean that. It covers nothing
-  else, and it can't be taken back; if you change your mind, reply and say so.
+- **Thumbs-up** posts 👍 as your reply to that message, and the button stays lit. A teammate will
+  usually take it for a yes to what the message proposes, so press it only when you mean that. To be
+  sure what it covers, say so in your team rules. It can't be taken back; if you change your mind,
+  reply and say so.
 - **?** asks that teammate to explain the message again in simpler words, with an example.
 
 A question with its own buttons is answered there, and its answer is recorded with the question.

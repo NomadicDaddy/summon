@@ -22,8 +22,8 @@ Summon's team data lives under your selected summon home, normally `~/.summon/te
 - **Work and runtime records** - schedules and outcomes, published claims, session bindings,
   checkpoint cursors, delivery diagnostics and observed provider metadata. Runtime data includes
   durable records, not just temporary files.
-- **Activity history** - when each teammate was ready, busy or waiting for you, and what it said it was
-  working on. Summon deletes these entries after seven days.
+- **Activity history** - when each teammate was ready, busy, resting, offline or waiting for you, and what
+  it said it was working on. Summon deletes these entries after seven days.
 
 The [storage reference](docs/reference/storage-layout.md) describes these locations and their
 preservation requirements. Provider credentials and conversation history have separate locations.
