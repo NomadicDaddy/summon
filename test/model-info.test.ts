@@ -93,6 +93,19 @@ test('Claude finds an exact resumed session in its original project after cwd ch
 	expect(await readProviderModel(record, root)).toBeUndefined();
 });
 
+test('Claude’s newest answer counts near the end and far from it', async () => {
+	const record = newRecord('probe', 'D:\\project', 'claude');
+	rememberSession(record, 'claude-id');
+	const path = join(root, '.claude', 'projects', 'D--project', 'claude-id.jsonl');
+	const answer = (model: string) =>
+		JSON.stringify({ type: 'assistant', sessionId: 'claude-id', message: { model } });
+	const filler = JSON.stringify({ type: 'user', text: 'x'.repeat(300 * 1024) });
+	await write(path, [answer('older'), filler].join('\n'));
+	expect((await readProviderModel(record, root))?.model).toBe('older');
+	await write(path, [answer('older'), filler, answer('newer')].join('\n'));
+	expect((await readProviderModel(record, root))?.model).toBe('newer');
+});
+
 test('Codex newest turn wins; persisted observation survives stale profile saves and session changes hide cache', async () => {
 	const record = newRecord('probe', root, 'codex');
 	rememberSession(record, 'codex-id');

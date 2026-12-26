@@ -91,11 +91,14 @@ async function claudePath(root: string, cwd: string, id: string): Promise<string
 }
 
 /** The end of a provider session log; the log itself can be hundreds of megabytes. */
-export async function transcriptTail(path: string): Promise<{ text: string; observedAt: string }> {
+export async function transcriptTail(
+	path: string,
+	limit = MODEL_READ_LIMIT,
+): Promise<{ text: string; observedAt: string }> {
 	const file = await open(path, 'r');
 	try {
 		const status = await file.stat();
-		const start = Math.max(0, status.size - MODEL_READ_LIMIT);
+		const start = Math.max(0, status.size - limit);
 		const buffer = Buffer.alloc(status.size - start);
 		const { bytesRead } = await file.read(buffer, 0, buffer.length, start);
 		let text = buffer.subarray(0, bytesRead).toString('utf8');
@@ -126,12 +129,26 @@ export async function transcriptPath(
 	return codexSessionPath(home, id);
 }
 
+/** Claude names its model in every answer, so the newest one is nearly always this near the end. */
+const CLAUDE_FIRST_READ = 256 * 1024;
+
 async function readTranscriptModel(
 	provider: AgentRecord['provider'],
 	path: string,
 	id: string,
 ): Promise<ModelObservation> {
-	const { text, observedAt } = await transcriptTail(path);
+	if (provider === 'claude') {
+		const near = modelIn(provider, id, await transcriptTail(path, CLAUDE_FIRST_READ));
+		if (near.model) return near;
+	}
+	return modelIn(provider, id, await transcriptTail(path));
+}
+
+function modelIn(
+	provider: AgentRecord['provider'],
+	id: string,
+	{ text, observedAt }: { text: string; observedAt: string },
+): ModelObservation {
 	const lines = text.split('\n');
 	let model: string | undefined;
 	let reasoning: string | undefined;

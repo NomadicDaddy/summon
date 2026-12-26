@@ -13,7 +13,7 @@ import { roomWorkAddresses } from './room-wake.ts';
 import { optionalTelegramConfig } from './telegram-api.ts';
 import { roomCursorPath } from './telegram-live.ts';
 import { roomEvents } from './telegram-room.ts';
-import { wakeTargetRead } from './wake-read-proof.ts';
+import { readHolds, wakeTargetRead } from './wake-read-proof.ts';
 
 /** Independent inventory: no notice marks, source cursor writes, network calls or input. */
 export async function responseInventory(name: string, nonce: string, addressedOnly = false) {
@@ -30,7 +30,7 @@ export async function responseInventory(name: string, nonce: string, addressedOn
 		try {
 			for (const target of await read())
 				if (
-					['mail', 'room', 'telegram'].includes(source) ||
+					['mail', 'holds', 'room', 'telegram'].includes(source) ||
 					!(await wakeTargetRead(name, nonce, target))
 				)
 					targets.push(target);
@@ -46,16 +46,15 @@ export async function responseInventory(name: string, nonce: string, addressedOn
 		if (inventory.failed) failures.push('mail');
 		return inventory.targets;
 	});
-	await collect('holds', async () =>
-		(await ownHolds(name))
-			.filter((hold) => hold.decision !== 'pending')
-			.map((hold) => ({
-				source: 'holds',
-				key: 'decisions',
-				through: 0,
-				ids: [`hold:${hold.id}:${checkpointHash(hold)}`],
-			})),
-	);
+	await collect('holds', async () => {
+		const decided = (await ownHolds(name)).filter((hold) => hold.decision !== 'pending');
+		if (!decided.length) return [];
+		const isRead = await readHolds(name);
+		return decided
+			.map((hold) => `hold:${hold.id}:${checkpointHash(hold)}`)
+			.filter((key) => !isRead(key))
+			.map((key) => ({ source: 'holds', key: 'decisions', through: 0, ids: [key] }));
+	});
 	await collect('room', async () => {
 		const events = await cachedLocalEvents();
 		const read = roomCursor((await optionalText(localCursorPath(name))) ?? '0');

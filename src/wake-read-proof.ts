@@ -13,6 +13,15 @@ import { localCursorPath, roomCursor } from './room-cursor.ts';
 import { optionalTelegramConfig } from './telegram-api.ts';
 import { roomCursorPath } from './telegram-live.ts';
 
+/** Whether a hold was read as it stands now, from one look at the checkpoint for all of them. */
+export async function readHolds(name: string): Promise<(key: string) => boolean> {
+	const { seenHolds } = parseCheckpointState(await optionalText(checkpointStatePath(name)));
+	return (key) => {
+		const [, id, fingerprint] = key.split(':');
+		return !!id && !!fingerprint && seenHolds[id] === fingerprint;
+	};
+}
+
 /** Complete source read coverage only. Neither provider submission nor status inspection is a read. */
 export async function wakeTargetRead(
 	name: string,
@@ -30,13 +39,7 @@ export async function wakeTargetRead(
 				target.ids.map(async (id) => !!(await retainedText(statePath(name, id, 'read')))),
 			)
 		).every(Boolean);
-	if (target.source === 'holds') {
-		const state = parseCheckpointState(await optionalText(checkpointStatePath(name)));
-		return target.ids.every((key) => {
-			const [, id, fingerprint] = key.split(':');
-			return !!id && !!fingerprint && state.seenHolds[id] === fingerprint;
-		});
-	}
+	if (target.source === 'holds') return target.ids.every(await readHolds(name));
 	const config = await optionalTelegramConfig();
 	if (!config) return false;
 	return (

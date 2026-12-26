@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
+import { folderNames } from './folder-names.ts';
 import { atomicWrite, locked, missing, optionalText } from './mail-files.ts';
 import { messageId, operatorOnly, ownMailbox } from './mail-identity.ts';
 import { assertReadWindow, boundedBytes, header, type MailChunk, statePath } from './mail-read.ts';
@@ -65,19 +66,34 @@ async function loadHold(name: string, id: string): Promise<Hold> {
 	return parsed as Hold;
 }
 
+interface DecidedHolds {
+	names: readonly string[];
+	holds: Map<string, Readonly<Hold>>;
+}
+
+const decidedByFolder = new Map<string, DecidedHolds>();
+
+/**
+ * Every check of every teammate asks for its holds, and most were decided long ago. A decided hold
+ * is read again only when its folder has changed, as every write of a hold changes it; a pending
+ * one is read every time.
+ */
 export async function ownHolds(name: string): Promise<Hold[]> {
 	const root = join(mailboxPath(name), 'holds');
 	ownMailbox(name);
-	let entries: string[];
-	try {
-		entries = await readdir(root);
-	} catch (error: unknown) {
-		if (missing(error)) return [];
-		throw error;
+	const names = await folderNames(root);
+	let decided = decidedByFolder.get(root);
+	if (decided?.names !== names) {
+		decided = { names, holds: new Map() };
+		decidedByFolder.set(root, decided);
 	}
-	const holds = [];
-	for (const file of entries.filter((file) => file.endsWith('.json')))
-		holds.push(await loadHold(name, file.slice(0, -5)));
+	const holds: Hold[] = [];
+	for (const file of names.filter((entry) => entry.endsWith('.json'))) {
+		const id = file.slice(0, -5);
+		const hold = decided.holds.get(id) ?? (await loadHold(name, id));
+		if (hold.decision !== 'pending') decided.holds.set(id, Object.freeze(hold));
+		holds.push(hold);
+	}
 	return holds;
 }
 
