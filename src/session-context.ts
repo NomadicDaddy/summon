@@ -20,7 +20,7 @@ export async function prepareSessionContext(
 	// Resolve the roster at launch so domain changes are visible to the next session.
 	const notes = await readNotes(slug);
 	const roster = await listAgentDomains(slug);
-	const mailbox = `${await mailboxPrompt(slug)}\n\n${await skillContext()}${record.provider === 'codex' ? '\nCodex live delivery: run summon --mail bind at startup to bind the thread ID supplied by Codex. Never invent or override that ID.' : ''}`;
+	const mailbox = `${await mailboxPrompt(slug)}\n\n${await skillContext(launchMode)}${record.provider === 'codex' ? '\nCodex live delivery: run summon --mail bind at startup to bind the thread ID supplied by Codex. Never invent or override that ID.' : ''}`;
 	const promptFile = resolve(runtimePath(slug), 'session-prompt.md');
 	const prompt = sessionPrompt(record, slug, notes, roster, mailbox, launchMode, nonce);
 	if (record.provider === 'kilo')

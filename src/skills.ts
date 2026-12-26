@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 
 import { optionalText } from './mail-files.ts';
@@ -7,7 +8,11 @@ const names = ['summon-send', 'summon-receive', 'summon-telegram', 'summon-who']
 
 const skillPath = (name: string): string => resolve(applicationRoot, 'skills', name, 'SKILL.md');
 
-export async function skillContext(): Promise<string> {
+/** Names a skill's exact text, so that a resumed conversation can tell whether it has read this one. */
+const versionOf = (text: string): string =>
+	createHash('sha256').update(text).digest('hex').slice(0, 12);
+
+export async function skillContext(launchMode: 'fresh' | 'resume' = 'fresh'): Promise<string> {
 	const lines = [
 		'Sidebar status: run summon --status busy "Short task" when starting work,',
 		'summon --status needs-user "What you need" when waiting for the human, and',
@@ -16,13 +21,19 @@ export async function skillContext(): Promise<string> {
 		'Optional sidebar icon: your own <slug>.png beside your JSON record, square PNG 32–512 pixels,',
 		'up to 256 KiB (128×128 recommended). Initials remain when no valid icon is supplied.',
 		'Summon team skills:',
+		...(launchMode === 'resume'
+			? [
+					'This conversation is resumed. Skip a skill below only if its complete text is still in this conversation and an earlier startup file here named the same version. If the conversation was shortened or summarized since, or you are unsure, read it again in full.',
+				]
+			: []),
 	];
 	for (const name of names) {
 		const path = skillPath(name);
+		const text = await optionalText(path);
 		lines.push(
-			(await optionalText(path)) === undefined
+			text === undefined
 				? `Missing bundled skill ${path}; repair the summon package installation.`
-				: `Read ${path} at startup and use ${name} for its workflow.`,
+				: `Read ${path} (version ${versionOf(text)}) at startup and use ${name} for its workflow.`,
 		);
 	}
 	return lines.join('\n');

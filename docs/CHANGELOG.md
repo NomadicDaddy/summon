@@ -36,6 +36,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - The installed CLI starts from a verified bundle. For a linked checkout, run `bun link` once
   to use the new launcher and `bun run build:cli` after each source update. Commands use the
   current source when no matching bundle is available.
+- A teammate whose conversation is resumed no longer has to read all of Summon's skills again at every
+  start. The startup file names each skill's version, and the teammate reads only those that changed or
+  are no longer in its conversation.
 
 ### Removed
 
