@@ -72,6 +72,16 @@ async function statText(path: string, kind?: Kind): Promise<string> {
 	return `${info.dev}:${info.ino}:${info.mode}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
 }
 
+async function archiveAt(root: string, name: string, match: RegExpExecArray): Promise<Archive> {
+	return {
+		name,
+		first: Number(match[1]),
+		last: Number(match[2]),
+		digest: match[3] ?? '',
+		stat: await statText(join(root, name), 'file'),
+	};
+}
+
 /**
  * The live file's lstat and the archives. With hundreds of archives and many readers a second,
  * reading each one's lstat every time kept the disk busy, so a full look within the last 30 seconds
@@ -92,18 +102,14 @@ async function listing(path: string, last?: Listing): Promise<Listing> {
 		JSON.stringify([path, await statText(path), rootStat, archives]);
 	if (last?.folder === folder && at - last.at < FULL_CHECK_MS)
 		return { ...last, signature: await signed(last.archives), full: false };
-	const archives: Archive[] = [];
-	for (const name of names) {
-		const match = archiveName.exec(name);
-		if (!match) continue;
-		archives.push({
-			name,
-			first: Number(match[1]),
-			last: Number(match[2]),
-			digest: match[3] ?? '',
-			stat: await statText(join(root, name), 'file'),
-		});
-	}
+	// All at once: one after another, each waits for a turn of the thread, and a post held the Room's
+	// lock for minutes while the Team Window was busy.
+	const archives = await Promise.all(
+		names.flatMap((name) => {
+			const match = archiveName.exec(name);
+			return match ? [archiveAt(root, name, match)] : [];
+		}),
+	);
 	archives.sort((a, b) => a.first - b.first || a.last - b.last);
 	return { signature: await signed(archives), archives, folder, full: true, at };
 }

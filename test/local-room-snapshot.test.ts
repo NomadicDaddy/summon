@@ -261,3 +261,27 @@ test('an unreadable live file throws as before, and the next good write recovers
 	await live(1, 4);
 	await matchesFreshRead();
 });
+
+test('a full look at the archives waits for all of them together, not for one after another', async () => {
+	for (const first of [1, 3, 5, 7]) await archive(first, first + 1);
+	await live(9, 10);
+	let waiting = 0;
+	let most = 0;
+	const lstat = fs.lstat as (...args: unknown[]) => Promise<unknown>;
+	const spy = spyOn(fs, 'lstat').mockImplementation((async (...args: unknown[]) => {
+		const ofArchive = String(args[0]).includes('events-');
+		if (ofArchive) most = Math.max(most, ++waiting);
+		try {
+			return await lstat(...args);
+		} finally {
+			if (ofArchive) waiting--;
+		}
+	}) as typeof fs.lstat);
+	try {
+		await cachedLocalEvents();
+	} finally {
+		spy.mockRestore();
+	}
+	expect(most).toBe(4);
+	await matchesFreshRead();
+});
