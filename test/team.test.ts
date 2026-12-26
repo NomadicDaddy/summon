@@ -123,11 +123,9 @@ test('hibernation retains an owned terminal, blocks input and skips @all with an
 	);
 	await h.team.wakeMentions(await sendHuman('@all review'));
 	expect(h.launches()).toBe(2);
-	expect(
-		h.events.some(
-			(event) => event.type === 'error' && event.message.includes('alpha was not woken'),
-		),
-	).toBe(true);
+	const errors = () => h.events.filter((event) => event.type === 'error');
+	await h.team.start('alpha', false, 'rest-work');
+	expect(errors()).toEqual([]);
 	await h.team.hibernate('alpha', false);
 	expect(h.launches()).toBe(2);
 	await h.team.input('alpha', 'resumed');
@@ -135,6 +133,9 @@ test('hibernation retains an owned terminal, blocks input and skips @all with an
 	await setHibernation('beta', true);
 	await h.team.start('beta');
 	expect(h.launches()).toBe(2);
+	expect(errors()).toMatchObject([
+		{ message: 'beta was not started: hibernated by the operator.' },
+	]);
 });
 
 test('operator Stop and shutdown record intent before the exit callback; resume clears it', async () => {

@@ -35,6 +35,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   same order, and still stop at the first step that fails. Before the first step, the runner checks
   that the files smokestack delivers match their lock.
 - The leak guard and the push guards are updated to smokestack's current versions.
+- A post to everyone no longer raises a warning for each hibernated teammate it doesn't wake. The
+  warning still answers you when you start one by hand.
 - Room lookups, current-request reads, and initial checkpoints are faster on large Room histories.
 - The installed CLI starts from a verified bundle. For a linked checkout, run `bun link` once
   to use the new launcher and `bun run build:cli` after each source update. Commands use the

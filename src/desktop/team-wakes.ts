@@ -92,10 +92,7 @@ export async function startRoomTarget(
 	retainOnBusy = true,
 ): Promise<'running' | 'handled' | 'deferred'> {
 	const record = await loadAgent(slug);
-	if (record?.hibernation?.active) {
-		team.error(`${slug} was not woken: hibernated by the operator.`, slug);
-		return 'handled';
-	}
+	if (record?.hibernation?.active) return 'handled';
 	if (
 		reason === 'recovery' &&
 		(event.sender.kind === 'agent' ||

@@ -206,11 +206,13 @@ export class Team {
 			waitForRecoveryReservation = true;
 		}
 		if (await isHibernated(slug)) {
-			this.emit({
-				type: 'error',
-				message: `${slug} was not woken: hibernated by the operator.`,
-				slug,
-			});
+			// Only somebody who starts it by hand wants to know why nothing happens.
+			if (reason === 'operator')
+				this.emit({
+					type: 'error',
+					message: `${slug} was not started: hibernated by the operator.`,
+					slug,
+				});
 			return;
 		}
 		if (recovery || waitForRecoveryReservation) await this.starting.get(slug);
@@ -341,7 +343,6 @@ export class Team {
 			since,
 			(slug) => this.sessions.get(slug)?.agent.status === 'running',
 			(slug, event) => startRoomTarget(this, slug, event, 'recovery'),
-			(slug) => this.error(`${slug} was not woken: hibernated by the operator.`, slug),
 			(slug, through, error) => retainFailedMention(this, slug, through, error),
 		);
 		await this.flushPendingMentionWakes();

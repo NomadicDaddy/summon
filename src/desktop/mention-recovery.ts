@@ -13,7 +13,6 @@ export async function recoverMissedMentionWakes(
 	since: string | null | undefined,
 	isRunning: (slug: string) => boolean,
 	start: (slug: string, event: LocalEvent) => Promise<unknown>,
-	skipped: (slug: string) => void = () => {},
 	failed: (slug: string, through: number, error: unknown) => Promise<void> = (
 		_slug,
 		_through,
@@ -40,10 +39,7 @@ export async function recoverMissedMentionWakes(
 		for (const slug of targets) {
 			try {
 				const record = await loadAgent(slug);
-				if (record?.hibernation?.active) {
-					skipped(slug);
-					continue;
-				}
+				if (record?.hibernation?.active) continue;
 				if (record?.provider !== 'grok' && record?.provider !== 'kilo') continue;
 				const cursor = roomCursor((await optionalText(localCursorPath(slug))) ?? '0');
 				if (cursor >= event.id) continue;

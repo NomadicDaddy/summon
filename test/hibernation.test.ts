@@ -173,23 +173,13 @@ test('startup recovery preserves an unread mention and pending wake until operat
 	await queueMentionWake('alpha', event.id);
 	await setHibernation('alpha', true);
 	const started: string[] = [];
-	const skipped: string[] = [];
 	const start = (slug: string) => {
 		started.push(slug);
 		return Promise.resolve();
 	};
 	const since = new Date(Date.now() - 10000).toISOString();
-	await recoverMissedMentionWakes(
-		[event],
-		since,
-		() => false,
-		start,
-		(slug) => {
-			skipped.push(slug);
-		},
-	);
+	await recoverMissedMentionWakes([event], since, () => false, start);
 	expect(started).toEqual([]);
-	expect(skipped).toEqual(['alpha']);
 	expect((await readPendingMentionWake('alpha'))?.through).toBe(event.id);
 	await setHibernation('alpha', false);
 	await recoverMissedMentionWakes([event], since, () => false, start);
