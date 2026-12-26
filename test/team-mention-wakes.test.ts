@@ -139,7 +139,13 @@ test('busy Kilo sessions retain a mention wake until idle and clear it after rea
 	}
 
 	await writeFile(join(fixture.records, 'runtime/jack/room.cursor'), String(event.id));
-	await h.team.flushPendingMentionWakes();
+	// A pass starts the receiver again, whose first round may hold the rest lock at that moment. The
+	// wake then stays for the window's next pass, so give it a few.
+	for (let pass = 0; pass < 20; pass++) {
+		await h.team.flushPendingMentionWakes();
+		if ((await readPendingMentionWake('jack'))?.through === 0) break;
+		await Bun.sleep(50);
+	}
 	expect(await readPendingMentionWake('jack')).toEqual({ through: 0 });
 	h.exit();
 	await h.team.shutdown();

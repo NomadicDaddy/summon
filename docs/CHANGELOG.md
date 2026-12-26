@@ -50,7 +50,7 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   unchanged, instead of each time it needs the newest post. And it lists a mail folder again only when
   the folder has changed, or after 30 seconds; listing 20,000 files cost 430 file operations each time.
 - The Team Window no longer makes every running teammate check for news every 2 seconds because it notes
-  which teammate you are looking at. Only that teammate is told, and only when it changes.
+  which teammate you are looking at. Only the teammates it concerns are told, and only when it changes.
 - After your `@all` or `@offline`, the PM starts first and the others follow side by side. They used to
   start one after another in alphabetical order, each waiting until the window had gathered the state
   of the whole team again; the last of 13 started 91 seconds after the post.

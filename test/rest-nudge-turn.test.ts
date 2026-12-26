@@ -54,15 +54,19 @@ async function harness(provider: Provider) {
 		resize: () => {},
 		kill: () => {},
 	};
+	const overview = Promise.withResolvers<undefined>();
 	const team = new Team(
 		'bun',
 		'cli.ts',
-		() => {},
+		(event) => {
+			if (event.type === 'snapshot') overview.resolve(undefined);
+		},
 		() => pty,
 	);
-	// Starting without selecting awaits the roster refresh before we bind a Codex thread.
-	// Otherwise that refresh can race the nudge and increment the same mock counter.
 	await team.start('alpha', false);
+	// The team overview follows the start on its own, and it reads the Codex daemon as well. Wait for
+	// it, or its read can fall into the ones counted below.
+	await overview.promise;
 	const session = team.sessions.get('alpha');
 	if (!session) throw new Error('Missing session');
 	const { nonce } = session.launch;
