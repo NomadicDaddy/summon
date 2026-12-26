@@ -493,8 +493,9 @@ with several questions: name each by its number, such as 118856: yes. Choosing a
 opens its message in the Room, and a raised hand opens the teammate's card.
 
 A message the Room isn't showing, such as an older question, opens in a window of its own. A question
-there has the same answer buttons as in the Room, or shows the answer you gave. Reply closes the
-window and sets the Room's text field to answer that message.
+there has the same answer buttons as in the Room, or shows the answer you gave. A question you answered
+only by naming its number in a post still shows its buttons there. Reply closes the window and sets
+the Room's text field to answer that message.
 
 Select a teammate, or press Enter on them, to open their card: how long notices have been held, unread
 mail, who they exchanged posts with in the last hour, and their recent activity. Open session goes to
