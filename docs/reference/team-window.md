@@ -485,7 +485,7 @@ When someone posts in the Room, a dot travels from the author to whoever the pos
 Room when it answers nobody. Under Team settings, Movement in Pulse is Follow Windows, Off or On; with
 movement off, both ends light up instead.
 
-The top line names the test slots somebody holds and since when. A run that was started without a
+The top line names the test slots somebody holds and for how long. A run that was started without a
 slot lease isn't in Summon's slot file, so the line never says that a slot is free. Waiting on you
 starts with raised hands, then lists the last day's questions and head-down requests you haven't
 answered or replied to, newest first; the button with the number opens the rest. One post can deal
