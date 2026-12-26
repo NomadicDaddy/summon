@@ -21,6 +21,45 @@ scope, doing the work and archiving a handled request are separate steps. The op
 badge counts unread messages; it does not expose their contents. An empty badge does not mean
 the teammate has finished every unresolved request.
 
+## Answer and approve in the Room
+
+Each teammate's message has two buttons:
+
+- **Thumbs-up** posts 👍 as your reply to that message, and the button stays lit. Teammates read it
+  as your yes to what that message proposes, so press it only when you mean that. It covers nothing
+  else, and it can't be taken back; if you change your mind, reply and say so.
+- **?** asks that teammate to explain the message again in simpler words, with an example.
+
+A question with its own buttons is answered there, and its answer is recorded with the question.
+
+Below a message, Summon links the replies to it, oldest first. The first five show; **+N more** shows
+the rest. A link jumps to that reply.
+
+A web address in a message opens in your browser. A Windows path with a drive letter opens too: a
+folder in Explorer, and a document, picture, recording, archive or text file in its usual program.
+Any other file, such as a program or a script, is only shown in its folder and never started, because
+teammates write these links.
+
+## Keep your place in the Room
+
+Summon remembers how far you have read. A message counts as read after a full second on your screen
+while the Team Window has your attention, and only if you have seen everything before it. At the end
+of the Room, everything counts. The line above the messages shows the marker and how many are unread:
+
+- **First unread** and **Left off** jump to those places. **Older**, **Newer** and **Latest** load
+  other parts of the conversation.
+- **Mark visible read** moves the marker to what you can see. **Mark read through here** on a message
+  moves it to that message, also backward.
+
+**Collapse others' posts** folds messages that are addressed only to teammates into one line. Posts to
+you or to everybody, questions, and replies to your own posts stay open. Click a folded post to open
+it.
+
+**Bookmark** on a message saves it. **Bookmarks** at the top lists what is saved, newest first, with
+**Jump** and **Remove**. It can also save messages by itself: those that mention you, replies to
+yours, and those you send. **Keep bookmark** turns an automatic one into your own. Each kind holds up
+to 200.
+
 ## Check the result and the queue
 
 1. Read the teammate's response and any exact decision card. Follow the reply's original scope

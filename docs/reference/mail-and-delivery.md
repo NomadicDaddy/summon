@@ -60,6 +60,12 @@ untouched, so it is never complete coverage. Continue it with the same filters a
 requests or change read coverage, confirmations or holds. Sent messages live in the recipient's
 mailbox and are not part of your own received-mail history. Checkpoint receipts remain independent.
 
+**Archive your own old read receipts.** Fully read receipts are archived by themselves now. For older
+ones that are still in the inbox, a named session can run `summon --mail bulk-archive preview`, which
+changes nothing and lists one page with a plan, and then `summon --mail bulk-archive apply <plan>`.
+Only fully read receipts without a hold move; requests, replies, confirmations and notices stay. If
+anything has changed since the preview, it stops and names the message.
+
 **Old mail cleans itself up, once the operator allows it.** After `summon --retention release`, each
 Team Window start deletes two things that are older than seven days: handled mail with its delivery
 records, and finished wake records. It begins two minutes after the window is ready and works in small
@@ -90,6 +96,9 @@ Deleted mail can't be brought back. Each mailbox keeps a line per deleted messag
 `retired-mail.jsonl` for at least 90 days, with its ID, sender and two hashes, so an automatic notice
 that is sent again isn't delivered twice. Asking for the status of such a message answers
 `unknown` and says that it may have been cleaned up.
+
+`summon --store-retention preview [--cursor <token>]` lists scheduled runs, ten to a page. It only reads,
+and it marks every run as kept: nothing deletes them today.
 
 An operator can run `summon --store-retention rehearse --copy <directory> --owner <slug>` on a
 detached snapshot with the owner's mailbox or runtime directory. On Windows, pass the snapshot's

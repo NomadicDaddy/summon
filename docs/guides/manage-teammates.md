@@ -13,6 +13,9 @@ and removal controls. Expertise describes standing knowledge; domain assigns own
 retain current decisions and handoff pointers. Keep credentials out of these fields because
 they reach provider prompts.
 
+**Covered by** names the teammate who steps in for this one's domain when it is unavailable. Cover runs
+one way, and it is a note for you and the team: it lets nobody act outside their own domain.
+
 Use **Save Teammate** for the form. A stale notes edit refuses without discarding your draft;
 copy your edits and reload the form before trying again. Team-wide choices on the **Team** tab
 save as you change them. **Team settings** opens it directly, including before any teammate exists.
@@ -20,6 +23,14 @@ save as you change them. **Team settings** opens it directly, including before a
 Ordinary teammates keep their registered CLI. The operator may switch a stopped PM's CLI; that
 clears its prior session binding and observed model cache. This does not transfer a conversation
 between providers.
+
+## Use the menu and the keyboard
+
+Right-click a teammate in the sidebar for the actions you need most: **Summon** or **Resume**,
+**Hibernate**, **Hold Interruptions**, **Can Approve Heads-down** and **Stop Session**. The menu shows
+only what fits that teammate now. **Hold Interruptions** works only for the selected teammate.
+
+Press **?** anywhere except while typing to see every keyboard shortcut of the Team Window.
 
 ## Resume the intended conversation
 

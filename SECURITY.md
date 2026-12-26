@@ -21,8 +21,9 @@ Please do not include real credentials, real transcripts, or screenshots of a li
 
 - **AI-provider credentials stay with the CLI.** summon never asks for a provider key, stores one,
   or passes one between teammates. Authentication is whatever your chosen CLI already does. The
-  optional Telegram bridge is the exception: it reads a bot token from a local configuration file
-  under summon home, which you create.
+  optional Telegram bridge is the exception: it reads a bot token from a private local file
+  under summon home. Team settings writes that file when you save the connection; one you created
+  yourself works too.
 - **Records are local files.** The room, board, mail and diary live under your summon home and are
   readable by anything that can read your disk. They are not encrypted at rest. Conversation
   history belongs to each CLI and lives wherever that tool keeps it - Codex under `CODEX_HOME` or

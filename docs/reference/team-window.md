@@ -48,7 +48,10 @@ From your terminal or a script, `summon --msg 'ZYX is done!'` posts directly to 
 do not count as human approval or halt/proceed commands. Named agents use their own room commands.
 
 Plain HTTP(S) URLs in room messages are clickable and open in your browser. Message text is
-never interpreted as HTML, and links with embedded credentials or other schemes are not opened.
+never interpreted as HTML, and web links with embedded credentials or other schemes are not opened.
+Windows paths with a drive letter are clickable as well; the
+[Room guide](../guides/work-with-your-team.md#answer-and-approve-in-the-room) says which files open and
+which are only shown in their folder. Network paths are not links.
 
 Use **Add your first teammate** in an empty window, or **Add teammate** in the sidebar later.
 Choose a name, CLI and working folder; optional profile fields follow under **Optional**. Bun and
@@ -69,7 +72,7 @@ the teammate form saves with **Save Teammate**. **Team settings** in the sidebar
 directly, and works before anyone is registered. Nothing in either tab is folded away.
 The operator may switch a stopped PM's CLI; that clears its previous provider binding and model cache.
 Removal requires typing its name and offers archive (default) or permanent deletion of summon
-files. Archives live under `~/.summon/team-default/archives/<name>-<id>` and preserve the JSON, notes, icon,
+files. Archives live in the selected team's own store, under `archives/<name>-<id>`, and preserve the JSON, notes, icon,
 and own mailbox, without restoring runtime locks. Provider conversations and mail already sent
 to other teammates remain untouched. Archive restoration is currently manual. Archive leaves
 the member's scratch folders in place; permanent deletion removes them too.

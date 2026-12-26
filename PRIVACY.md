@@ -22,6 +22,8 @@ Summon's team data lives under your selected summon home, normally `~/.summon/te
 - **Work and runtime records** - schedules and outcomes, published claims, session bindings,
   checkpoint cursors, delivery diagnostics and observed provider metadata. Runtime data includes
   durable records, not just temporary files.
+- **Activity history** - when each teammate was ready, busy or waiting for you, and what it said it was
+  working on. Summon deletes these entries after seven days.
 
 The [storage reference](docs/reference/storage-layout.md) describes these locations and their
 preservation requirements. Provider credentials and conversation history have separate locations.
@@ -32,6 +34,10 @@ read them. Backups and mirrors of that directory carry them too.
 Older Room messages move to `room/archive/` as the live history grows. Rotation does not delete
 messages: old cursors, replies and question answers continue to use the archived history. Keep
 those archives with `room/events.json` when backing up or restoring a team.
+
+Handled mail and finished wake records stay until you allow the clean-up. After
+`summon --retention release`, Summon deletes those older than seven days; the
+[mail reference](docs/reference/mail-and-delivery.md) says what always stays.
 
 ## What removing a teammate does and does not delete
 
@@ -86,7 +92,9 @@ would any other working document.
 
 Reviewed 2026-10-30 against the 1.0.0 source candidate `b94061e`, including removal, team storage
 and provider integration paths. This is a description of source behavior, not a packet capture or
-fresh acceptance test of every provider. Each provider and Telegram has its own privacy policy.
+fresh acceptance test of every provider. The activity history and the mail clean-up were added on
+2026-12-26 from the source at `0ee087a`; the rest was not reviewed again. Each provider and Telegram
+has its own privacy policy.
 
 Questions about anything in this document belong in [SUPPORT.md](SUPPORT.md), which has the routes
 for them. A suspected vulnerability goes to [SECURITY.md](SECURITY.md) instead.

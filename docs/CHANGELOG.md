@@ -43,6 +43,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   start. The startup file names each skill's version, and the teammate reads only those that changed or
   are no longer in its conversation.
 - Summon's messages, guides and installer use American spelling.
+- The guides now describe the Team Room's buttons, reading place, bookmarks and file links, the
+  teammate menu and the shortcut list. The security, privacy and storage pages name what was missing.
 
 ### Removed
 
