@@ -287,9 +287,9 @@ Use this only when all work stays in the local Windows process tree. Summon rele
 the program has exited, every child it recorded has exited, and Windows reports nothing still
 running in the tree. A child can end too quickly to be recorded, so the settlement says how many
 exits were identified. If Summon cannot verify all three, the lease stays held. The slot commands
-print process counts. The team's slot lease file keeps the full list while the run is active, and
-afterward only the counts and any process whose exit wasn't verified. Check `summon --slot status`
-before trying again. For work delegated to WSL, Docker, services, scheduled tasks or other outside
+print process counts. While the run is active, the full list is in
+`runtime/slot-runs/<lease-id>.jsonl`; afterward the team's slot lease file keeps only the counts and
+any process whose exit wasn't verified. Check `summon --slot status` before trying again. For work delegated to WSL, Docker, services, scheduled tasks or other outside
 processes, use the manual release procedure above after verifying that all work has stopped.
 
 Ordinary messages remain unread. Direct session input still works. The goal replaces the roster status
