@@ -360,7 +360,10 @@ const verified = async (ask: () => Promise<string>) => {
 	for (let read = 1; read < READS && answer === CANNOT_VERIFY; read++) answer = await ask();
 	return answer;
 };
-/** While Windows can't list its processes in time, an ended check still counts as in flight. */
+/**
+ * While Windows can't list its processes in time, an ended check still counts as in flight. The list
+ * doesn't say why it counts a seat, so this asks again on every other list, not only on a stall.
+ */
 const seatsAfterFinish = async (expected: string[]) => {
 	let seats = await inFlightSeats();
 	for (let read = 1; read < READS && !Bun.deepEquals(seats, expected); read++)
