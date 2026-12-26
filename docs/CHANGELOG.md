@@ -48,6 +48,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Fixed
 
+- Jumping to a message in the Team Room can no longer push the whole Team Window up for a
+  moment. Summon had already put it back by itself each time.
 - The Team Window no longer opens a small file for every message already read each time something
   changes. For an inbox with 6,261 messages, one look now takes 3 file accesses instead of 6,262. It
   also looks at every file of the Room's archive at most every 30 seconds while the archive folder is

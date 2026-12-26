@@ -23,7 +23,7 @@ void app.whenReady().then(async () => {
 			box.focus();
 			box.scrollIntoView();
 			const se = document.scrollingElement;
-			return JSON.stringify({
+			const first = {
 				focused: document.activeElement === box,
 				page: se.scrollTop,
 				body: document.body.scrollTop,
@@ -31,6 +31,20 @@ void app.whenReady().then(async () => {
 				bodyTop: document.body.getBoundingClientRect().top,
 				// The page must have nothing to scroll at all, so a later min-height cannot undo this.
 				pageFits: se.scrollHeight <= innerHeight,
+			};
+			// A jump to a reaction lands on its marker, at the end of a list far longer than the window.
+			const list = document.getElementById('room-messages');
+			const marker = document.getElementById('marker');
+			marker.scrollIntoView({ block: 'center' });
+			const at = marker.getBoundingClientRect().top;
+			const frame = list.getBoundingClientRect();
+			return JSON.stringify({
+				...first,
+				room: {
+					inView: at >= frame.top && at <= frame.bottom,
+					page: se.scrollTop,
+					scrolled: list.scrollTop > 0,
+				},
 			});
 		})()`)) as string;
 		console.log(`WINDOW_CLIP ${result}`);

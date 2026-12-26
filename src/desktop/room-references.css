@@ -53,8 +53,13 @@
 }
 /*
  * Every approval leaves this: findable by its id so a reference still resolves, and reachable by
- * focus so the scroll lands - but drawn as nothing, because the button is showing the state.
+ * focus so the scroll lands - but drawn as nothing, because the button is showing the state. The line
+ * it sits on is its box: without one it belongs to the window, lies as far down as its message does
+ * in the whole list, and a jump to it scrolls the window (window-clip-ui.test.ts).
  */
+.room-message small {
+	position: relative;
+}
 .room-reaction-anchor {
 	position: absolute;
 	width: 1px;

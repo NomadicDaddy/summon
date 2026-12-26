@@ -9,9 +9,10 @@ import { mailHarness } from './fixtures/mail-harness.ts';
 /**
  * The Team Window as a whole never scrolls (#12148). Page Up in a teammate's terminal let a focused
  * element below the window scroll the page, pushing every column into a strip at the top that no
- * key could undo. Real style.css and theme.css; a focused box 1,200px below the terminal area.
+ * key could undo. Real stylesheets; a focused box 1,200px below the terminal area, and the marker a
+ * thumbs-up leaves on the last of 80 Room messages, which must stay inside the scrolling list.
  */
-test('focus below the window scrolls neither the page nor the terminal area', async () => {
+test('neither focus below the window nor a jump to a Room reaction scrolls the page', async () => {
 	const fixture = await mailHarness();
 	try {
 		const built = await Bun.build({
@@ -25,13 +26,17 @@ test('focus below the window scrolls neither the page nor the terminal area', as
 		});
 		expect(built.success).toBe(true);
 		const css = await Promise.all(
-			['theme.css', 'style.css'].map((name) =>
+			['theme.css', 'style.css', 'room.css', 'room-references.css'].map((name) =>
 				readFile(new URL(`../src/desktop/${name}`, import.meta.url), 'utf8'),
 			),
 		);
+		const message =
+			'<div class="room-message"><strong>Ann</strong><small>10:00</small><p>Hello</p></div>';
+		const marker = '<span class="room-reaction-anchor" id="marker"></span></small>';
+		const messages = message.repeat(79) + message.replace('</small>', marker);
 		await writeFile(
 			join(fixture.root, 'clip.html'),
-			`<html><head><style>${css.join('\n')}</style></head><body><aside id="sidebar"></aside><main><div id="terminals"><div class="terminal-pane"></div><textarea id="below" style="position:absolute;left:0;top:2000px;width:10px;height:10px"></textarea></div></main></body></html>`,
+			`<html><head><style>${css.join('\n')}</style></head><body><aside id="sidebar"></aside><main><div id="terminals"><div class="terminal-pane"></div><textarea id="below" style="position:absolute;left:0;top:2000px;width:10px;height:10px"></textarea></div><div style="display:flex;flex-direction:column;height:300px"><div id="room-messages">${messages}</div></div></main></body></html>`,
 		);
 		const electronRoot = fileURLToPath(new URL('../node_modules/electron/', import.meta.url));
 		const executable = join(
@@ -73,6 +78,7 @@ test('focus below the window scrolls neither the page nor the terminal area', as
 				focused: true,
 				page: 0,
 				pageFits: true,
+				room: { inView: true, page: 0, scrolled: true },
 				terminals: 0,
 			});
 		} finally {
