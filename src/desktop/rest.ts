@@ -135,7 +135,7 @@ export async function tickRest(
 	}
 	try {
 		const listStarted = performance.now();
-		// The PM's rest ends before anybody else's when one post addresses the whole team.
+		// The PM is checked first when one post addresses the whole team.
 		const { managers, others } = await splitManagers(await listAgentSlugs());
 		const names = [...managers, ...others];
 		diagnostic.listOwnersMs = Math.round(performance.now() - listStarted);
