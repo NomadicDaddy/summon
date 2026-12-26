@@ -55,6 +55,8 @@ const GROUPS: ShortcutGroup[] = [
 				keys: ['Ctrl', '0'],
 				label: 'Select the PM, numbered 0, even when a filter hides it',
 			},
+			// pulse-place.ts
+			{ keys: ['Ctrl', 'P'], label: 'Open or close Pulse' },
 			// operator-pane.ts:108
 			{ keys: ['Ctrl', '`'], label: 'Open or close the terminal' },
 			{ keys: ['?'], label: 'Show this list' },

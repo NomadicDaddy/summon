@@ -53,6 +53,21 @@ function seen() {
 	};
 }
 
+/** Ctrl+P, pressed where the keyboard is. */
+function pressKey(): void {
+	const press = { bubbles: true, cancelable: true, code: 'KeyP', ctrlKey: true };
+	(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', press));
+}
+/** Ctrl+P twice from a field: whether Pulse shows and where the keyboard is, after each press. */
+function pressTwice(field: HTMLElement) {
+	field.focus();
+	return [1, 2].map(() => {
+		pressKey();
+		const at = document.activeElement;
+		return [seen().pulse, at === field ? 'field' : at?.id];
+	});
+}
+
 async function measure(): Promise<void> {
 	const session = await snapshot('carl');
 	element('pulse-toggle').click();
@@ -65,8 +80,14 @@ async function measure(): Promise<void> {
 	element('pulse-toggle').click();
 	element('pulse-toggle').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 	const back = seen();
+	const terminal = document.createElement('textarea');
+	element('terminals').append(terminal);
+	const keyFromSession = pressTwice(terminal);
+	const message = document.createElement('textarea');
+	document.body.append(message);
+	const keyFromMessage = pressTwice(message);
 	const nobody = (await snapshot('')).pulse;
 	const noTeammates = (await snapshot('', [])).pulse;
-	document.title = `PULSE_COVER ${JSON.stringify({ afterActivity, asked, back, board, height: innerHeight, nobody, noTeammates, session, width: innerWidth })}`;
+	document.title = `PULSE_COVER ${JSON.stringify({ afterActivity, asked, back, board, height: innerHeight, keyFromMessage, keyFromSession, nobody, noTeammates, session, width: innerWidth })}`;
 }
 void measure();
