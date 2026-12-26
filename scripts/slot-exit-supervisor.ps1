@@ -21,7 +21,10 @@ try {
         $request = $reader.ReadLine() | ConvertFrom-Json
         $authorize = [Action[SlotExitSupervisor+Identity]] {
             param($root)
-            $writer.WriteLine((@{ kind = 'root'; root = $root } | ConvertTo-Json -Compress -Depth 4))
+            $self = [Diagnostics.Process]::GetCurrentProcess()
+            $identify = { param($process) @{ pid = $process.Id; creationFileTime = "$($process.StartTime.ToFileTimeUtc())" } }
+            $started = @{ root = $root; supervisor = & $identify $self; runner = & $identify $self.Parent }
+            $writer.WriteLine((@{ kind = 'started'; started = $started } | ConvertTo-Json -Compress -Depth 4))
             if ($reader.ReadLine() -cne 'resume') { throw 'Summon did not authorize workload resume.' }
         }
         $observe = [Action[SlotExitSupervisor+Identity[]]] {

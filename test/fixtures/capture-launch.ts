@@ -3,6 +3,8 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 
+import { runningProcessesQuery } from '../../src/slot-ended-run.ts';
+
 function requiredEnvironment(name: string): string {
 	const value = process.env[name];
 	if (!value) throw new Error('An isolated launch fixture is required.');
@@ -61,6 +63,12 @@ function captureLaunch(options: {
 				.replace(/\.exe$/i, '')
 				.replace(/^wt$/, 'wt.exe')
 		: selected;
+	// The list of running processes is read-only and reveals only numbers and start times.
+	if (
+		basename(selected ?? '').toLowerCase() === 'pwsh.exe' &&
+		options.cmd.at(-1) === runningProcessesQuery
+	)
+		return realSpawn(options);
 	// Permit only the read-only PID start-time query.
 	if (
 		selected &&

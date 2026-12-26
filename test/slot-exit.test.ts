@@ -3,7 +3,6 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { requireExecutable } from '../src/executable.ts';
-import { processIdentity } from '../src/slot-exit-proof.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
 const pin = '14cc644c61196b6b60898850d4ae5ce461267c97';
@@ -150,7 +149,7 @@ exit 7
 );
 
 test.skipIf(process.platform !== 'win32')(
-	'supervisor termination leaves a running workload and an unverified held lease',
+	'a supervisor that is stopped takes its run along, and the slot frees itself',
 	async () => {
 		const fixture = await mailHarness();
 		try {
@@ -170,7 +169,7 @@ while (-not (Test-Path -LiteralPath "$Marker.release")) {
     if ($clock.Elapsed.TotalSeconds -gt 15) { throw 'Fixture release marker did not arrive.' }
     Start-Sleep -Milliseconds 50
 }
-Set-Content -LiteralPath $Marker -Value 'Workload survived supervisor loss.'
+Set-Content -LiteralPath $Marker -Value 'The run outlived its supervisor.'
 `,
 			);
 			const runner = runNative(fixture, id, workload, marker);
@@ -185,10 +184,10 @@ Set-Content -LiteralPath $Marker -Value 'Workload survived supervisor loss.'
 				const [slot] = JSON.parse(status.out) as {
 					lease?: {
 						id?: string;
-						supervision?: { root?: unknown; supervisorPid?: number };
+						supervision?: { root?: unknown; supervisor?: { pid: number } };
 					};
 				}[];
-				const nativePid = slot?.lease?.supervision?.supervisorPid;
+				const nativePid = slot?.lease?.supervision?.supervisor?.pid;
 				if (slot?.lease?.id !== id || !nativePid || runner.exitCode !== null)
 					throw new Error('Fixture supervisor identity is unavailable.');
 				process.kill(nativePid, 'SIGKILL');
@@ -197,18 +196,24 @@ Set-Content -LiteralPath $Marker -Value 'Workload survived supervisor loss.'
 				const [code, error] = await result;
 				expect(code, error).toBe(1);
 				expect(error).toContain('control channel early');
-				const markerLimit = Date.now() + 5000;
-				while (!(await Bun.file(marker).exists()) && Date.now() < markerLimit)
-					await Bun.sleep(50);
-				expect(await Bun.file(marker).text()).toContain(
-					'Workload survived supervisor loss.',
-				);
 				const after = await fixture.run(['--slot', 'status']);
-				const [held] = JSON.parse(after.out) as (typeof slot)[];
-				expect(held).toMatchObject({ state: 'held', exit: 'unverified', lease: { id } });
-				expect(processIdentity.safeParse(held?.lease?.supervision?.root).success).toBe(
-					true,
+				const [freed] = JSON.parse(after.out) as {
+					lastSettlement?: { evidence?: string };
+				}[];
+				expect(freed, after.error).toMatchObject({
+					state: 'free',
+					lastSettlement: { actor: { kind: 'summon' }, lease: { id } },
+				});
+				expect(freed).not.toHaveProperty('lease');
+				expect(freed?.lastSettlement?.evidence).toContain('recorded processes is left');
+				// The program had its release for this long and didn't finish: it's gone.
+				await Bun.sleep(500);
+				expect(await Bun.file(marker).exists()).toBe(false);
+				const again = await fixture.run(
+					['--slot', 'release', 'A', id, 'Stopped by hand'],
+					'alpha',
 				);
+				expect(again.code, again.error).toBe(0);
 			} finally {
 				await writeFile(`${marker}.release`, '');
 				await result;

@@ -26,6 +26,8 @@ const settlementSchema = z.strictObject({
 	actor: z.discriminatedUnion('kind', [
 		z.strictObject({ kind: z.literal('seat'), ...owner.shape }),
 		z.strictObject({ kind: z.literal('operator') }),
+		/** Summon saw for itself that the run has ended; see slot-free.ts. */
+		z.strictObject({ kind: z.literal('summon') }),
 	]),
 	evidence: evidenceText,
 	settledAt: z.iso.datetime(),

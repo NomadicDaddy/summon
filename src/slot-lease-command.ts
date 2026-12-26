@@ -1,3 +1,4 @@
+import { freeEndedRuns } from './slot-free.ts';
 import { wyrdSlot } from './slot-grant.ts';
 import { runSupervisedSlot } from './slot-lease-run.ts';
 import { acquireSlotLease, settleSlotLease, slotLeaseStatus } from './slot-lease.ts';
@@ -9,6 +10,15 @@ function printLease(value: unknown): void {
 			['observed', 'exited', 'unverified'].includes(key) && Array.isArray(item)
 				? item.length
 				: item,
+		),
+	);
+}
+
+/** A look that fails leaves the slots as they are and doesn't stop the command. */
+async function tryToFree(reused: boolean): Promise<void> {
+	await freeEndedRuns({ reused }).catch((error: unknown) =>
+		console.error(
+			`Ended runs could not be checked: ${error instanceof Error ? error.message : String(error)}`,
 		),
 	);
 }
@@ -27,12 +37,16 @@ export async function slotLeaseCommand(args: string[]): Promise<void> {
 		return;
 	}
 	if (action === 'status' && args.length === 1) {
+		await tryToFree(false);
 		printLease(await slotLeaseStatus());
 		return;
 	}
 	if (args.length === 4 && slot && id && detail) {
 		if (action === 'acquire') {
-			printLease(await acquireSlotLease(wyrdSlot.parse(slot), id, detail));
+			const wanted = wyrdSlot.parse(slot);
+			if ((await slotLeaseStatus()).some((row) => row.slot === wanted && row.lease))
+				await tryToFree(true);
+			printLease(await acquireSlotLease(wanted, id, detail));
 			return;
 		}
 		if (action === 'release' || action === 'override') {

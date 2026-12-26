@@ -19,7 +19,7 @@ for (const { slot, name, observed, proof, cutOff } of runs) {
     const { id } = await lease.acquireSlotLease(slot, name, pin);
     const attempt = await lease.reserveSlotSupervisor(slot, id);
     if (!proof) continue;
-    await lease.recordSlotSupervisorRoot(slot, id, attempt, process.pid, proof.root, async () => {});
+    await lease.recordSlotSupervisorRoot(slot, id, attempt, { root: proof.root, supervisor: proof.root, runner: proof.root }, async () => {});
     await lease.recordSlotSupervisorMembers(slot, id, attempt, observed);
     if (cutOff) continue;
     try {

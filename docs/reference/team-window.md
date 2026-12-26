@@ -289,7 +289,17 @@ running in the tree. A child can end too quickly to be recorded, so the settleme
 exits were identified. If Summon cannot verify all three, the lease stays held. The slot commands
 print process counts. While the run is active, the full list is in
 `runtime/slot-runs/<lease-id>.jsonl`; afterward the team's slot lease file keeps only the counts and
-any process whose exit wasn't verified. Check `summon --slot status` before trying again. For work delegated to WSL, Docker, services, scheduled tasks or other outside
+any process whose exit wasn't verified. Check `summon --slot status` before trying again.
+
+If the run is cut off, for example because its terminal was closed or the computer restarted, Summon
+frees the slot itself. Windows ends every program of a run when the program that watches it ends.
+Summon then checks by process number and creation time that the watching program, the `summon --slot
+run` command and every recorded process are gone. The open Team Window looks every 30 seconds, and
+`summon --slot status` and `summon --slot acquire` look as well. If one of them still runs, the slot
+stays held. A run that never started frees its slot after five minutes. A lease that was taken without
+`summon --slot run` still needs its release.
+
+For work delegated to WSL, Docker, services, scheduled tasks or other outside
 processes, use the manual release procedure above after verifying that all work has stopped.
 
 Ordinary messages remain unread. Direct session input still works. The goal replaces the roster status

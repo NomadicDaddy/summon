@@ -23,12 +23,16 @@ export async function appendRunMembers(
 	await appendFile(path, `${JSON.stringify(members)}\n`, { mode: 0o600 });
 }
 
-/** Every program recorded for the run. A damaged line throws: it may have named one more. */
-export async function readRunMembers(leaseId: string): Promise<ProcessIdentity[]> {
+/**
+ * Every program recorded for the run. A last line cut off by a crash throws, because it may have
+ * named one more; `cutOff` leaves it out, for a run whose end is proven in another way.
+ */
+export async function readRunMembers(leaseId: string, cutOff = false): Promise<ProcessIdentity[]> {
 	const text = (await optionalText(membersPath(leaseId))) ?? '';
-	if (text && !text.endsWith('\n')) throw new Error('The slot run record ends in half a line.');
+	const complete = text.slice(0, text.lastIndexOf('\n') + 1);
+	if (text !== complete && !cutOff) throw new Error('The slot run record ends in half a line.');
 	const members = new Map<string, ProcessIdentity>();
-	for (const line of text.split('\n').filter(Boolean))
+	for (const line of complete.split('\n').filter(Boolean))
 		for (const member of z.array(processIdentity).parse(JSON.parse(line)))
 			members.set(identityKey(member), member);
 	return [...members.values()];

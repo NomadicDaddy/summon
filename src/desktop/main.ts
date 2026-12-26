@@ -42,6 +42,7 @@ import { runtimeFaultDelivery } from './runtime-fault-delivery.ts';
 import { runtimeFaultIpc } from './runtime-fault-ipc.ts';
 import { scheduleViewIpc } from './schedule-view-ipc.ts';
 import { detectShells } from './shells.ts';
+import { startSlotCheck } from './slot-check.ts';
 import { prepareTeamWindowStorage } from './startup-root.ts';
 import { defaultStopRoot } from './stop-root.ts';
 import { teamActivityIpc } from './team-activity-ipc.ts';
@@ -312,6 +313,10 @@ if (!app.requestSingleInstanceLock()) {
 			if (receipt) await writeFile(receipt, '{}');
 			startRetention(() => quitting);
 			startActivityTidy(() => quitting);
+			startSlotCheck(
+				() => quitting,
+				(error) => team.error(error),
+			);
 		})
 		.catch(async (error: unknown) => {
 			await appendRuntimeFault(

@@ -5,6 +5,13 @@ export const processIdentity = z.strictObject({
 	creationFileTime: z.string().regex(/^[1-9][0-9]{0,18}$/),
 });
 
+/** What the supervisor names before the run may start: the run, itself and the program that waits. */
+export const startedRun = z.strictObject({
+	root: processIdentity,
+	supervisor: processIdentity,
+	runner: processIdentity,
+});
+
 export const exitProofSchema = z.strictObject({
 	root: processIdentity,
 	exited: z.array(processIdentity),
@@ -16,6 +23,9 @@ export const exitProofSchema = z.strictObject({
 export const supervisionSchema = z.strictObject({
 	attemptId: z.uuid(),
 	reservedAt: z.iso.datetime(),
+	/** The programs that report on the run. Runs before 2026-12-27 kept only a number. */
+	supervisor: processIdentity.optional(),
+	runner: processIdentity.optional(),
 	supervisorPid: z.number().int().positive().max(0xffffffff).optional(),
 	root: processIdentity.optional(),
 	observed: z.array(processIdentity).optional(),
@@ -27,7 +37,7 @@ export const supervisionSchema = z.strictObject({
 
 export type ProcessIdentity = z.infer<typeof processIdentity>;
 type ExitProof = z.infer<typeof exitProofSchema>;
-type Supervision = z.infer<typeof supervisionSchema>;
+export type Supervision = z.infer<typeof supervisionSchema>;
 
 const settledShape = supervisionSchema.extend({
 	observed: z.number().int().nonnegative().optional(),
@@ -37,7 +47,7 @@ const settledShape = supervisionSchema.extend({
 
 /** What a settled run keeps. Entries written with full lists are reduced when they are read. */
 export const settledSupervisionSchema = z.union([
-	supervisionSchema.transform(settledSupervision),
+	supervisionSchema.transform((supervision) => settledSupervision(supervision)),
 	settledShape,
 ]);
 
@@ -47,9 +57,13 @@ export function identityKey(identity: ProcessIdentity): string {
 
 /**
  * A full gate records tens of thousands of processes, and only an active lease needs their
- * identities. Without an accepted proof, those with no verified exit stay as the trace of it.
+ * identities. Without an accepted proof, those with no verified exit stay as the trace of it,
+ * unless Summon has seen that every one of them is gone.
  */
-export function settledSupervision(supervision: Supervision): z.infer<typeof settledShape> {
+export function settledSupervision(
+	supervision: Supervision,
+	gone = false,
+): z.infer<typeof settledShape> {
 	const { observed, proof, ...kept } = supervision;
 	const missing = new Map(
 		[...(kept.root ? [kept.root] : []), ...(observed ?? [])].map((identity) => [
@@ -62,7 +76,7 @@ export function settledSupervision(supervision: Supervision): z.infer<typeof set
 		...kept,
 		...(observed && { observed: observed.length }),
 		...(proof && { proof: { ...proof, exited: proof.exited.length } }),
-		...(missing.size > 0 && { unverified: [...missing.values()] }),
+		...(!gone && missing.size > 0 && { unverified: [...missing.values()] }),
 	};
 }
 

@@ -10,7 +10,7 @@ import type { wyrdSlot } from './slot-grant.ts';
 
 import { requireExecutable } from './executable.ts';
 import { applicationRoot } from './runtime-paths.ts';
-import { exitProofSchema, processIdentity } from './slot-exit-proof.ts';
+import { exitProofSchema, processIdentity, startedRun } from './slot-exit-proof.ts';
 import {
 	completeSlotSupervisor,
 	recordSlotStartupAbort,
@@ -22,7 +22,7 @@ import { scrubSummonEnvironment } from './unowned-command.ts';
 
 const helper = resolve(applicationRoot, 'scripts/slot-exit-supervisor.ps1');
 const startupMessage = z.discriminatedUnion('kind', [
-	z.strictObject({ kind: z.literal('root'), root: processIdentity }),
+	z.strictObject({ kind: z.literal('started'), started: startedRun }),
 	z.strictObject({ kind: z.literal('aborted') }),
 ]);
 const runningMessage = z.discriminatedUnion('kind', [
@@ -132,7 +132,10 @@ export async function runSupervisedSlot(
 				'Slot startup was aborted before resume. The owning launch may release the lease.',
 			);
 		}
-		await recordSlotSupervisorRoot(slot, leaseId, attemptId, child.pid, startup.root, () => {
+		const { started } = startup;
+		if (started.supervisor.pid !== child.pid || started.runner.pid !== process.pid)
+			throw new Error('Slot supervisor did not name itself and this program.');
+		await recordSlotSupervisorRoot(slot, leaseId, attemptId, started, () => {
 			launchState.resumeMayHaveBeenSent = true;
 			return new Promise<void>((resolve, reject) =>
 				connection.write('resume\n', (error) => (error ? reject(error) : resolve())),

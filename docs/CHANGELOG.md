@@ -67,6 +67,10 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - The Team Window used to take every unread Room post apart again, and to walk through the whole
   history twice, each time it checked whether a teammate is needed. It keeps the answers now: with
   about 120,000 posts, one such check took 104 to 139 milliseconds and takes 31 to 33.
+- A test slot frees itself when its run was cut off, for example because the terminal was closed or the
+  computer restarted. Until now it stayed locked until the operator cleared it by hand. Windows now
+  ends the whole run together with the program that watches it, and Summon checks that every recorded
+  process is gone before it frees the slot.
 - The Team Window has much less to do while a full test run is going in a slot. Summon rewrote its
   whole slot list about 11 times a second to note the run's programs, and Windows told every running
   teammate's receiver about each change. The programs now go into a file for each run, and the window

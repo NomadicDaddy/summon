@@ -73,11 +73,11 @@ internal static class SlotExitStartup
 
     private static Win32Exception Failure(string action) => new Win32Exception(Marshal.GetLastWin32Error(), action);
 
-    internal static void KillOnClose(IntPtr job, bool enabled)
+    internal static void KillOnClose(IntPtr job)
     {
-        var limits = new ExtendedLimits { Basic = new BasicLimits { Flags = enabled ? 0x2000u : 0 } };
+        var limits = new ExtendedLimits { Basic = new BasicLimits { Flags = 0x2000u } };
         if (!SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf<ExtendedLimits>()))
-            throw Failure("Set startup job lifetime");
+            throw Failure("Set job lifetime");
     }
 
     private static IntPtr InheritStandardHandle(int id)

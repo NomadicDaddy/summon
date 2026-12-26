@@ -193,14 +193,14 @@ public static class SlotExitSupervisor
             var association = new CompletionAssociation { Key = job, Port = port };
             if (!SetInformationJobObject(job, 7, ref association, Marshal.SizeOf<CompletionAssociation>()))
                 throw Failure("Associate private job with completion port");
-            // A crash before the root is recorded must not strand an unknown suspended process.
-            SlotExitStartup.KillOnClose(job, true);
+            // This process holds the only handle of the job. When it ends for whatever reason, Windows
+            // ends every program of the run, so a supervisor that is gone proves that nothing is left.
+            SlotExitStartup.KillOnClose(job);
             var command = new StringBuilder(string.Join(" ", new[] { executable }.Concat(args).Select(Quote)));
             child = SlotExitStartup.CreateSuspended(job, executable, command, directory);
             Identity root = Identify(job, child.Process, child.Pid);
             if (root == null) throw new InvalidOperationException("Could not verify the root process identity.");
             authorizeRoot(root);
-            SlotExitStartup.KillOnClose(job, false);
             if (ResumeThread(child.Thread) == uint.MaxValue)
                 throw Failure("Resume workload");
             resumed = true;
