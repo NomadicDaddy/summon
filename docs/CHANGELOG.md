@@ -67,6 +67,17 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - The Team Window used to take every unread Room post apart again, and to walk through the whole
   history twice, each time it checked whether a teammate is needed. It keeps the answers now: with
   about 120,000 posts, one such check took 104 to 139 milliseconds and takes 31 to 33.
+- A full test run in a slot no longer slows the Team Window down. Summon rewrote its whole slot list
+  about 11 times a second to note the run's programs, and Windows told every running teammate's
+  receiver about each change. The programs now go into a file for each run, and the window watches
+  each folder once instead of once per teammate.
+- A post no longer holds the Room's lock for minutes while the Team Window is busy. It checked the
+  Room's archive files one after another, and each check waited for the window; now it asks for all
+  of them at once.
+- The Team Window no longer reads every decided approval request of a teammate again each time it
+  checks for news. It reads them again only when their folder has changed. To show a Claude
+  teammate's model, it reads the last 256 KB of the conversation file, and 4 MB only when the model
+  isn't named there.
 - `summon --rest ready` is no longer refused with "Mailbox operation is locked" because the Team
   Window is checking, before a notice, whether that teammate still rests. The check looks for new work
   without holding the lock, and a rest confirmed or canceled meanwhile counts.
