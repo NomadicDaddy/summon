@@ -194,9 +194,9 @@ export function launchChoiceControl(
 		view: async (slug: string): Promise<LaunchChoiceView> => {
 			const { record, options } = await known(slug);
 			const session = running(slug);
-			const blocked = session && (await blockedReason(memberLabel(record), session));
 			// Started again since: the old failure is over, also after this session's own end.
 			if (session && results.get(slug)?.phase === 'ended') results.delete(slug);
+			const blocked = session && (await blockedReason(memberLabel(record), session));
 			const result = results.get(slug);
 			const info = record.modelInfo;
 			return {
