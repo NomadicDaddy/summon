@@ -80,6 +80,8 @@ export class Team {
 	private snapshotRequest = 0;
 	private publishedSnapshot = 0;
 	private lastRoster?: TeamSnapshot;
+	private startsUnpublished = false;
+	private publishingStarts = false;
 	private readonly codexClusters = codexExitClusters(
 		(cluster) =>
 			reportCodexExitCluster(cluster, (message) =>
@@ -148,6 +150,26 @@ export class Team {
 			if (onlyChanged && JSON.stringify(value) === JSON.stringify(this.lastRoster)) return;
 			this.lastRoster = value;
 			this.emit({ type: 'snapshot', value });
+		}
+	}
+
+	/**
+	 * Shows automatic starts without making them wait: the team's overview takes longer with every
+	 * running teammate. One at a time; starts made meanwhile share the next one.
+	 */
+	private async publishStarts(): Promise<void> {
+		this.startsUnpublished = true;
+		if (this.publishingStarts) return;
+		this.publishingStarts = true;
+		try {
+			while (this.startsUnpublished && !this.closing) {
+				this.startsUnpublished = false;
+				await this.publish(() => !this.closing);
+			}
+		} catch (error: unknown) {
+			this.error(error);
+		} finally {
+			this.publishingStarts = false;
 		}
 	}
 
@@ -278,7 +300,7 @@ export class Team {
 				await resolveRestAfterManualStart(slug, launch.nonce).catch((error: unknown) =>
 					this.error(error, slug),
 				);
-			if (!select) await this.publish();
+			if (!select) void this.publishStarts();
 		} finally {
 			this.starting.delete(slug);
 			reservation.resolve(undefined);

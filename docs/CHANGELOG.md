@@ -48,6 +48,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   changes. For an inbox with 6,261 messages, one look now takes 3 file accesses instead of 6,262. It
   also looks at every file of the Room's archive at most every 30 seconds while the archive folder is
   unchanged, instead of each time it needs the newest post.
+- After your `@all` or `@offline`, the PM starts first and the others follow side by side. They used to
+  start one after another in alphabetical order, each waiting until the window had gathered the state
+  of the whole team again; the last of 13 started 91 seconds after the post.
 - Clicking a file path in a Room message no longer closes the whole Team Window when terminals are
   open.
 - A post that names a teammate, or your own `@all`, starts one that was resting when the Team Window

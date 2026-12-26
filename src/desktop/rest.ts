@@ -9,6 +9,7 @@ import { isHibernated } from '../hibernation.ts';
 import { cachedLocalEvents } from '../local-room.ts';
 import { LockBusyError } from '../mail-files.ts';
 import { sendMessage } from '../mailbox.ts';
+import { splitManagers } from '../managers-first.ts';
 import { processAlive } from '../process-owner.ts';
 import { processRestStops } from '../rest-stop.ts';
 import {
@@ -134,7 +135,9 @@ export async function tickRest(
 	}
 	try {
 		const listStarted = performance.now();
-		const names = await listAgentSlugs();
+		// The PM's rest ends before anybody else's when one post addresses the whole team.
+		const { managers, others } = await splitManagers(await listAgentSlugs());
+		const names = [...managers, ...others];
 		diagnostic.listOwnersMs = Math.round(performance.now() - listStarted);
 		diagnostic.ownerCount = names.length;
 		const checkOwner = async (name: string): Promise<void> => {

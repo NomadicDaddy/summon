@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 import type { LocalEvent } from '../local-room.ts';
 import type { Team } from './team.ts';
 
@@ -5,6 +7,7 @@ import { humanOrHeadDownSteering } from '../automatic-interruptions.ts';
 import { automaticNoticePause } from '../automatic-notice.ts';
 import { cachedLocalEvents } from '../local-room.ts';
 import { optionalText } from '../mail-files.ts';
+import { splitManagers } from '../managers-first.ts';
 import { restMentionStartGate } from '../rest.ts';
 import { localCursorPath, roomCursor } from '../room-cursor.ts';
 import { groupWakeTargets } from '../room-groups.ts';
@@ -19,6 +22,10 @@ import {
 	readPendingMentionWake,
 } from './mention-wakes.ts';
 import { clearWakeError, reportWakeError, retainFailedMention } from './team-wake-errors.ts';
+
+const START_WORKERS = 4;
+/** How long the others wait for a PM whose start is stuck. */
+const PM_HEAD_START_MS = 2000;
 
 async function roomStartTargets(
 	team: Team,
@@ -36,16 +43,20 @@ async function roomStartTargets(
 	return targets;
 }
 
+/**
+ * Starts the PM first, then the others side by side, so neither a stuck start nor a failed one holds
+ * the rest up (Phillip #119146).
+ */
 export async function wakeTeamMentions(team: Team, event: LocalEvent): Promise<void> {
 	const failures: unknown[] = [];
-	for (const slug of await roomStartTargets(team, event, await listAgentSlugs())) {
+	const wake = async (slug: string): Promise<void> => {
 		try {
 			if ((await startRoomTarget(team, slug, event, 'mention')) === 'running')
 				await clearWakeError(`${slug} mention wake`, slug);
 		} catch (error: unknown) {
 			if (error instanceof MentionStartRetentionError) {
 				failures.push(error);
-				continue;
+				return;
 			}
 			try {
 				const notify = await humanOrHeadDownSteering(event, slug).catch(() => false);
@@ -54,7 +65,20 @@ export async function wakeTeamMentions(team: Team, event: LocalEvent): Promise<v
 				failures.push(persistError);
 			}
 		}
-	}
+	};
+	const { managers, others } = await splitManagers(
+		await roomStartTargets(team, event, await listAgentSlugs()),
+	);
+	const managerWakes = Promise.all(managers.map(wake));
+	if (managers.length && others.length)
+		await Promise.race([managerWakes, delay(PM_HEAD_START_MS, undefined, { ref: false })]);
+	const queue = others.values();
+	await Promise.all(
+		Array.from({ length: START_WORKERS }, async () => {
+			for (const slug of queue) await wake(slug);
+		}),
+	);
+	await managerWakes;
 	await team.flushPendingMentionWakes();
 	if (failures.length)
 		throw new AggregateError(failures, 'Could not retain failed mention wakes.');

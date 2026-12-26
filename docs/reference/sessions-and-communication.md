@@ -106,7 +106,8 @@ adapters retain checkpoint reads. With the default-on Team Maintenance setting, 
 `@all` can start stopped teammates; ordinary room activity does not start agents. `@all` starts
 anyone only from a human or CLI post: an agent's `@all` still notifies every running teammate and
 counts as addressed, but starts or resumes nobody, while an agent's explicit `@name` still starts
-that teammate. Mail remains the place for
+that teammate. When one post starts several teammates, the PM starts first and the others follow side
+by side; one that is slow or can't start doesn't hold up the rest. Mail remains the place for
 private or detailed work; do not post private mailbox content into the shared room.
 
 `@online` and `@offline` address teammates by verified presence, the same verdict `summon --presence`
