@@ -8,53 +8,24 @@ import { currentAgent, operatorOnly } from './mail-identity.ts';
 import {
 	exitProofProblem,
 	exitProofSchema,
-	identityKey,
 	processIdentity,
 	settledSupervision,
-	settledSupervisionSchema,
-	supervisionSchema,
 } from './slot-exit-proof.ts';
 import { wyrdSlot } from './slot-grant.ts';
-import { storageRoot } from './storage-root.ts';
-
-const runId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/);
-const gitPin = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i);
-const evidenceText = z
-	.string()
-	.trim()
-	.min(1)
-	.max(500)
-	.regex(/^[^\p{Cc}]+$/u);
-const owner = z.strictObject({ seat: z.string().min(1), nonce: z.string().min(1) });
-const leaseSchema = z.strictObject({
-	id: z.uuid(),
+import {
+	evidenceText,
+	gitPin,
+	leaseSchema,
+	type LeaseState,
 	owner,
-	run: runId,
-	source: gitPin,
-	acquiredAt: z.iso.datetime(),
-	supervision: supervisionSchema.optional(),
-});
-const settlementSchema = z.strictObject({
-	lease: leaseSchema.extend({ supervision: settledSupervisionSchema.optional() }),
-	actor: z.discriminatedUnion('kind', [
-		z.strictObject({ kind: z.literal('seat'), ...owner.shape }),
-		z.strictObject({ kind: z.literal('operator') }),
-	]),
-	evidence: evidenceText,
-	settledAt: z.iso.datetime(),
-});
-const slotSchema = z.strictObject({
-	active: leaseSchema.optional(),
-	settlements: z.array(settlementSchema),
-});
-const stateSchema = z.strictObject({
-	version: z.literal(1),
-	slots: z.partialRecord(wyrdSlot, slotSchema),
-});
-
-type Slot = z.infer<typeof wyrdSlot>;
-type LeaseState = z.infer<typeof stateSchema>;
-type Settlement = z.infer<typeof settlementSchema>;
+	runId,
+	type Settlement,
+	type Slot,
+	slotSchema,
+	stateSchema,
+} from './slot-lease-model.ts';
+import { appendRunMembers, readRunMembers, removeRunMembers } from './slot-run-members.ts';
+import { storageRoot } from './storage-root.ts';
 
 export const leasePath = (): string => join(storageRoot(), 'runtime', 'slot-leases.json');
 
@@ -152,6 +123,9 @@ export async function settleSlotLease(slot: Slot, id: string, evidence: string, 
 				throw new Error(
 					'The supervisor must verify exit, or the operator must settle the lease.',
 				);
+			// A record cut off by a crash can't stop the operator; what is readable stays as the trace.
+			const members = await readRunMembers(leaseId).catch(() => undefined);
+			if (active.supervision && members?.length) active.supervision.observed ??= members;
 			const settlement = {
 				lease: settledLease(active),
 				actor,
@@ -160,6 +134,7 @@ export async function settleSlotLease(slot: Slot, id: string, evidence: string, 
 			};
 			state.slots[slot] = { settlements: [...record.settlements, settlement] };
 			await atomicWrite(path, JSON.stringify(state));
+			if (members) await removeRunMembers(leaseId);
 			return settlement;
 		}),
 	);
@@ -210,23 +185,19 @@ export function recordSlotStartupAbort(slot: Slot, id: string, attemptId: string
 	});
 }
 
-export function recordSlotSupervisorMembers(
+/** Adds to the run's own file. The end of the run checks the lease and the launch under their locks. */
+export async function recordSlotSupervisorMembers(
 	slot: Slot,
 	id: string,
 	attemptId: string,
 	value: unknown,
-) {
+): Promise<void> {
 	const members = z.array(processIdentity).parse(value);
-	return updateSupervisedLease(slot, id, (active) => {
-		const attempt = active.supervision;
-		if (!attempt?.root || attempt.attemptId !== attemptId || attempt.proof)
-			throw new Error('No matching running slot supervisor attempt.');
-		const known = new Map(
-			attempt.observed?.map((identity) => [identityKey(identity), identity]),
-		);
-		for (const member of members) known.set(identityKey(member), member);
-		attempt.observed = [...known.values()];
-	});
+	const active = (await readState(leasePath())).slots[slot]?.active;
+	const attempt = active?.id === id ? active.supervision : undefined;
+	if (!attempt?.root || attempt.attemptId !== attemptId || attempt.proof)
+		throw new Error('No matching running slot supervisor attempt.');
+	await appendRunMembers(id, members);
 }
 
 export function recordSlotSupervisorRoot(
@@ -252,14 +223,21 @@ export function recordSlotSupervisorRoot(
 	);
 }
 
-export function completeSlotSupervisor(slot: Slot, id: string, attemptId: string, value: unknown) {
+export async function completeSlotSupervisor(
+	slot: Slot,
+	id: string,
+	attemptId: string,
+	value: unknown,
+) {
 	const proof = exitProofSchema.parse(value);
-	return updateSupervisedLease(slot, id, (active, record) => {
+	const observed = await readRunMembers(id);
+	const result = await updateSupervisedLease(slot, id, (active, record) => {
 		const attempt = active.supervision;
 		if (!attempt?.root || attempt.attemptId !== attemptId || attempt.proof)
 			throw new Error('No matching unfinished slot supervisor attempt.');
 		attempt.proof = proof;
-		const problem = exitProofProblem(attempt.root, attempt.observed ?? [], proof);
+		attempt.observed = observed;
+		const problem = exitProofProblem(attempt.root, observed, proof);
 		if (problem) return { problem };
 		const settlement: Settlement = {
 			lease: settledLease(active),
@@ -271,6 +249,8 @@ export function completeSlotSupervisor(slot: Slot, id: string, attemptId: string
 		delete record.active;
 		return { settlement, exitCode: proof.rootExitCode };
 	});
+	if ('settlement' in result) await removeRunMembers(id);
+	return result;
 }
 
 export async function slotLeaseStatus() {

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { mailHarness } from './fixtures/mail-harness.ts';
@@ -15,12 +15,13 @@ const lease = await import(process.argv[1]);
 const [pin, input] = [process.argv[2], process.argv[3]];
 const runs = input.startsWith('[') ? JSON.parse(input) : await Bun.file(input).json();
 const problems = [];
-for (const { slot, name, observed, proof } of runs) {
+for (const { slot, name, observed, proof, cutOff } of runs) {
     const { id } = await lease.acquireSlotLease(slot, name, pin);
     const attempt = await lease.reserveSlotSupervisor(slot, id);
     if (!proof) continue;
     await lease.recordSlotSupervisorRoot(slot, id, attempt, process.pid, proof.root, async () => {});
     await lease.recordSlotSupervisorMembers(slot, id, attempt, observed);
+    if (cutOff) continue;
     try {
         problems.push((await lease.completeSlotSupervisor(slot, id, attempt, proof)).problem ?? null);
     } catch (error) {
@@ -35,6 +36,7 @@ interface Run {
 	name: string;
 	observed?: (typeof root)[];
 	proof?: Record<string, unknown>;
+	cutOff?: boolean;
 }
 
 async function settle(fixture: Awaited<ReturnType<typeof mailHarness>>, runs: Run[] | string) {
@@ -101,6 +103,35 @@ test('a finished run settles with every exit identified or with some programs to
 		);
 		expect(release.code).toBe(1);
 		expect(release.error).toContain('supervisor must verify exit');
+	} finally {
+		await fixture.dispose();
+	}
+});
+
+test('a run’s programs go to a file of its own, and stay as the trace when the run is cut off', async () => {
+	const fixture = await mailHarness();
+	try {
+		const { status } = await settle(fixture, [
+			{ slot: 'A', name: 'cut', observed: [child], proof: complete, cutOff: true },
+			{ slot: 'B', name: 'ended', observed: [child], proof: complete },
+		]);
+		const id = status[0]?.lease?.id ?? '';
+		const folder = join(fixture.records, 'runtime', 'slot-runs');
+		// The shared list names no program while the run goes on; an ended run leaves no file.
+		expect(await readFile(leaseFile(fixture), 'utf8')).not.toContain(child.creationFileTime);
+		expect(await readdir(folder)).toEqual([`${id}.jsonl`]);
+		expect(await readFile(join(folder, `${id}.jsonl`), 'utf8')).toBe(
+			`${JSON.stringify([child])}\n`,
+		);
+		const override = await fixture.run(['--slot', 'override', 'A', id, 'Checked by hand']);
+		expect(override.code, override.error).toBe(0);
+		const { slots } = JSON.parse(await readFile(leaseFile(fixture), 'utf8')) as {
+			slots: Record<string, unknown>;
+		};
+		expect(slots.A).toMatchObject({
+			settlements: [{ lease: { supervision: { observed: 1, unverified: [root, child] } } }],
+		});
+		expect(await readdir(folder)).toEqual([]);
 	} finally {
 		await fixture.dispose();
 	}

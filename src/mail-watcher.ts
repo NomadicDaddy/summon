@@ -1,4 +1,3 @@
-import { watch } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -19,6 +18,7 @@ import { telegramPollInterval } from './receiver-cadence.ts';
 import { nextReceiverDeadline } from './receiver-deadlines.ts';
 import { createReceiverPump } from './receiver-pump.ts';
 import { receiverWatchSources } from './receiver-watch-sources.ts';
+import { watchSharedFolder } from './shared-folder-watch.ts';
 import { pollWakeTelegram } from './telegram-live.ts';
 import { createWakeCoordinator } from './wake-coordinator.ts';
 import { retainWakeError, wakeErrors } from './wake-errors.ts';
@@ -162,20 +162,20 @@ async function initializeMailWatcher(
 	);
 	const { schedule } = pump;
 	const key = `${name}:${nonce}`;
-	const watchers: ReturnType<typeof watch>[] = [];
+	const unwatch: (() => void)[] = [];
 	for (const source of sources) {
 		try {
 			await mkdir(source.directory, { recursive: true, mode: 0o700 });
-			const watcher = watch(source.directory, (_event, filename) => {
-				if (!source.accept(filename?.toString() ?? null)) return;
-				if (!source.concerns) schedule();
-				else
-					void source.concerns().then((concerns) => {
-						if (concerns && !stopped) schedule();
-					});
-			});
-			watcher.on('error', () => watcher.close());
-			watchers.push(watcher);
+			unwatch.push(
+				watchSharedFolder(source.directory, (file) => {
+					if (!source.accept(file)) return;
+					if (!source.concerns) schedule();
+					else
+						void source.concerns().then((concerns) => {
+							if (concerns && !stopped) schedule();
+						});
+				}),
+			);
 		} catch {
 			/* An inaccessible or unsupported watch remains covered by the bounded rescan. */
 		}
@@ -212,7 +212,7 @@ async function initializeMailWatcher(
 	return async () => {
 		stopped = true;
 		clearInterval(pollTimer);
-		for (const watcher of watchers) watcher.close();
+		for (const close of unwatch) close();
 		await pump.stop();
 		if (localWakes.get(key) === schedule) localWakes.delete(key);
 		await pollBusy;
