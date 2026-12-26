@@ -4,6 +4,7 @@ import { dismissOnOutsideClick } from './dialog-dismiss.ts';
 import { reportFault } from './fault-report.ts';
 import { appendRoomImage } from './room-attachments.ts';
 import { highlightRoomMessage } from './room-highlight.ts';
+import { markAnswered, renderRoomQuestion, savedAnswer } from './room-questions.ts';
 
 export function referenceIds(value: string): { index: number; label: string; id: number }[] {
 	return [...value.matchAll(/(?<![\p{L}\p{N}_/#])#([1-9]\d*)(?![\p{L}\p{N}_])/gu)]
@@ -90,9 +91,18 @@ export function setupRoomReferences(
 		}
 		const text = document.createElement('p');
 		decorate(text, highlightRoomMessage(item, event));
-		item.append(text);
+		const reply = document.createElement('button');
+		reply.type = 'button';
+		reply.className = 'room-message-reply';
+		reply.textContent = 'Reply';
+		reply.addEventListener('click', () => {
+			dialog.close();
+			document.dispatchEvent(new CustomEvent('room-reply-to', { detail: event.id }));
+		});
+		item.append(text, reply);
 		// A preview in the reference dialog has no log of its own to keep pinned.
 		if (event.image) appendRoomImage(item, event.image, () => undefined);
+		renderRoomQuestion(item, event);
 		return item;
 	};
 	const navigate = async (id: number): Promise<void> => {
@@ -121,7 +131,11 @@ export function setupRoomReferences(
 			if (request !== current) return;
 			const event = page.events.find((candidate) => candidate.id === id);
 			if (!event) throw new Error('Message not found.');
+			// Without this look the buttons still work: a second, different answer is refused.
+			const answer = event.question && (await savedAnswer(id).catch(() => undefined));
+			if (request !== current) return;
 			const item = preview(event);
+			if (answer) markAnswered(item, answer);
 			addBack(item);
 			content.replaceChildren(item);
 		} catch {

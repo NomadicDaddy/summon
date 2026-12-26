@@ -26,6 +26,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - Handled mail with its delivery records, and finished wake records, can be deleted automatically
   after seven days. It is off until the operator runs `summon --retention release`.
   `summon --retention count` shows what would go and why. Mail in an inbox is never deleted.
+- An older Room message that opens in a window of its own can be answered there: a question has its
+  answer buttons, or shows the answer you gave, and Reply sets the Room's text field to answer it.
 
 ### Changed
 

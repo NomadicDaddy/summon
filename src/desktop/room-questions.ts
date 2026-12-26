@@ -69,7 +69,19 @@ export function renderRoomQuestion(item: HTMLElement, event: LocalEvent): void {
 	item.insertBefore(status, anchor);
 }
 
-function markAnswered(card: HTMLElement, answer: LocalEvent): void {
+/** The answer a question already has, for a card drawn outside the Room's own list. */
+export async function savedAnswer(questionId: number): Promise<LocalEvent | undefined> {
+	const replies = (await window.team.roomReplies([questionId]))[questionId] ?? [];
+	for (const { id, sender } of replies) {
+		if (sender.kind !== 'user') continue;
+		const { events } = await window.team.roomRead(id - 1);
+		const answer = events.find((event) => event.answer?.questionId === questionId);
+		if (answer) return answer;
+	}
+	return undefined;
+}
+
+export function markAnswered(card: HTMLElement, answer: LocalEvent): void {
 	const controls = card.querySelector<HTMLFieldSetElement>('.room-question-controls');
 	if (controls) controls.disabled = true;
 	const status = card.querySelector('.room-question-status');

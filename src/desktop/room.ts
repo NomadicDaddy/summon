@@ -140,6 +140,14 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 	window.addEventListener('blur', () => {
 		if (!room.hidden) place.captureLeave();
 	});
+	// Reply in the window that shows one message on its own, wherever that was opened from.
+	document.addEventListener('room-reply-to', (event) => {
+		const id = (event as CustomEvent<unknown>).detail;
+		if (typeof id !== 'number') return;
+		selectReply(id);
+		if (room.hidden) show(true);
+		else input.focus();
+	});
 	get('room-cancel-reply').addEventListener('click', () => selectReply(null));
 	const { append, refold } = roomMessageAppender({
 		messages,

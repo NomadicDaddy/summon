@@ -492,6 +492,10 @@ answered or replied to, newest first; the button with the number opens the rest.
 with several questions: name each by its number, such as 118856: yes. Choosing a question
 opens its message in the Room, and a raised hand opens the teammate's card.
 
+A message the Room isn't showing, such as an older question, opens in a window of its own. A question
+there has the same answer buttons as in the Room, or shows the answer you gave. Reply closes the
+window and sets the Room's text field to answer that message.
+
 Select a teammate, or press Enter on them, to open their card: how long notices have been held, unread
 mail, who they exchanged posts with in the last hour, and their recent activity. Open session goes to
 their terminal; for a teammate without a running session here, the button is Select. Esc closes the
