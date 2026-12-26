@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
-import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { startSlotCheck } from '../src/desktop/slot-check.ts';
+import { requireExecutable } from '../src/executable.ts';
 import { endedRunEvidence, runningProcesses } from '../src/slot-ended-run.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
@@ -52,6 +54,42 @@ test.skipIf(process.platform !== 'win32')(
 	async () => {
 		expect((await runningProcesses()).get(process.pid)).toBeGreaterThan(0n);
 	},
+);
+
+test.skipIf(process.platform !== 'win32')(
+	'the list also works in the window, which runs on Node and has no Bun',
+	async () => {
+		const folder = await mkdtemp(join(tmpdir(), 'summon-node-'));
+		try {
+			const entry = join(folder, 'entry.ts');
+			const source = join(import.meta.dir, '../src/slot-ended-run.ts');
+			await writeFile(
+				entry,
+				`import { runningProcesses } from ${JSON.stringify(source)};
+console.log(typeof Bun, (await runningProcesses()).has(process.pid));`,
+			);
+			const built = await Bun.build({
+				entrypoints: [entry],
+				outdir: folder,
+				target: 'node',
+				naming: 'entry.mjs',
+			});
+			expect(built.success).toBe(true);
+			const node = Bun.spawn([requireExecutable('node'), join(folder, 'entry.mjs')], {
+				stdout: 'pipe',
+				stderr: 'pipe',
+				windowsHide: true,
+			});
+			const [out, error] = await Promise.all([
+				new Response(node.stdout).text(),
+				new Response(node.stderr).text(),
+			]);
+			expect(out.trim(), error).toBe('undefined true');
+		} finally {
+			await rm(folder, { recursive: true, force: true });
+		}
+	},
+	20_000,
 );
 
 test.skipIf(process.platform !== 'win32')(
@@ -115,8 +153,9 @@ test('the window looks for used numbers until one look succeeds, and reports a p
 		10,
 	);
 	const end = Date.now() + 3000;
-	while (asked.length < 4 && Date.now() < end) await Bun.sleep(5);
+	while (asked.length < 23 && Date.now() < end) await Bun.sleep(5);
 	stop();
 	expect(asked.slice(0, 4)).toEqual([true, true, true, false]);
+	expect(asked.slice(3, 23).indexOf(true)).toBe(19);
 	expect(reported).toHaveLength(1);
 });

@@ -1,6 +1,11 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
 import type { ProcessIdentity, Supervision } from './slot-exit-proof.ts';
 
 import { requireExecutable } from './executable.ts';
+
+const execute = promisify(execFile);
 
 /** Longer than every deadline of a start together. */
 const START_MS = 5 * 60_000;
@@ -17,26 +22,19 @@ export const runningProcessesQuery = [
 export type RunningProcesses = ReadonlyMap<number, bigint | undefined>;
 
 export async function runningProcesses(): Promise<RunningProcesses> {
-	const child = Bun.spawn({
-		cmd: [
-			requireExecutable('pwsh'),
-			'-NoProfile',
-			'-NonInteractive',
-			'-Command',
-			runningProcessesQuery,
-		],
-		stdin: 'ignore',
-		stdout: 'pipe',
-		stderr: 'ignore',
-		windowsHide: true,
-		signal: AbortSignal.timeout(20_000),
-	});
-	const [text, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+	// The window runs on Electron's Node, so this can't use Bun.
+	const listing = execute(
+		requireExecutable('pwsh'),
+		['-NoProfile', '-NonInteractive', '-Command', runningProcessesQuery],
+		{ windowsHide: true, timeout: 20_000 },
+	);
+	const { stdout } = await listing;
 	const running = new Map<number, bigint | undefined>();
-	for (const [, pid, created] of text.matchAll(/^(\d+) (\d*)\r?$/gm))
+	for (const [, pid, created] of stdout.matchAll(/^(\d+) (\d*)\r?$/gm))
 		running.set(Number(pid), created ? BigInt(created) : undefined);
 	// A list without the process that asked for it isn't complete, so it proves nothing.
-	if (code !== 0 || !running.has(child.pid) || !running.has(process.pid))
+	const asking = listing.child.pid;
+	if (asking === undefined || !running.has(asking) || !running.has(process.pid))
 		throw new Error('Windows did not list the running processes.');
 	return running;
 }
