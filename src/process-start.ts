@@ -27,9 +27,16 @@ export async function windowsStart(
 	return Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
-/** Missing or inaccessible process evidence never authorizes reclaiming a live PID. */
-export async function startedAfterLock(pid: number, writtenAt: number): Promise<boolean> {
-	if (process.platform !== 'win32' || !Number.isSafeInteger(pid) || pid <= 0) return false;
+/**
+ * Whether a live PID started before a lock was written, after it, or can't be told. Start times are
+ * read on Windows only; elsewhere a live PID counts as the lock's own process.
+ */
+export async function startAgainstLock(
+	pid: number,
+	writtenAt: number,
+): Promise<'before' | 'after' | 'unknown'> {
+	if (process.platform !== 'win32') return 'before';
+	if (!Number.isSafeInteger(pid) || pid <= 0) return 'unknown';
 	const now = Date.now();
 	for (const [key, entry] of snapshots) if (entry.expires <= now) snapshots.delete(key);
 	let snapshot = snapshots.get(pid);
@@ -38,5 +45,11 @@ export async function startedAfterLock(pid: number, writtenAt: number): Promise<
 		snapshots.set(pid, snapshot);
 	}
 	const started = await snapshot.value;
-	return started !== undefined && started > writtenAt;
+	if (started === undefined) return 'unknown';
+	return started > writtenAt ? 'after' : 'before';
+}
+
+/** Missing or inaccessible process evidence never authorizes reclaiming a live PID. */
+export async function startedAfterLock(pid: number, writtenAt: number): Promise<boolean> {
+	return (await startAgainstLock(pid, writtenAt)) === 'after';
 }

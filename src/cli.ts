@@ -237,7 +237,7 @@ async function main(args: string[]): Promise<void> {
 	if (await routedTextEdit(slug, existing !== undefined, options)) return;
 	if (existing) await assertAwake(slug);
 	if (existing && (await isAgentRunning(slug))) {
-		alreadyRunning(existing.name);
+		await alreadyRunning(existing.name, slug);
 		return;
 	}
 	if (existing && options.provider && options.provider !== existing.provider) {
@@ -269,7 +269,7 @@ async function main(args: string[]): Promise<void> {
 	}
 	const editLock = await acquireSessionLock(slug);
 	if (!editLock) {
-		alreadyRunning(record.name);
+		await alreadyRunning(record.name, slug);
 		return;
 	}
 	try {

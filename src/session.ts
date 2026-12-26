@@ -56,7 +56,7 @@ export async function runSession(
 	await assertAwake(slug);
 	const lock = await acquireSessionLock(slug);
 	if (!lock) {
-		alreadyRunning(slug);
+		await alreadyRunning(slug, slug);
 		return 0;
 	}
 	const nonce = launchNonce ?? randomUUID();

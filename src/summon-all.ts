@@ -34,7 +34,7 @@ export async function summonAllAgents(newWindow: boolean): Promise<void> {
 			continue;
 		}
 		if (await isAgentRunning(slug)) {
-			alreadyRunning(record.name);
+			await alreadyRunning(record.name, slug);
 			count += 1;
 			continue;
 		}

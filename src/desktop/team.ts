@@ -17,7 +17,7 @@ import { claudeDelivery } from '../claude-delivery.ts';
 import { isHibernated, setHibernation } from '../hibernation.ts';
 import { memberLabel } from '../member-role.ts';
 import { resolveRestAfterManualStart } from '../rest.ts';
-import { isAgentRunning } from '../session-lock.ts';
+import { sessionHold, uncheckedSession } from '../session-lock.ts';
 import { sessionStorageArguments, sessionStorageEnvironment } from '../storage-launch.ts';
 import { loadAgent, slugFor } from '../store.ts';
 import {
@@ -75,6 +75,8 @@ export class Team {
 	private readonly starting = new Map<string, Promise<void>>();
 	private readonly stopping = new Map<string, Promise<StopOutcome>>();
 	private readonly reported = new Set<string>();
+	/** The process each teammate's unchecked lock named when it was last reported. */
+	private readonly uncheckedLocks = new Map<string, number>();
 	private readonly dimensions = new Map<string, { cols: number; rows: number }>();
 	private readonly selectMember = teamSelection(this);
 	private snapshotRequest = 0;
@@ -221,7 +223,7 @@ export class Team {
 			await this.stopping.get(slug);
 			this.ensureOpen();
 			if (this.sessions.get(slug)?.agent.status === 'running') return;
-			if (await isAgentRunning(slug)) return;
+			if (await this.heldElsewhere(slug, reason === 'operator')) return;
 			const record = await loadAgent(slug);
 			if (!record) throw new Error('Agent no longer exists.');
 			const env = sessionStorageEnvironment(childEnvironment());
@@ -310,6 +312,19 @@ export class Team {
 					this.error(error, slug),
 				);
 		}
+	}
+
+	/** A session elsewhere reads the Room itself. One that can't be checked may not exist, so say so. */
+	private async heldElsewhere(slug: string, always: boolean): Promise<boolean> {
+		const hold = await sessionHold(slug);
+		if (hold.state !== 'unchecked') {
+			this.uncheckedLocks.delete(slug);
+			return hold.state === 'running';
+		}
+		if (always || this.uncheckedLocks.get(slug) !== hold.pid)
+			this.error(uncheckedSession(slug, hold.pid), slug);
+		this.uncheckedLocks.set(slug, hold.pid);
+		return true;
 	}
 
 	async wakeMentions(event: LocalEvent): Promise<void> {

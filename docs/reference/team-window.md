@@ -577,7 +577,9 @@ attempt. The only way out is to end the Team Window's own process outside Summon
 forced exit with the risks that carries.
 Closing the window requests shutdown of all sessions it started, including their child processes.
 If a stop fails, the window stays open and reports the failure. Sessions already running elsewhere
-are labelled and never adopted, duplicated, or stopped by this window.
+are labelled and never adopted, duplicated, or stopped by this window. When a start is skipped
+because Summon can't check the process in a teammate's session lock, an error names both, once per
+process, and again when you press Start.
 
 The footer links to the GitHub repository and identifies the version, Git revision, build ID and
 build time. The time uses the viewing machine's local zone; the tooltip keeps the UTC original.

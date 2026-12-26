@@ -350,7 +350,9 @@ in the current terminal and cannot be combined with `--new-window`.
 
 Summoning a running name reports that it is already running and leaves its record, notes, and
 session alone. This applies to `all`, separate windows, and `--same-window`. Select the existing
-tab to return to that agent; summon does not automatically focus it yet. Each session owns an
+tab to return to that agent; summon does not automatically focus it yet. If the process in its lock
+runs but Summon can't check whether it is still that session, nothing is started, and the message
+names the process. Each session owns an
 atomic runtime lock, released on exit and recovered after a crash once its runner and provider
 have stopped. Simultaneous terminal launches can briefly open an extra tab, but only one provider
 starts. Sessions launched before this locking support need to be closed and summoned again to
