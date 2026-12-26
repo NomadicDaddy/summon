@@ -27,9 +27,10 @@ function post(
 		source: 'local',
 		...fields,
 	};
+	if (sender.kind === 'user') return { text: '', ...event };
 	return Object.defineProperty(event, 'text', {
 		get: () => {
-			throw new Error('Pulse read the text of a post.');
+			throw new Error('Pulse read the text of a teammate.');
 		},
 	}) as LocalEvent;
 }
@@ -38,7 +39,7 @@ const from = (id: string) => ({ kind: 'agent' as const, id });
 const operator = { kind: 'user' as const, id: 'phillip' };
 const question = { kind: 'approval' as const, choices: ['Yes', 'No'], allowFreeform: false };
 
-test('posts become lines between parties, and no text is read', () => {
+test('posts become lines between parties, and no text of a teammate is read', () => {
 	const { links } = readPulseRoom(
 		[
 			post(1, from('jeb'), { at: ago(PULSE_QUESTION_MS + 1) }),
@@ -81,6 +82,19 @@ test('a question waits for a day, until it is answered or replied to, newest fir
 		{ id: 7, at: now - 60_000, slug: 'edgar', kind: 'approval' },
 		{ id: 2, at: now - PULSE_QUESTION_MS, slug: 'jeb', kind: 'approval' },
 	]);
+});
+
+test('one post from the operator can answer several questions by their numbers', () => {
+	const { questions } = readPulseRoom(
+		[
+			post(118856, from('hugo'), { question }),
+			post(118840, from('jeb'), { question }),
+			post(11884, from('carl'), { question }),
+			post(119045, operator, { text: '118856: yes\n#118840 no' }),
+		],
+		now,
+	);
+	expect(questions.map(({ id }) => id)).toEqual([11884]);
 });
 
 test('held slots are read once per change of the lease file, and only three facts leave it', async () => {

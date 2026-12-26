@@ -15,7 +15,10 @@ export const PULSE_LINK_MS = 60 * 60_000;
  */
 export const PULSE_QUESTION_MS = 24 * 60 * 60_000;
 
-type PulseEvent = Pick<LocalEvent, 'answer' | 'at' | 'id' | 'question' | 'replyTo' | 'sender'>;
+type PulseEvent = Pick<
+	LocalEvent,
+	'answer' | 'at' | 'id' | 'question' | 'replyTo' | 'sender' | 'text'
+>;
 
 /** A CLI post comes from a script or a terminal, which has no place in the picture. */
 function partyOf({ sender }: PulseEvent): PulseParty | undefined {
@@ -24,7 +27,16 @@ function partyOf({ sender }: PulseEvent): PulseParty | undefined {
 }
 
 /**
- * Links and waiting questions from the Room's newest posts. A post's text is never read. The Room
+ * What an operator's post deals with: the post it replies to, and every one it names by number.
+ * Phillip answers a list in one post, "118856: yes" on each line (#119045).
+ */
+const dealtWith = ({ replyTo, text }: PulseEvent): (null | number)[] => [
+	replyTo,
+	...(text.match(/\d+/g) ?? []).map(Number),
+];
+
+/**
+ * Links and waiting questions from the Room's newest posts. A teammate's text is never read. The Room
  * keeps every post there ever was, so this walks back only as far as the oldest question it lists.
  */
 export function readPulseRoom(
@@ -34,9 +46,9 @@ export function readPulseRoom(
 	const old = events.findLastIndex(({ at }) => now - Date.parse(at) > PULSE_QUESTION_MS);
 	const recent = events.slice(old + 1);
 	const answered = new Set(
-		recent.flatMap(({ answer, replyTo, sender }) => [
-			answer?.questionId,
-			sender.kind === 'user' ? replyTo : undefined,
+		recent.flatMap((event) => [
+			event.answer?.questionId,
+			...(event.sender.kind === 'user' ? dealtWith(event) : []),
 		]),
 	);
 	const links: PulseLink[] = [];

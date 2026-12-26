@@ -456,8 +456,9 @@ movement off, both ends light up instead.
 The top line names the test slots somebody holds and since when. A run that was started without a
 slot lease isn't in Summon's slot file, so the line never says that a slot is free. Waiting on you
 starts with raised hands, then lists the last day's questions and head-down requests you haven't
-answered or replied to, newest first; the button with the number opens the rest.
-Choosing a question opens its message in the Room, and a raised hand opens the teammate's card.
+answered or replied to, newest first; the button with the number opens the rest. One post can deal
+with several questions: name each by its number, such as 118856: yes. Choosing a question
+opens its message in the Room, and a raised hand opens the teammate's card.
 
 Select a teammate, or press Enter on them, to open their card: how long notices have been held, unread
 mail, who they exchanged posts with in the last hour, and their recent activity. Open session goes to
@@ -465,7 +466,8 @@ their terminal; for a teammate without a running session here, the button is Sel
 card.
 
 Pulse reads who posted, when, what a post answers and whether a question is open, never the text of a
-message. The recent activity comes from the Team activity history below.
+teammate's message. In your own posts it looks only for the numbers of questions. The recent activity
+comes from the Team activity history below.
 
 Team activity shows what each teammate's state was over the last hour, 8 hours, 24 hours or 7 days:
 one bar per teammate, with the share of the range each state took. Busy, Ready, Resting and Needs
