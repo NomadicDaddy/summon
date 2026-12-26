@@ -62,6 +62,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   the folder has changed, or after 30 seconds; listing 20,000 files cost 430 file operations each time.
 - The Team Window no longer makes every running teammate check for news every 2 seconds because it notes
   which teammate you are looking at. Only the teammates it concerns are told, and only when it changes.
+- The Team Window used to take every unread Room post apart again, and to walk through the whole
+  history twice, each time it checked whether a teammate is needed. It keeps the answers now: with
+  about 120,000 posts, one such check took 104 to 139 milliseconds and takes 31 to 33.
 - `summon --rest ready` is no longer refused with "Mailbox operation is locked" because the Team
   Window is checking, before a notice, whether that teammate still rests. The check looks for new work
   without holding the lock, and a rest confirmed or canceled meanwhile counts.
