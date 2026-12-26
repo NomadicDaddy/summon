@@ -23,7 +23,7 @@ export async function skillContext(launchMode: 'fresh' | 'resume' = 'fresh'): Pr
 		'Summon team skills:',
 		...(launchMode === 'resume'
 			? [
-					'This conversation is resumed. Skip a skill below only if its complete text is still in this conversation and an earlier startup file here named the same version. If the conversation was shortened or summarized since, or you are unsure, read it again in full.',
+					'This conversation is resumed. Skip a skill below only if you read its complete text in this conversation after a startup file here named the same version. If the conversation was shortened or summarized since, or you are unsure, read it again in full.',
 				]
 			: []),
 	];

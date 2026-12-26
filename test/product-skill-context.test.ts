@@ -27,7 +27,7 @@ test('only a resumed conversation may skip a skill, and only one it still holds 
 	const resumed = await skillContext('resume');
 	expect(fresh).not.toContain('Skip a skill');
 	expect(await skillContext()).toBe(fresh);
-	expect(resumed).toContain('only if its complete text is still in this conversation');
+	expect(resumed).toContain('only if you read its complete text in this conversation after');
 	expect(resumed).toContain('shortened or summarized since, or you are unsure, read it again');
 	expect(versions(resumed)).toHaveLength(4);
 	expect(versions(resumed)).toEqual(versions(fresh));

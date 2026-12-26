@@ -39,8 +39,8 @@ The `summon-send` and `summon-receive` skills are read directly from summon's bu
 `skills/<name>/SKILL.md` files. Startup explicitly names both absolute paths, including when summon
 is installed as a package. No copies are created under `~/.summon` or provider skill folders.
 Startup also names each skill's version, a short fingerprint of its text. A resumed teammate may skip
-a skill only if its complete text is still in the conversation in that version; after a fresh start,
-or once the conversation was shortened, it reads all of them.
+a skill only if it read the complete text in this conversation after a startup file named the same
+version; after a fresh start, or once the conversation was shortened, it reads all of them.
 `summon --skills status` shows their locations; updating summon updates the bundled skills.
 `skills/summon-who` reports which registered names are online. From this repository, run
 `bun skills/summon-who/scripts/who.ts`.
