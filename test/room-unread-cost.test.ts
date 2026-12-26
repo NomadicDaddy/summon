@@ -1,4 +1,5 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
+import * as markdown from 'mdast-util-from-markdown';
 
 import type { LocalEvent } from '../src/local-room.ts';
 
@@ -54,4 +55,15 @@ test('a text reads the same the second time, and after many others', () => {
 	for (let index = 0; index < 5000; index++) addressableText(`other ${index}`);
 	expect(addressableText(text)).toBe(first);
 	expect(addressableText('')).toBe('');
+});
+
+test('a text with code is taken apart once, however often it is checked', () => {
+	const parse = spyOn(markdown, 'fromMarkdown');
+	try {
+		const texts = [1, 2, 3].map((index) => `Ask @alpha about \`count ${index}\`.`);
+		for (let check = 0; check < 50; check++) for (const text of texts) addressableText(text);
+		expect(parse).toHaveBeenCalledTimes(texts.length);
+	} finally {
+		parse.mockRestore();
+	}
 });
