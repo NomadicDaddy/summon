@@ -1,5 +1,6 @@
 import type { WakeTarget } from './wake-part.ts';
 
+import { folderNames } from './folder-names.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { header } from './mail-read.ts';
 import { pendingMessages } from './mailbox.ts';
@@ -8,7 +9,7 @@ import { readMarkers } from './read-markers.ts';
 /** Bounded concurrency; already-read mail needs no header/body read or retained target. */
 export async function responseMailInventory(name: string) {
 	ownMailbox(name);
-	const files = await pendingMessages(name);
+	const files = await pendingMessages(name, folderNames);
 	const isRead = await readMarkers(name);
 	const targets: WakeTarget[] = [];
 	let failed = false;

@@ -5,6 +5,7 @@ import type { WakePart } from './wake-part.ts';
 
 import { checkpointHash, parseCheckpointState } from './checkpoint-package-model.ts';
 import { checkpointStatePath } from './checkpoint-package-store.ts';
+import { folderNames } from './folder-names.ts';
 import { ownHolds } from './mail-attention.ts';
 import { atomicWrite, missing, optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
@@ -127,7 +128,7 @@ export async function prepareMailNotice(
 	}
 	const ids: string[] = [];
 	let confirmations = 0;
-	const files = await pendingMessages(name);
+	const files = await pendingMessages(name, folderNames);
 	const isRead = await readMarkers(name);
 	for (const file of files) {
 		const id = file.slice(0, -3);

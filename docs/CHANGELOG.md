@@ -47,7 +47,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - The Team Window no longer opens a small file for every message already read each time something
   changes. For an inbox with 6,261 messages, one look now takes 3 file accesses instead of 6,262. It
   also looks at every file of the Room's archive at most every 30 seconds while the archive folder is
-  unchanged, instead of each time it needs the newest post.
+  unchanged, instead of each time it needs the newest post. And it lists a mail folder again only when
+  the folder has changed, or after 30 seconds; listing 20,000 files cost 430 file operations each time.
 - After your `@all` or `@offline`, the PM starts first and the others follow side by side. They used to
   start one after another in alphabetical order, each waiting until the window had gathered the state
   of the whole team again; the last of 13 started 91 seconds after the post.

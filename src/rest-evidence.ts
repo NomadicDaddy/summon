@@ -3,6 +3,7 @@ import type { LocalEvent } from './local-room.ts';
 import { readActivity } from './agent-activity.ts';
 import { readBoard } from './board.ts';
 import { catchUpPending } from './checkpoint-skip-progress.ts';
+import { folderNames } from './folder-names.ts';
 import { cachedLocalEvents } from './local-room.ts';
 import { ownHolds } from './mail-attention.ts';
 import { optionalText } from './mail-files.ts';
@@ -110,7 +111,7 @@ export async function restEvidence(
 	let headerMs = 0;
 	let headerReads = 0;
 	let mail = false;
-	const pending = await pendingMessages(name);
+	const pending = await pendingMessages(name, folderNames);
 	const isRead = await readMarkers(name);
 	for (let offset = 0; offset < pending.length && !mail; offset += READ_MARKER_BATCH) {
 		const coverage = await Promise.all(

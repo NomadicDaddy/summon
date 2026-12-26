@@ -29,11 +29,15 @@ export function mailboxPath(name: string): string {
 	return resolve(storageRoot(), 'mailboxes', slugFor(name));
 }
 
-export async function pendingMessages(name: string): Promise<string[]> {
+/** Pass folderNames as `list` where the question is asked again and again. */
+export async function pendingMessages(
+	name: string,
+	list: (directory: string) => Promise<readonly string[]> = readdir,
+): Promise<string[]> {
 	// Readable by the owner, or by whoever is recorded as covering them.
 	await coveringInbox(name);
 	try {
-		const entries = await readdir(join(mailboxPath(name), 'inbox'));
+		const entries = await list(join(mailboxPath(name), 'inbox'));
 		return entries.filter((entry) => entry.endsWith('.md')).sort();
 	} catch (error: unknown) {
 		if (missing(error)) return [];
