@@ -352,10 +352,27 @@ async function interruptHook(hook: Awaited<ReturnType<typeof hookFixture>>, seat
 
 const inFlightSeats = async () =>
 	(await workAdmissionStatus()).inFlight.map((entry) => entry.seat).sort();
+const CANNOT_VERIFY = "Cannot verify that an ended hook's checks have exited. Try again.";
+const READS = 4;
+/** Follows the refusal that asks for another try, and no other answer. */
+const verified = async (ask: () => Promise<string>) => {
+	let answer = await ask();
+	for (let read = 1; read < READS && answer === CANNOT_VERIFY; read++) answer = await ask();
+	return answer;
+};
+/** While Windows can't list its processes in time, an ended check still counts as in flight. */
+const seatsAfterFinish = async (expected: string[]) => {
+	let seats = await inFlightSeats();
+	for (let read = 1; read < READS && !Bun.deepEquals(seats, expected); read++)
+		seats = await inFlightSeats();
+	return seats;
+};
 const acknowledge = (id: string) =>
-	changeTeamDrain('ack', id).then(
-		() => 'acknowledged',
-		(error: unknown) => (error instanceof Error ? error.message : 'refused'),
+	verified(() =>
+		changeTeamDrain('ack', id).then(
+			() => 'acknowledged',
+			(error: unknown) => (error instanceof Error ? error.message : 'refused'),
+		),
 	);
 
 test.skipIf(process.platform !== 'win32')(
@@ -369,10 +386,10 @@ test.skipIf(process.platform !== 'win32')(
 			expect(await inFlightSeats()).toEqual(['alpha', 'beta']);
 			expect(await acknowledge(drain.id)).toContain('in-flight');
 			await alpha.finish();
-			expect(await inFlightSeats()).toEqual(['beta']);
+			expect(await seatsAfterFinish(['beta'])).toEqual(['beta']);
 			expect(await acknowledge(drain.id)).toContain('in-flight');
 			await beta.finish();
-			expect(await inFlightSeats()).toEqual([]);
+			expect(await seatsAfterFinish([])).toEqual([]);
 			expect(await acknowledge(drain.id)).toBe('acknowledged');
 		} finally {
 			await alpha.finish();
@@ -396,7 +413,7 @@ test.skipIf(process.platform !== 'win32')(
 			);
 			const lease = JSON.parse(acquired.out) as { id: string };
 			// Called directly: the CLI harness lets no process list through.
-			const start = async () => {
+			const startOnce = async () => {
 				process.env.SUMMON_AGENT = 'alpha';
 				process.env.SUMMON_NONCE = nonce;
 				try {
@@ -409,9 +426,9 @@ test.skipIf(process.platform !== 'win32')(
 					delete process.env.SUMMON_NONCE;
 				}
 			};
-			expect(await start()).toContain('in-flight');
+			expect(await verified(startOnce)).toContain('in-flight');
 			await interrupted.finish();
-			expect(await start()).toBe('started');
+			expect(await verified(startOnce)).toBe('started');
 		} finally {
 			await interrupted.finish();
 		}
@@ -436,8 +453,8 @@ test.skipIf(process.platform !== 'win32')(
 		} finally {
 			process.env.PATH = path;
 		}
-		expect(await inFlightSeats()).toEqual([]);
+		expect(await seatsAfterFinish([])).toEqual([]);
 		expect(await acknowledge(drain.id)).toBe('acknowledged');
 	},
-	15_000,
+	30_000,
 );

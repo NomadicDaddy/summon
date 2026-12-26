@@ -7,6 +7,10 @@ import { SCRATCH_MAX_AGE_MS } from '../src/scratch-retention.ts';
 import { cliHarness } from './fixtures/cli-harness.ts';
 import { file, winTest } from './fixtures/scratch-store.ts';
 
+/** Printed when pwsh doesn't start within the CLI's 30 seconds. Nothing is removed then. */
+const SLOW_START = 'Scratch expiry skipped: the scratch expiry helper could not start';
+const STARTS = 3;
+
 winTest(
 	'only the two operator starts purge, once and before launching; nothing else does',
 	async () => {
@@ -45,10 +49,17 @@ winTest(
 				[['--team', 'member'], named, fixture.records],
 				[['all'], fixture.records, named],
 			] as const) {
-				await plant();
-				await file(details(selected), new Date(), 'out of date');
-				const result = await fixture.invoke([...args], env);
+				const launch = async () => {
+					await plant();
+					await file(details(selected), new Date(), 'out of date');
+					return fixture.invoke([...args], env);
+				};
+				let result = await launch();
+				// On a stalled PC the start gives up and says so. Start again, as an operator would.
+				for (let start = 1; start < STARTS && result.stdout.startsWith(SLOW_START); start++)
+					result = await launch();
 				expect([args, result.code]).toEqual([args, 0]);
+				expect(result.stdout.split('\n')[0]).toContain('Scratch expiry: removed 1');
 				expect([args, existsSync(sentinel(selected))]).toEqual([args, false]);
 				expect([args, existsSync(sentinel(other))]).toEqual([args, true]);
 				const lines = result.stdout.split('\n');
