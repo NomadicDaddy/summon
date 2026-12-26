@@ -116,6 +116,19 @@ export function checkRestRoster(): number {
 	agent.status = 'elsewhere';
 	render();
 	assert(!host.querySelector('.rest-row'), 'Other window does not offer local stop');
+	agent.claudeConfigDir = 'D:/accounts/claude-work';
+	agent.claudeConfigInherited = true;
+	render();
+	assert(
+		!host.querySelector('.member-account'),
+		'The default account has no line (Phillip #120298)',
+	);
+	agent.claudeConfigInherited = false;
+	render();
+	assert(
+		host.querySelector('.member-account')?.textContent === 'Account: claude-work',
+		'A chosen account keeps its line',
+	);
 	host.remove();
 	return assertions;
 }

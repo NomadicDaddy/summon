@@ -42,6 +42,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - A teammate whose conversation is resumed no longer has to read all of Summon's skills again at every
   start. The startup file names each skill's version, and the teammate reads only those that changed or
   are no longer in its conversation.
+- A teammate's card in the sidebar names the Claude account only when you chose one for it. The
+  "Account: Default" line is gone.
 - Summon's messages, guides and installer use American spelling.
 - The guides now describe the Team Room's buttons, reading place, bookmarks and file links, the
   teammate menu and the shortcut list. The security, privacy and storage pages name what was missing.

@@ -56,7 +56,7 @@ test('real renderer controls follow CLI checks and preserve per-provider prefere
 		expect(out).toContain('"assertions":25');
 		expect(out).toContain('"providers":["claude","codex","grok","kilo"]');
 		expect(out).toContain('"presenceAssertions":16');
-		expect(out).toContain('"restAssertions":16');
+		expect(out).toContain('"restAssertions":18');
 		expect(out).toContain('"menuAssertions":19');
 		expect(out).toContain('"runtimeAssertions":34');
 	} finally {

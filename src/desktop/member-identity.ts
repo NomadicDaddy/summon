@@ -217,7 +217,7 @@ export function memberRow(agent: TeamAgent, selected: string): HTMLButtonElement
 	elapsed.className = 'launch-elapsed';
 	markElapsed(elapsed, connectingSince(agent, memberStateLabel(agent)));
 	description.append(name, detail, elapsed);
-	if (agent.provider === 'claude' && agent.claudeConfigDir) {
+	if (agent.provider === 'claude' && agent.claudeConfigDir && !agent.claudeConfigInherited) {
 		const account = document.createElement('small');
 		account.className = 'member-account';
 		account.textContent = claudeAccountLabel(agent);
