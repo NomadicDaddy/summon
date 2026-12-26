@@ -133,7 +133,7 @@ await run(
 		`/DAppVersion=${version}`,
 		`/DBunMinimum=${minimum('bun')}`,
 		`/DPwshMinimum=${minimum('pwsh')}`,
-		// The licence links on the Dependencies page name the pinned release tags.
+		// The license links on the Dependencies page name the pinned release tags.
 		`/DBunFallbackVersion=${prerequisiteSources.bun.fallback.version}`,
 		`/DPwshFallbackVersion=${prerequisiteSources.pwsh.fallback.version}`,
 		`/DPayload=${payload}`,

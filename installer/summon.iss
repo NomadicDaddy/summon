@@ -179,9 +179,9 @@ begin
   Terms.Width := DependencyPage.SurfaceWidth;
   Terms.AutoSize := False;
   Terms.Height := ScaleY(64);
-  Terms.Caption := 'Leaving a box checked accepts that package''s licence, which is its winget package agreement, and the agreements of winget''s community source: ' +
-    '<a href="https://github.com/oven-sh/bun/blob/bun-v{#BunFallbackVersion}/LICENSE.md">Bun licence (MIT)</a>, ' +
-    '<a href="https://github.com/PowerShell/PowerShell/blob/v{#PwshFallbackVersion}/LICENSE.txt">PowerShell licence (MIT)</a>, ' +
+  Terms.Caption := 'Leaving a box checked accepts that package''s license, which is its winget package agreement, and the agreements of winget''s community source: ' +
+    '<a href="https://github.com/oven-sh/bun/blob/bun-v{#BunFallbackVersion}/LICENSE.md">Bun license (MIT)</a>, ' +
+    '<a href="https://github.com/PowerShell/PowerShell/blob/v{#PwshFallbackVersion}/LICENSE.txt">PowerShell license (MIT)</a>, ' +
     '<a href="https://github.com/microsoft/winget-pkgs">winget community source</a>.';
   Terms.OnLinkClick := @TermsLinkClick;
 end;
