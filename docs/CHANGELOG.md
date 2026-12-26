@@ -4,6 +4,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-26
+
 ### Added
 
 - Pulse, a live picture of the team, fills the Team Window while nobody is selected and no tool is
