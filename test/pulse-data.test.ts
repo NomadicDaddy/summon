@@ -48,6 +48,16 @@ test('a seat takes the word of the roster and one glyph for it', () => {
 	}
 });
 
+test('the word walks where it does in the roster', () => {
+	const moves = (fields: Partial<TeamAgent>) => pulseSeat(agent('carl', fields)).moves;
+	expect(moves({ nativeCompacting: true, ownedSession: true })).toBe(true);
+	expect([moves({ activity: 'busy' }), moves({}), moves({ status: 'offline' })]).toEqual([
+		false,
+		false,
+		false,
+	]);
+});
+
 test('only a session nobody ended is red', () => {
 	const tone = (exitCode?: number) =>
 		pulseSeat(

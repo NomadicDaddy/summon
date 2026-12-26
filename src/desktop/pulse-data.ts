@@ -4,6 +4,7 @@ import type { TeamAgent } from './types.ts';
 import { launchLabel } from './launch-phase-label.ts';
 import { memberStateLabel } from './member-identity.ts';
 import { UNAVAILABLE } from './observation-unavailable.ts';
+import { stateLabelMoves } from './state-label-motion.ts';
 import { STOP_UNVERIFIED } from './stop-unverified-view.ts';
 
 export type PulseTone =
@@ -27,6 +28,8 @@ export interface PulseSeat {
 	tone: PulseTone;
 	/** The word the roster shows for this state. */
 	word: string;
+	/** Whether the word's letters light in turn, as they do in the roster. */
+	moves: boolean;
 	headDown: boolean;
 	unread: number;
 	/** When the provider gate began holding this teammate's notices. */
@@ -89,6 +92,7 @@ export function pulseSeat(agent: TeamAgent): PulseSeat {
 		name: agent.name,
 		tone,
 		word,
+		moves: stateLabelMoves(agent, word, launchLabel(agent)),
 		headDown,
 		unread,
 		...(held ? { heldSince } : {}),

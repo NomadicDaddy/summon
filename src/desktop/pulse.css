@@ -231,7 +231,8 @@ main {
 		opacity: 0.35;
 	}
 }
-#pulse.is-still .pulse-dot::before {
+#pulse.is-still .pulse-dot::before,
+#pulse.is-still .letter-sweep > span {
 	animation: none;
 }
 .pulse-unread {

@@ -1,5 +1,6 @@
 import type { PulseSeat } from './pulse-data.ts';
 
+import { setSweptLabel } from './letter-sweep.ts';
 import { PULSE_GLYPHS } from './pulse-data.ts';
 import { activityNode } from './team-activity-timeline.ts';
 
@@ -74,7 +75,7 @@ function writeSeat(button: HTMLButtonElement, seat: PulseSeat): void {
 	const dot = activityNode('span', 'pulse-dot', PULSE_GLYPHS[seat.tone].glyph);
 	if (seat.unread) dot.append(activityNode('span', 'pulse-unread', String(seat.unread)));
 	const label = activityNode('span', 'pulse-label');
-	label.append(activityNode('b', '', seat.name), activityNode('span', '', seat.word));
+	label.append(activityNode('b', '', seat.name), activityNode('span', 'pulse-word'));
 	button.replaceChildren(dot, label);
 }
 
@@ -125,6 +126,9 @@ export function drawRing(ring: HTMLElement, seats: readonly PulseSeat[], waiting
 			button.dataset['drawn'] = drawn;
 			writeSeat(button, seat);
 		}
+		// The word is written on every drawing, so moving letters stay in step with the roster's.
+		const word = button.querySelector<HTMLElement>('.pulse-word');
+		if (word) setSweptLabel(word, seat.word, seat.moves);
 		place(button, shape.points[index + 1]);
 	}
 	for (const gone of old.values()) gone.remove();
