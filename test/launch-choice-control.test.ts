@@ -40,7 +40,7 @@ async function idle(beforeTerminate?: () => Promise<void>) {
 		h.team,
 		() => Promise.resolve(),
 		() => Bun.sleep(1),
-		() => {
+		() => () => {
 			checks += 1;
 			return Promise.resolve(answer);
 		},
@@ -210,7 +210,8 @@ test('a wake-up during the stop is the restart, with the new choice, and gets co
 	let wake: Promise<void> | undefined;
 	const seat = await idle(() => {
 		wake ??= seat.h.team.start('alpha', false, 'mention');
-		return Promise.resolve();
+		// The stop goes on once the wake-up has reserved the start; otherwise ours could be first.
+		return Bun.sleep(50);
 	});
 	const starts: string[] = [];
 	const start = seat.h.team.start.bind(seat.h.team);

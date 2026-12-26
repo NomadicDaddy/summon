@@ -42,6 +42,13 @@ test('notes that cannot be read leave the history as it is', async () => {
 	const row = (await teamActivity(HOUR)).find(({ slug }) => slug === 'alpha');
 	expect(row?.problem).toBeUndefined();
 	expect(row?.notes).toEqual([]);
+	// The sweep still tidies the history itself.
+	const history = join(runtimePath('alpha'), 'activity-history.jsonl');
+	const old = new Date(Date.now() - 2 * ACTIVITY_RETENTION_MS).toISOString();
+	const line = (text: string) => JSON.stringify({ at: old, launch: null, state: 'busy', text });
+	await writeFile(history, `${line('First')}\n${line('Second')}\n`);
+	await tidyActivityHistory();
+	expect(await readFile(history, 'utf8')).not.toContain('First');
 });
 
 test('expired notes are not shown, and the sweep deletes them from the file', async () => {

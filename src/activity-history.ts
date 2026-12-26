@@ -215,9 +215,9 @@ async function abandoned(name: string, last: ActivityLine): Promise<boolean> {
 /** Delete what expired for every seat, and close lines whose session ended without a word. */
 export async function tidyActivityHistory(): Promise<void> {
 	// One seat at a time: after a sleep every heartbeat is old, and each proof starts a process.
-	for (const name of await listAgentSlugs())
+	for (const name of await listAgentSlugs()) {
+		await safely(name, () => tidyActivityNotes(name, Date.now()));
 		await safely(name, async () => {
-			await tidyActivityNotes(name, Date.now());
 			const raw = await optionalText(pathFor(name));
 			if (raw === undefined && !(await loadAgent(name))?.hibernation?.active) return;
 			const checked = parseLines(raw ?? '').lines.at(-1);
@@ -228,4 +228,5 @@ export async function tidyActivityHistory(): Promise<void> {
 					: undefined,
 			);
 		});
+	}
 }

@@ -6,6 +6,7 @@ import type { Team } from './team.ts';
 
 import { addActivityNote } from '../activity-notes.ts';
 import { claudeTurn } from '../claude-turn-state.ts';
+import { firstAnswerReader } from '../first-answer.ts';
 import { restoreLaunchChoice, saveLaunchChoice } from '../launch-choice-store.ts';
 import { answerText, choiceText } from '../launch-choice-text.ts';
 import {
@@ -15,7 +16,6 @@ import {
 	matchesChoice,
 } from '../launch-choice.ts';
 import { memberLabel } from '../member-role.ts';
-import { answeredModel } from '../provider-model-info.ts';
 import { providerTurn } from '../provider-turn.ts';
 import { slotLeaseStatus } from '../slot-lease.ts';
 import { loadAgent } from '../store.ts';
@@ -42,9 +42,12 @@ async function blockedReason(name: string, session: Session): Promise<string | u
 	if (held) return `${name} holds slot ${held.slot}.`;
 	const turn = await providerTurn(provider, slug, nonce, { missingIsUnknown: true });
 	if (turn === 'busy') return `${name} is in the middle of a turn.`;
-	if (provider === 'claude' && (await claudeTurn(slug, nonce))?.compactions)
-		return `${name} is compacting its conversation.`;
-	return turn ? `Summon can’t tell whether ${name} is in the middle of a turn.` : undefined;
+	const unknown = `Summon can’t tell whether ${name} is in the middle of a turn.`;
+	if (turn) return unknown;
+	if (provider !== 'claude') return undefined;
+	const state = await claudeTurn(slug, nonce).catch(() => undefined);
+	if (!state) return unknown;
+	return state.compactions > 0 ? `${name} is compacting its conversation.` : undefined;
 }
 
 /** The operator's model and effort for one teammate: saved, applied by a restart, then confirmed. */
@@ -53,7 +56,7 @@ export function launchChoiceControl(
 	checkLaunch: (slug: string) => Promise<void>,
 	wait: (milliseconds: number) => Promise<unknown> = (milliseconds) =>
 		delay(milliseconds, undefined, { ref: false }),
-	answered: typeof answeredModel = answeredModel,
+	answers: typeof firstAnswerReader = firstAnswerReader,
 ) {
 	const results = new Map<string, LaunchChoiceResult>();
 	const changing = new Set<string>();
@@ -83,13 +86,13 @@ export function launchChoiceControl(
 		waiting: LaunchChoiceResult,
 	): Promise<void> {
 		const { slug, provider } = session.agent;
-		const since = Date.parse(session.launch.since);
+		const answered = answers(Date.parse(session.launch.since));
 		const previous = waiting.previous ?? {};
 		while (results.get(slug) === waiting) {
 			const live = running(slug) === session;
 			const record = await loadAgent(slug);
 			// A session file that isn't there yet, or can't be read just now, is no answer.
-			const answer = record && (await answered(record, since).catch(() => undefined));
+			const answer = record && (await answered(record).catch(() => undefined));
 			if (results.get(slug) !== waiting) return;
 			if (answer) {
 				const text = answerText(answer);
