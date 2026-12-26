@@ -40,6 +40,11 @@
 				"run": ["bun", "run", "check:leak-guard"]
 			},
 			{
+				"description": "This tree's delivered files match its smokestack.lock; it says nothing about other repositories",
+				"name": "check:shared-core",
+				"run": ["bun", "run", "check:shared-core"]
+			},
+			{
 				"description": "The tests pass.",
 				"name": "test",
 				"run": ["bun", "run", "test"]
