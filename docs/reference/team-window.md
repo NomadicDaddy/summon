@@ -222,8 +222,9 @@ Right-click a Claude or Codex teammate and choose **Model and Effort…** to set
 the effort it puts into an answer. The dialog shows both as Summon last read them. **Restart with these**
 stops the session and starts it again with the same conversation; for a teammate who isn't running
 here, the button is **Save for the next start**. The choice then holds for every later start. Not set
-means that Summon passes nothing: a continued conversation keeps its last model, and Claude takes the
-effort from your own settings. Your saved Claude and Codex defaults never change.
+means that Summon passes nothing: a continued conversation keeps its last model, and with Codex its
+last effort. Claude uses the effort saved for that model in your settings, or its own default. Your
+saved Claude and Codex defaults never change.
 
 A restart has to wait while the teammate is in a turn, compacts their conversation or holds a test
 slot, while unsent text is in their terminal, and when Summon can't tell; the dialog says which. After

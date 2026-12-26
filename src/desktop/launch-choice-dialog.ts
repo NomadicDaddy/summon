@@ -48,7 +48,7 @@ function radioGroup(legend: string, name: string, hint: string, pick: (id?: stri
 }
 
 const EFFORT_HINTS: Partial<Record<TeamAgent['provider'], string>> = {
-	claude: 'Not set: uses the effort from your own Claude settings.',
+	claude: 'Not set: Claude uses the level saved for the model, or its own default.',
 	codex: 'Not set: Summon passes no effort, and Codex decides.',
 };
 
