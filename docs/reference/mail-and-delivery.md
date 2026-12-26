@@ -73,7 +73,8 @@ inbox is never deleted, even when it has been read. These also stay:
 - anything linked, unreadable, or with a missing or future time
 
 `summon --retention count` prints how many files would go or stay for each teammate, and why. It
-changes nothing. `summon --retention stop` turns the clean-up off again, and a pass that is running
+changes nothing. With a lot of old mail it takes many minutes, so each teammate appears as soon as
+they are counted, and the totals come last. `summon --retention stop` turns the clean-up off again, and a pass that is running
 ends within a few seconds. A changed protected list also counts from then on. The three commands are for the operator only. `release` needs `--protected-list required` or `none`. With `required`, nothing is
 deleted unless `settings/retention-protected.json` lists message IDs to keep:
 `{"version":1,"ids":["<message-id>"]}`. The last pass's counts are in `logs/retention.json`. A file

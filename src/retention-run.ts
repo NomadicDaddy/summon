@@ -13,7 +13,7 @@ import {
 import { listAgentSlugs } from './store.ts';
 import { retainWakeRecords } from './wake-retention.ts';
 
-interface SeatReport {
+export interface SeatReport {
 	mail: RetentionCount;
 	wake: RetentionCount;
 	problem?: string;
@@ -37,6 +37,8 @@ export async function runRetention(
 	mode: RetentionReport['mode'],
 	pace: RetentionPace,
 	now = Date.now(),
+	/** Called as each seat ends, because a pass over a large store takes many minutes. */
+	seatDone?: (owner: string, seat: SeatReport) => void,
 ): Promise<RetentionReport | undefined> {
 	operatorOnly();
 	const apply = mode === 'delete';
@@ -68,10 +70,12 @@ export async function runRetention(
 			});
 		} catch (error: unknown) {
 			seat.problem = plainProblem(error);
+			seatDone?.(owner, seat);
 			continue;
 		}
 		const failed = failures(mail.count) + failures(wake.count);
 		if (failed) seat.problem = `${failed} files could not be checked or deleted.`;
+		seatDone?.(owner, seat);
 	}
 	const ended = permission.problem();
 	return ended ? { ...report, problem: ended } : report;

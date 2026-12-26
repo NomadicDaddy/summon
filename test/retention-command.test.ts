@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 
 import { startRetention } from '../src/desktop/retention-loop.ts';
 import { LockBusyError } from '../src/mail-files.ts';
 import { plainProblem } from '../src/retention-files.ts';
+import { runRetention, type SeatReport } from '../src/retention-run.ts';
 import { id, retentionStore } from './fixtures/retention-store.ts';
 
 let store: Awaited<ReturnType<typeof retentionStore>>;
@@ -42,6 +44,12 @@ test('the operator counts, releases and stops; a named seat can do none of it', 
 	expect(count.out).toContain('Nothing was changed.');
 	expect(count.out).toContain('mail: 0 would go, 1 stay (recent 1)');
 	expect(count.out).toContain('Protected list: absent.');
+	expect(count.out).toStartWith('Counting ');
+	const order = ['\nalpha\n', '\nbeta\n', '\nAll teammates: '].map((text) =>
+		count.out.replaceAll('\r', '').indexOf(text),
+	);
+	expect(order[0]).toBeGreaterThan(0);
+	expect(order).toEqual(order.toSorted((left, right) => left - right));
 	for (const secret of [id(1), 'Fixture text', '.md']) expect(count.out).not.toContain(secret);
 	expect(await store.snapshot()).toEqual(before);
 
@@ -62,6 +70,24 @@ test('the operator counts, releases and stops; a named seat can do none of it', 
 	expect(stop.code).toBe(0);
 	expect(stop.out).toContain('A clean-up that is running ends within a few seconds');
 	expect(await Bun.file(settings).exists()).toBe(false);
+});
+
+test('a count reports each teammate before it goes on to the next one', async () => {
+	await store.handled(id(1));
+	const seen: [string, number][] = [];
+	const kept = ({ mail }: SeatReport): number =>
+		Object.values(mail.keep).reduce((sum, files) => sum + files, 0);
+	await runRetention('count', { stopped: () => false, pauseMs: 0 }, Date.now(), (name, seat) => {
+		seen.push([name, kept(seat)]);
+		// Beta's mailbox hasn't been read yet, so this message still counts.
+		if (name !== 'alpha') return;
+		mkdirSync(store.box('beta', 'archive'), { recursive: true });
+		writeFileSync(store.box('beta', 'archive', `${id(2)}.md`), store.message(id(2)));
+	});
+	expect(seen).toEqual([
+		['alpha', 1],
+		['beta', 1],
+	]);
 });
 
 test('the window runs one pass in a released store and records its counts', async () => {
