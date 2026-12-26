@@ -122,7 +122,7 @@ function contended(error: unknown): boolean {
 }
 
 export function uncheckedSession(name: string, pid: number): string {
-	return `${name} was not started: its session lock names process ${pid}, which is running, but Summon could not check whether that is still ${name}'s session. See what process ${pid} is, then start ${name} again.`;
+	return `${name} was not started: its session lock names process ${pid}, which is running, but Summon could not check whether that is still ${name}'s session. See what process ${pid} is. If it is ${name}'s session, use the window it runs in. If it is another program, close that program, then start ${name} again. If the PC was busy, just try again.`;
 }
 
 export async function alreadyRunning(name: string, slug: string): Promise<void> {

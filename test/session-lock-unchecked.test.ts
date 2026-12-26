@@ -114,13 +114,15 @@ test('a start skipped over an unchecked lock says so once, not at every post', a
 	await h.team.wakeMentions(await post());
 	expect(h.errors[1]?.message).toContain(`names process ${process.ppid}`);
 	await h.team.start('alpha', false);
-	expect(h.errors).toHaveLength(3);
+	await h.team.start('alpha', false, 'unhibernate');
+	expect(h.errors).toHaveLength(4);
+	expect(h.errors[3]?.message).toContain('If it is another program, close that program');
 	expect(h.launches).toEqual([]);
 	// Once the lock can be checked and its session is over, the next post starts the teammate.
 	start = 'after';
 	await h.team.wakeMentions(await post());
 	expect(h.launches).toEqual(['alpha']);
-	expect(h.errors).toHaveLength(3);
+	expect(h.errors).toHaveLength(4);
 	h.exit();
 	await h.team.shutdown();
 });

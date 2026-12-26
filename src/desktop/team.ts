@@ -223,7 +223,8 @@ export class Team {
 			await this.stopping.get(slug);
 			this.ensureOpen();
 			if (this.sessions.get(slug)?.agent.status === 'running') return;
-			if (await this.heldElsewhere(slug, reason === 'operator')) return;
+			const byOperator = reason === 'operator' || reason === 'unhibernate';
+			if (await this.heldElsewhere(slug, byOperator)) return;
 			const record = await loadAgent(slug);
 			if (!record) throw new Error('Agent no longer exists.');
 			const env = sessionStorageEnvironment(childEnvironment());
