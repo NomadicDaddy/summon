@@ -167,7 +167,12 @@ async function initializeMailWatcher(
 		try {
 			await mkdir(source.directory, { recursive: true, mode: 0o700 });
 			const watcher = watch(source.directory, (_event, filename) => {
-				if (source.accept(filename?.toString() ?? null)) schedule();
+				if (!source.accept(filename?.toString() ?? null)) return;
+				if (!source.concerns) schedule();
+				else
+					void source.concerns().then((concerns) => {
+						if (concerns && !stopped) schedule();
+					});
 			});
 			watcher.on('error', () => watcher.close());
 			watchers.push(watcher);

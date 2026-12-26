@@ -135,13 +135,18 @@ export async function retainWakeError(
 export async function recoverWakeError(name: string, stage: WakeStage): Promise<void> {
 	ownMailbox(name);
 	stageSchema.parse(stage);
-	await locked(`${indexPath(name)}.lock`, async () => {
+	const open = async (): Promise<WakeErrorEpisode | undefined> => {
 		const id = (await index(name))[stage];
-		if (!id) return;
-		const previous = await episode(name, id, stage);
-		if (previous.recoveredAt) return;
+		const latest = id ? await episode(name, id, stage) : undefined;
+		return latest?.recoveredAt ? undefined : latest;
+	};
+	// Every receiver round asks this for each stage, and there is almost never anything to recover.
+	if (!(await open())) return;
+	await locked(`${indexPath(name)}.lock`, async () => {
+		const previous = await open();
+		if (!previous) return;
 		await atomicWrite(
-			episodePath(name, id),
+			episodePath(name, previous.id),
 			JSON.stringify({
 				...previous,
 				recoveredAt: new Date().toISOString(),

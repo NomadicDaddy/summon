@@ -23,6 +23,7 @@ export function trackOperatorView(
 } {
 	const pause = notificationPause(Date.now, policy);
 	let pending = Promise.resolve();
+	let blank = false;
 	const view = (): NotificationPauseView => {
 		const name = selected();
 		pause.select(name, running(name));
@@ -30,17 +31,18 @@ export function trackOperatorView(
 	};
 	const refresh = (): void => {
 		pending = pending
-			.then(() => {
+			.then(async () => {
 				const state = view();
-				return saveOperatorView(
+				const name =
 					state.paused &&
-						!window.isDestroyed() &&
-						(state.manual || (window.isFocused() && !window.isMinimized()))
+					!window.isDestroyed() &&
+					(state.manual || (window.isFocused() && !window.isMinimized()))
 						? selected()
-						: '',
-					Date.now(),
-					state.until,
-				);
+						: '';
+				// Only a name's lease needs renewing; every write reaches all receivers.
+				if (!name && blank) return;
+				await saveOperatorView(name, Date.now(), state.until);
+				blank = !name;
 			})
 			.catch(error);
 	};

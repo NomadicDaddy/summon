@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { localRoomPath } from './local-room.ts';
 import { runtimePath } from './mail-session.ts';
 import { mailboxPath } from './mailbox.ts';
+import { operatorViewing } from './operator-view.ts';
 import { slotGrantFile } from './slot-grant.ts';
 import { storageRoot } from './store.ts';
 import { optionalTelegramConfig } from './telegram-api.ts';
@@ -11,6 +12,19 @@ import { roomRoot } from './telegram-room.ts';
 export interface ReceiverWatchSource {
 	directory: string;
 	accept: (file: string | null) => boolean;
+	/** For a file that is about every seat: whether an accepted change concerns this one. */
+	concerns?: () => Promise<boolean>;
+}
+
+/** The view's lease is renewed every 2 seconds, so only a new answer for this seat counts. */
+function viewChanged(name: string): () => Promise<boolean> {
+	let last: Promise<boolean | undefined> = Promise.resolve(undefined);
+	return async () => {
+		const before = last;
+		last = before.then(() => operatorViewing(name)).catch(() => undefined);
+		const viewing = await last;
+		return viewing === undefined || viewing !== (await before);
+	};
 }
 
 /** Only durable input files may trigger a cycle; the receiver's own status writes are excluded. */
@@ -43,6 +57,7 @@ export async function receiverWatchSources(name: string): Promise<ReceiverWatchS
 		{
 			directory: join(root, 'runtime', 'team-window'),
 			accept: (file) => !file || file === 'operator-view.json',
+			concerns: viewChanged(name),
 		},
 		{ directory: join(root, 'settings'), accept: (file) => !file || file === 'room-wake.json' },
 		{
