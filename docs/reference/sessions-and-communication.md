@@ -11,9 +11,10 @@ change this state. It persists across restarts until the operator explicitly rel
 Hibernation asks the agent to wrap up, stop cyclic tasks and subagents, record unfinished work,
 and end its turn. It blocks subsequent routine notifications, mentions, startup recovery,
 direct launches and terminal input. Pending mail and room history remain unread; unhibernation
-asks the session to checkpoint again. The roster shows **Hibernated**, and skipped mention wakes
-are reported in the window. The session process and lock remain intact; **Stop** is still available
-for a terminal owned by this window. Running-session ID changes remain prohibited.
+asks the session to checkpoint again. The roster shows **Hibernated**. A post that names a
+hibernated teammate doesn't wake them, and the window shows no notice about it. The session
+process and lock remain intact; **Stop** is still available for a terminal owned by this window.
+Running-session ID changes remain prohibited.
 
 This is cooperative dormancy, not process suspension: already queued provider input cannot be
 withdrawn, and the agent must comply with the wrap-up instruction. Claude and Codex use their
