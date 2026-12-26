@@ -111,6 +111,11 @@ test('a session that ends before its first answer says so', async () => {
 	await seat.h.team.stop('alpha');
 	await until(async () => (await phaseOf(seat.control)) === 'ended');
 	expect(seat.errors()).toEqual(['alpha’s session ended before the first answer.']);
+	// Once alpha has been started again, that is over and doesn't come back.
+	await seat.h.team.start('alpha', false);
+	expect(await phaseOf(seat.control)).toBeUndefined();
+	await seat.h.team.stop('alpha');
+	expect(await phaseOf(seat.control)).toBeUndefined();
 	await seat.h.team.shutdown();
 });
 
