@@ -4,6 +4,7 @@ import { readActivity } from './agent-activity.ts';
 import { readBoard } from './board.ts';
 import { catchUpPending } from './checkpoint-skip-progress.ts';
 import { folderNames } from './folder-names.ts';
+import { firstAfter, ownPosts } from './local-room-unread.ts';
 import { cachedLocalEvents } from './local-room.ts';
 import { ownHolds } from './mail-attention.ts';
 import { optionalText } from './mail-files.ts';
@@ -29,8 +30,6 @@ export interface RestEvidenceTiming {
 
 export type RestRoomRead = typeof cachedLocalEvents;
 
-const authorsByHistory = new WeakMap<readonly LocalEvent[], ReadonlyMap<number, string>>();
-
 function firstAddressed(
 	history: readonly LocalEvent[],
 	after: number,
@@ -38,24 +37,8 @@ function firstAddressed(
 	stopped: boolean,
 ): LocalEvent | undefined {
 	if (!history.length || (history.at(-1)?.id ?? 0) <= after) return;
-	let authors = authorsByHistory.get(history);
-	if (!authors) {
-		const index = new Map<number, string>();
-		for (const { id, sender } of history) if (sender.kind === 'agent') index.set(id, sender.id);
-		authors = index;
-		authorsByHistory.set(history, authors);
-	}
-	// A retained Room history may have gaps in its stable IDs.
-	let low = 0;
-	let high = history.length;
-	while (low < high) {
-		const middle = low + Math.floor((high - low) / 2);
-		if ((history[middle]?.id ?? 0) <= after) low = middle + 1;
-		else high = middle;
-	}
-	const lookup = authors;
-	const own = { has: (id: number) => lookup.get(id) === name };
-	for (let index = low; index < history.length; index++) {
+	const own = ownPosts(history, name);
+	for (let index = firstAfter(history, after); index < history.length; index++) {
 		const event = history[index];
 		if (
 			event &&

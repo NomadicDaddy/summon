@@ -6,6 +6,7 @@ import type { WakePart } from './wake-part.ts';
 
 import { readActivity } from './agent-activity.ts';
 import { CHECKPOINT_NOTICE_INSTRUCTION } from './checkpoint-work.ts';
+import { ownPosts, unreadByOthers } from './local-room-unread.ts';
 import { cachedLocalEvents } from './local-room.ts';
 import { optionalText } from './mail-files.ts';
 import { currentRoomRequest } from './room-current-request.ts';
@@ -50,20 +51,10 @@ export async function codexRoomCoalescing(name: string, nonce: string) {
 
 async function roomWakeCandidates(name: string, after: number) {
 	const history = await cachedLocalEvents();
-	const unread = history.filter(
-		(event) =>
-			event.id > after &&
-			event.source === 'local' &&
-			!(event.sender.kind === 'agent' && event.sender.id === name),
-	);
+	const unread = unreadByOthers(history, name, after);
 	const through = unread.at(-1)?.id;
 	if (through === undefined) return;
-	const ownIds = new Set(
-		history
-			.filter((event) => event.sender.kind === 'agent' && event.sender.id === name)
-			.map((event) => event.id),
-	);
-	return { through, causes: roomWakeCauses(name, unread, ownIds) };
+	return { through, causes: roomWakeCauses(name, unread, ownPosts(history, name)) };
 }
 
 /** Fresh watchdog evidence, including when it runs before the Room collector marks the wait. */

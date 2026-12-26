@@ -37,12 +37,25 @@ export function maskRoomCode(text: string): string {
 	return parts.join('');
 }
 
-// Quoted examples and code are not assignments to their mentioned names.
+const KEPT_TEXTS = 4096;
+const addressableByText = new Map<string, string>();
+
+/**
+ * Quoted examples and code are not assignments to their mentioned names. Every check of every
+ * teammate reads each unread post again, so the answer for a text is kept; the oldest goes first.
+ */
 export function addressableText(text: string): string {
+	const known = addressableByText.get(text);
+	if (known !== undefined) return known;
 	const originalLines = text.split('\n');
-	return maskRoomCode(text)
+	const addressable = maskRoomCode(text)
 		.split('\n')
 		.filter((_, index) => !/^\s*>/.test(originalLines[index] ?? ''))
 		.join('\n')
 		.replace(/"[^"\n]*"/g, '');
+	const oldest =
+		addressableByText.size >= KEPT_TEXTS ? addressableByText.keys().next().value : undefined;
+	if (oldest !== undefined) addressableByText.delete(oldest);
+	addressableByText.set(text, addressable);
+	return addressable;
 }

@@ -230,7 +230,7 @@ export function operatorPost(event: Pick<WakeEvent, 'sender'>): boolean {
 export function roomWakeCauses<T extends WakeEvent>(
 	name: string,
 	events: readonly T[],
-	ownIds: Set<number>,
+	ownIds: Pick<ReadonlySet<number>, 'has'>,
 ): T[] {
 	return events.filter(
 		(event) =>

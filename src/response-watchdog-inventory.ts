@@ -1,6 +1,7 @@
 import type { WakeTarget } from './wake-part.ts';
 
 import { checkpointHash } from './checkpoint-package-model.ts';
+import { ownPosts, unreadByOthers } from './local-room-unread.ts';
 import { cachedLocalEvents } from './local-room.ts';
 import { ownHolds } from './mail-attention.ts';
 import { optionalText } from './mail-files.ts';
@@ -58,19 +59,9 @@ export async function responseInventory(name: string, nonce: string, addressedOn
 	await collect('room', async () => {
 		const events = await cachedLocalEvents();
 		const read = roomCursor((await optionalText(localCursorPath(name))) ?? '0');
-		const own = new Set(
-			events
-				.filter((event) => event.sender.kind === 'agent' && event.sender.id === name)
-				.map((event) => event.id),
-		);
-		const unread = events.filter(
-			(event) =>
-				event.id > read &&
-				event.source === 'local' &&
-				!(event.sender.kind === 'agent' && event.sender.id === name),
-		);
+		const own = ownPosts(events, name);
 		// Each eligible bound keeps its own age when newer traffic arrives.
-		return unread
+		return unreadByOthers(events, name, read)
 			.filter((event) => routine || roomWorkAddresses(event, name, own))
 			.map((event) => ({ source: 'room', key: 'local', through: event.id, ids: [] }));
 	});
