@@ -158,6 +158,22 @@ test('unchanged reads and new posts look at no archive for 30 seconds, then at e
 	});
 });
 
+test('the first read after a rebuild looks at every archive again', async () => {
+	await archive(1, 50);
+	await live(51, 60);
+	await matchesFreshRead();
+	const looks = () =>
+		archiveReads(async () => {
+			await cachedLocalEvents();
+		}, 'lstat');
+	expect(await looks()).toEqual([]);
+	// Shorter than what is held, so it is no append.
+	await live(51, 55);
+	expect((await looks()).length).toBeGreaterThan(0);
+	expect(await looks()).toHaveLength(1);
+	expect(await looks()).toEqual([]);
+});
+
 test('an archive overwritten in place is refused after 30 seconds, and never shown', async () => {
 	const path = await archive(1, 50);
 	await live(51, 60);
