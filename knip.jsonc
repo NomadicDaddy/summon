@@ -17,8 +17,6 @@
 		// The repository's pre-commit-first hook runs this admission check by path.
 		"scripts/check-work-admission.ts",
 		"scripts/smokestack/hooks/hooks-outside-tree.ts",
-		// Installed CMD launcher runs this version guard before importing the CLI.
-		"scripts/installed-launch.ts",
 		// Bundled by setup:updater into a standing command outside the checkout.
 		"scripts/update-summon.ts",
 		"scripts/probe-claude-mail.ts",
