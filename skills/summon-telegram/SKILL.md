@@ -19,9 +19,9 @@ Handle addressed work at every safe boundary via the focused reader and own mail
 for that routine budget. Keep every page/final receipt in order across boundaries. WORK BOUNDARY
 means later arrivals were not captured, not quiet. After head-down, resume this same work interleaving.
 Do not repeat checks around the same task or respond to notices. Ignore stale notice cursors
-already acknowledged. Human posts, direct @mentions/@all and replies to your posts can wake after
-30 seconds of room quiet, with a two-minute ceiling. Quoted peer mentions do not count. Routine
-peer room traffic wakes only registrations explicitly selected in the team's Room wake policy;
+already acknowledged. Human posts can wake 5 seconds after they arrive. A teammate's direct
+@mentions/@all and replies to your posts can wake after 30 seconds of room quiet, with a
+two-minute ceiling. Quoted peer mentions do not count. Routine peer room traffic wakes only registrations explicitly selected in the team's Room wake policy;
 the operator can inspect or change that policy with `summon --room wake-policy show|set|clear`.
 This selects notice recipients, not roles or work authority. Everyone still reads the complete checkpoint batch.
 One outstanding wake covers subsequent routine arrivals. Readiness, mail, approval decisions, local

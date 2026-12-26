@@ -13,6 +13,7 @@ import { localCursorPath, roomCursor } from './room-cursor.ts';
 import { holdBound, localNotice, noticePath, updateNotice } from './room-notice-state.ts';
 import { receivesRoutineRoom } from './room-wake-policy.ts';
 import {
+	operatorPost,
 	type RoomWakeBatch,
 	roomWakeCauses,
 	roomWakeDeadline,
@@ -177,7 +178,7 @@ export async function prepareLocalRoomNotice(
 		explain('not-addressed');
 		return;
 	}
-	const batch = trackRoomWakeBatch(batches, path, through);
+	const batch = trackRoomWakeBatch(batches, path, through, causes.findLast(operatorPost)?.id);
 	if (!roomWakeDue(batch)) {
 		explain('batching', roomWakeDeadline(batch));
 		return;

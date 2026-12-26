@@ -127,38 +127,47 @@ export const ROOM_WAKE_QUIET_MS = 30_000;
  */
 export const ROOM_WAKE_MAX_HOLD_MS = 120_000;
 
+/**
+ * The operator's own post waits this long, for a second one right behind it. Nobody else's posts
+ * move that deadline (Phillip #119146, #119234).
+ */
+export const ROOM_WAKE_OPERATOR_QUIET_MS = 5_000;
+
 export interface RoomWakeBatch {
 	firstAt: number;
 	lastChangeAt: number;
 	through: number;
+	/** The operator's newest post in the batch, and when a tick first saw it. */
+	operator?: { through: number; at: number };
 }
 
 /**
  * Records this tick's watermark and restarts the quiet window whenever it moved. The watermark is
  * what a poller can actually observe, so the debounce needs no per-event arrival times.
+ * `operatorThrough` is the operator's newest unread post, if there is one.
  */
 export function trackRoomWakeBatch(
 	batches: Map<string, RoomWakeBatch>,
 	path: string,
 	through: number,
+	operatorThrough?: number,
 	now = Date.now(),
 ): RoomWakeBatch {
-	const existing = batches.get(path);
-	if (!existing) {
-		const started = { firstAt: now, lastChangeAt: now, through };
-		batches.set(path, started);
-		return started;
+	const batch = batches.get(path) ?? { firstAt: now, lastChangeAt: now, through };
+	batches.set(path, batch);
+	if (batch.through !== through) {
+		batch.lastChangeAt = now;
+		batch.through = through;
 	}
-	if (existing.through !== through) {
-		existing.lastChangeAt = now;
-		existing.through = through;
-	}
-	return existing;
+	if (operatorThrough !== undefined && batch.operator?.through !== operatorThrough)
+		batch.operator = { through: operatorThrough, at: now };
+	return batch;
 }
 
 export interface RoomWakeWindows {
 	quiet: number;
 	maxHold: number;
+	operatorQuiet: number;
 }
 
 function envMs(name: string, fallback: number): number {
@@ -177,6 +186,7 @@ function roomWakeWindows(): RoomWakeWindows {
 	return {
 		quiet: envMs('SUMMON_ROOM_WAKE_QUIET_MS', ROOM_WAKE_QUIET_MS),
 		maxHold: envMs('SUMMON_ROOM_WAKE_MAX_HOLD_MS', ROOM_WAKE_MAX_HOLD_MS),
+		operatorQuiet: ROOM_WAKE_OPERATOR_QUIET_MS,
 	};
 }
 
@@ -185,12 +195,16 @@ export function roomWakeDue(
 	now = Date.now(),
 	windows = roomWakeWindows(),
 ): boolean {
-	return now - batch.lastChangeAt >= windows.quiet || now - batch.firstAt >= windows.maxHold;
+	return now >= roomWakeDeadline(batch, windows);
 }
 
-/** The next exact quiet or starvation deadline for a batch already observed. */
+/** The next exact quiet, operator or starvation deadline for a batch already observed. */
 export function roomWakeDeadline(batch: RoomWakeBatch, windows = roomWakeWindows()): number {
-	return Math.min(batch.lastChangeAt + windows.quiet, batch.firstAt + windows.maxHold);
+	return Math.min(
+		batch.lastChangeAt + windows.quiet,
+		batch.firstAt + windows.maxHold,
+		batch.operator ? batch.operator.at + windows.operatorQuiet : Infinity,
+	);
 }
 
 /**
@@ -202,6 +216,11 @@ export function roomWakeImmediate(name: string, events: WakeEvent[], ownIds: Set
 	return roomWakeCauses(name, events, ownIds).length > 0;
 }
 
+/** A post by a human or from the operator's own command line, not by a member. */
+export function operatorPost(event: Pick<WakeEvent, 'sender'>): boolean {
+	return event.sender.kind !== 'agent';
+}
+
 /**
  * The events that address this member: human and CLI posts, replies to its posts, mentions, and
  * @online or @offline groups that resolved to it when the message was sent.
@@ -211,12 +230,7 @@ export function roomWakeCauses<T extends WakeEvent>(
 	events: readonly T[],
 	ownIds: Set<number>,
 ): T[] {
-	return events.filter(
-		(event) =>
-			event.sender.kind === 'user' ||
-			event.sender.kind === 'cli' ||
-			roomWorkAddresses(event, name, ownIds),
-	);
+	return events.filter((event) => operatorPost(event) || roomWorkAddresses(event, name, ownIds));
 }
 
 export const WAKE_CAUSE_LIMIT = 5;

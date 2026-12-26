@@ -52,6 +52,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - After your `@all` or `@offline`, the PM starts first and the others follow side by side. They used to
   start one after another in alphabetical order, each waiting until the window had gathered the state
   of the whole team again; the last of 13 started 91 seconds after the post.
+- Your own posts reach running teammates after 5 seconds, and posts by teammates no longer hold them
+  back. Until now every post waited for 30 seconds of quiet in the Room, or 2 minutes at the most.
 - Clicking a file path in a Room message no longer closes the whole Team Window when terminals are
   open.
 - A post that names a teammate, or your own `@all`, starts one that was resting when the Team Window

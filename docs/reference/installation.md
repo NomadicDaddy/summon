@@ -419,8 +419,9 @@ move the checkout back to the older release, then start the Team Window. Past ea
 nothing is pruned. The warning is best effort: a crash between the fault write and the state save
 can repeat it, and a fault journal that keeps failing means none arrives.
 Checkpoints omit repeated own-message text; explicit room reads retain full text. Room notices
-wait for 30 seconds of quiet, with a two-minute ceiling. Human messages, explicit mentions and
-replies to the owner can refresh an outstanding wake after that delay. Routine peer room traffic
+wait for 30 seconds of quiet, with a two-minute ceiling. A human's post waits 5 seconds, and posts by
+teammates don't extend that. Human messages, explicit mentions and replies to the owner can refresh
+an outstanding wake after that delay. Routine peer room traffic
 does not wake teammates unless the operator selects them with
 `summon --room wake-policy set <registration>...`. This per-team setting applies to local Room
 and Telegram notices and their response inventory. `show` reads it without changing startup

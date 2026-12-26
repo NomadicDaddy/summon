@@ -12,6 +12,7 @@ import { roomCache } from './room-cache.ts';
 import { currentRoomRequest } from './room-current-request.ts';
 import { receivesRoutineRoom } from './room-wake-policy.ts';
 import {
+	operatorPost,
 	type RoomWakeBatch,
 	roomWakeCauses,
 	roomWakeDeadline,
@@ -140,9 +141,15 @@ export async function prepareTelegramNotice(
 			.filter((event) => event.sender.kind === 'agent' && event.sender.id === name)
 			.map((event) => event.messageId),
 	);
-	const causes = roomWakeCauses(name, unread, ownIds).map((event) => event.sequence);
+	const addressed = roomWakeCauses(name, unread, ownIds);
+	const causes = addressed.map((event) => event.sequence);
 	if (causes.length === 0 && !(await receivesRoutineRoom(name))) return;
-	const batch = trackRoomWakeBatch(batches, path, through);
+	const batch = trackRoomWakeBatch(
+		batches,
+		path,
+		through,
+		addressed.findLast(operatorPost)?.sequence,
+	);
 	if (!roomWakeDue(batch)) return;
 	batches.delete(path);
 	const acknowledged = async (): Promise<boolean> =>

@@ -142,7 +142,7 @@ Telegram into one notice when eligible. A definitely unsent outcome becomes elig
 after nominal delays of 2, 5 and 15 seconds, then 60 seconds for later attempts. Collection and
 provider gates can delay it further:
 Room and Telegram rebuild their 30-second quiet window after a failed attempt, with a 120-second
-ceiling while traffic continues. The outcome's retry time still applies when its targets are
+ceiling while traffic continues; a human's post waits 5 seconds instead. The outcome's retry time still applies when its targets are
 unchanged. A new combined target set has its own outcome and attempt count, so these delays are not
 a single retry clock for the whole seat. Attempted or uncertain input is not automatically repeated
 for the same launch and targets. Mail remains on disk until its owner handles it.
