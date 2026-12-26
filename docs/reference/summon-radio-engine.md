@@ -118,7 +118,7 @@ status line, through a real session the window starts, and no provider runs. Eve
   to nothing. With `bin` removed, none of the four may resolve.
 - Seats are not hibernated. Their folder is `<run root>/projects/task-app`, and a Claude
   configuration folder, if any, must be inside the run root. verify-store checks both.
-- Before recording, the player unticks the three sidebar Display options in Maintenance. It starts
+- Before recording, the player unchecks the three sidebar Display options in Maintenance. It starts
   each seat from its row's right-click menu, which runs Summon without selecting the seat. A
   selected seat's session header shows its folder, which is in the run root, so a stand-in script
   may not use a `select` step either. The player then waits until every row reads Ready with its
