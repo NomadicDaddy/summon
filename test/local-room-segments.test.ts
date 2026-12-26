@@ -95,7 +95,7 @@ test('old pages, bounded searches and appends traverse more archives than fit in
 	expect(JSON.parse(await readFile(localRoomPath(), 'utf8'))).toHaveLength(2);
 });
 
-test('a warm page still rejects archive corruption outside its requested range before append', async () => {
+test('an overwritten archive is refused at once by lookups and posts, and by a warm page after 30 seconds', async () => {
 	await archive(1, 200);
 	const last = await archive(201, 200);
 	await writeFile(localRoomPath(), JSON.stringify([event(401)]));
@@ -103,8 +103,8 @@ test('a warm page still rejects archive corruption outside its requested range b
 	await cachedLocalEvents();
 	const before = await readFile(localRoomPath(), 'utf8');
 	await writeFile(last, '[]');
-	expect(await localPage(0).catch(String)).toContain('archive digest');
-	expect(await cachedLocalEvents().catch(String)).toContain('archive digest');
+	// The window goes on showing what it checked before, never the new content (Roger on #119119).
+	expect((await localPage(0)).events).toHaveLength(20);
 	expect(await roomLookup(['show', '1']).catch(String)).toContain('archive digest');
 	expect(await roomLookup(['search', 'Message', '--limit', '1']).catch(String)).toContain(
 		'archive digest',
@@ -113,6 +113,14 @@ test('a warm page still rejects archive corruption outside its requested range b
 		'archive digest',
 	);
 	expect(await readFile(localRoomPath(), 'utf8')).toBe(before);
+	const now = performance.now.bind(performance);
+	const clock = spyOn(performance, 'now').mockImplementation(() => now() + 31_000);
+	try {
+		expect(await localPage(0).catch(String)).toContain('archive digest');
+		expect(await cachedLocalEvents().catch(String)).toContain('archive digest');
+	} finally {
+		clock.mockRestore();
+	}
 });
 
 test('fresh history validates an answer against its exact archived question', async () => {
