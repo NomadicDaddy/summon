@@ -445,11 +445,12 @@ size. You can still answer a head-down request in the roster; to end an active h
 first. Before the first teammate exists, the panel shows its own message instead. A selected
 teammate who isn't running has their own page, with the button that starts them.
 
-Each seat shows a sign and the roster's own word for the state. The line at the bottom explains the
-signs on screen. Red is only for a session that ended by itself with an error or without an exit
-code. A blue ring is head-down. The number is unread mail, the same number as in the roster. An
-amber ring means stuck: the teammate looks free, but Summon holds back their notices because the
-provider isn't idle, and unread mail is waiting.
+Each seat shows a sign and the roster's own word for the state, and the PM has the same mark beside
+the name as in the roster. The line at the bottom explains the signs on screen. Red is only for a
+session that ended by itself with an error or without an exit code. A blue ring is head-down. The
+number is unread mail, the same number as in the roster. An amber ring means stuck: the teammate
+looks free, but Summon holds back their notices because the provider isn't idle, and unread mail is
+waiting.
 
 When someone posts in the Room, a dot travels from the author to whoever the post answers, or to the
 Room when it answers nobody. Under Team settings, Movement in Pulse is Follow Windows, Off or On; with

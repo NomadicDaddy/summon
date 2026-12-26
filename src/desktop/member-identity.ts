@@ -299,7 +299,7 @@ export function memberRow(agent: TeamAgent, selected: string): HTMLButtonElement
  * (a raised hand, unread mail), and this is who the member is. Text rather than colour carries it,
  * and the abbreviation expands on hover. The session header spells it out in full (#5734).
  */
-function roleTag(): HTMLElement {
+export function roleTag(): HTMLElement {
 	const tag = document.createElement('abbr');
 	tag.className = 'role-tag';
 	tag.textContent = 'PM';

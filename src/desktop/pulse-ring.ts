@@ -1,6 +1,7 @@
 import type { PulseSeat } from './pulse-data.ts';
 
 import { setSweptLabel } from './letter-sweep.ts';
+import { roleTag } from './member-identity.ts';
 import { PULSE_GLYPHS } from './pulse-data.ts';
 import { activityNode } from './team-activity-timeline.ts';
 
@@ -75,7 +76,9 @@ function writeSeat(button: HTMLButtonElement, seat: PulseSeat): void {
 	const dot = activityNode('span', 'pulse-dot', PULSE_GLYPHS[seat.tone].glyph);
 	if (seat.unread) dot.append(activityNode('span', 'pulse-unread', String(seat.unread)));
 	const label = activityNode('span', 'pulse-label');
-	label.append(activityNode('b', '', seat.name), activityNode('span', 'pulse-word'));
+	const name = activityNode('b', '', seat.name);
+	if (seat.pm) name.append(roleTag());
+	label.append(name, activityNode('span', 'pulse-word'));
 	button.replaceChildren(dot, label);
 }
 

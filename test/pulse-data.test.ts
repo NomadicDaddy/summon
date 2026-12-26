@@ -86,6 +86,12 @@ test('a free teammate whose mail is held is stuck, and the name says all of it',
 	expect(busy.label).toBe('Carl, Busy, head-down, 4 unread mail, held: the provider is not idle');
 });
 
+test('the PM is marked by the stored role, and the name says so', () => {
+	const pm = pulseSeat(agent('steward', { memberType: 'pm' }));
+	expect([pm.pm, pm.label]).toEqual([true, 'Steward, PM, Ready']);
+	expect(pulseSeat(agent('steward')).pm).toBe(false);
+});
+
 test('raised hands come first, then the newest question, and a head-down request once', () => {
 	const agents = [
 		agent('morgan', { headDown: headDown('requested', 7) }),

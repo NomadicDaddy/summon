@@ -263,6 +263,10 @@ main:has(> #pulse:not([hidden])) :is(#status, #status-elapsed) {
 .pulse-label b {
 	font-weight: 600;
 }
+.pulse-label .role-tag {
+	margin-left: 6px;
+	cursor: inherit;
+}
 .pulse-label span {
 	color: var(--muted);
 	font-size: 12px;

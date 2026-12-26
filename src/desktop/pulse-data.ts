@@ -25,6 +25,8 @@ export const PULSE_GLYPHS: Record<PulseTone, { glyph: string; word: string }> = 
 export interface PulseSeat {
 	slug: string;
 	name: string;
+	/** Marked beside the name, as in the roster. */
+	pm: boolean;
 	tone: PulseTone;
 	/** The word the roster shows for this state. */
 	word: string;
@@ -36,7 +38,7 @@ export interface PulseSeat {
 	heldSince?: number;
 	/** Mail waits for a teammate who looks free, and nothing is getting through. */
 	stuck: boolean;
-	/** "Name, state, N unread mail, held: reason", for a screen reader. */
+	/** "Name, PM, state, N unread mail, held: reason", for a screen reader. */
 	label: string;
 }
 
@@ -87,9 +89,11 @@ export function pulseSeat(agent: TeamAgent): PulseSeat {
 	const heldSince = agent.noticeHold?.startedAt;
 	const held = heldSince !== undefined;
 	const headDown = agent.headDown?.phase === 'active';
+	const pm = agent.memberType === 'pm';
 	return {
 		slug: agent.slug,
 		name: agent.name,
+		pm,
 		tone,
 		word,
 		moves: stateLabelMoves(agent, word, launchLabel(agent)),
@@ -99,6 +103,7 @@ export function pulseSeat(agent: TeamAgent): PulseSeat {
 		stuck: held && unread > 0 && (tone === 'ready' || tone === 'resting'),
 		label: [
 			agent.name,
+			pm ? 'PM' : '',
 			word,
 			headDown ? 'head-down' : '',
 			unread ? `${unread} unread mail` : '',
