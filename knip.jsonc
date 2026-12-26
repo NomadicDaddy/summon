@@ -75,6 +75,7 @@
 		"test/fixtures/room-file-links-renderer.ts",
 		"test/fixtures/room-follow-electron.ts",
 		"test/fixtures/room-follow-renderer.ts",
+		"test/fixtures/room-poster.ts",
 		"test/fixtures/room-read-place-electron.ts",
 		"test/fixtures/room-read-place-renderer.ts",
 		"test/fixtures/room-replies-electron.ts",

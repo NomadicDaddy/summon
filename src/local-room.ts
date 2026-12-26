@@ -30,7 +30,7 @@ export interface LocalEvent {
 }
 export const localRoomPath = (): string => join(storageRoot(), 'room', 'events.json');
 // Every receiver query answers from one validated snapshot, extended by appends and rotations
-// rather than re-read in full (local-room-snapshot.ts). Writers scan fresh under the Room lock.
+// rather than re-read in full (local-room-snapshot.ts). A post checks every archive's details again.
 const history = historyReader((item, id, previous) => validEvent(item, id, previous));
 
 /** The whole validated history, shared and frozen: callers copy before sorting or changing it. */
@@ -135,17 +135,18 @@ export async function appendLocalEvent(
 	// starts a process snapshot). A mirror passes the groups its source already resolved.
 	const groups =
 		input.groups ?? (await resolveRoomGroups(input.text, input.sender, resolvePresence));
+	// Reading and checking the archives takes a second or more, so it happens before the lock, which
+	// others wait for. Whatever is wrong with them is reported by the read that counts, below.
+	await history(localRoomPath()).catch(() => undefined);
 	return locked(
 		`${localRoomPath()}.lock`,
 		async () => {
-			const snapshot = await openLocalHistory(localRoomPath(), true);
-			const events: LocalEvent[] = [];
+			const { events, through, liveStart } = await history(localRoomPath(), true);
 			let question: LocalEvent | undefined;
 			let answered: LocalEvent | undefined;
 			let existing: LocalEvent | undefined;
 			let hasReply = input.replyTo === null;
-			const { through } = await scanSnapshot(snapshot, (event) => {
-				if (event.id >= snapshot.liveStart) events.push(event);
+			for (const event of events) {
 				if (event.id === input.answer?.questionId) question = event;
 				if (
 					!answered &&
@@ -156,7 +157,7 @@ export async function appendLocalEvent(
 				if (!existing && input.source !== 'local' && event.source === input.source)
 					existing = event;
 				if (event.id === input.replyTo) hasReply = true;
-			});
+			}
 			if (!validQuestionEvent(input, question ? [question] : []))
 				throw new Error('Invalid room question or answer.');
 			if (input.answer) {
@@ -178,7 +179,7 @@ export async function appendLocalEvent(
 				id: through + 1,
 				at: new Date().toISOString(),
 			};
-			const live = await rotateCommittedEvents(events, snapshot.liveStart);
+			const live = await rotateCommittedEvents(events, liveStart);
 			live.push(event);
 			const write = async (): Promise<void> => {
 				await beforePublication?.();

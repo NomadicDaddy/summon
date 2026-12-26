@@ -34,7 +34,7 @@ export async function readLocalHistory(
 
 /** Archive only committed events before the next append; overlap after interruption is exact. */
 export async function rotateCommittedEvents(
-	events: LocalEvent[],
+	events: readonly LocalEvent[],
 	liveStart: number,
 ): Promise<LocalEvent[]> {
 	const live = events.filter((event) => event.id >= liveStart);

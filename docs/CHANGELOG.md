@@ -54,6 +54,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   of the whole team again; the last of 13 started 91 seconds after the post.
 - Your own posts reach running teammates after 5 seconds, and posts by teammates no longer hold them
   back. Until now every post waited for 30 seconds of quiet in the Room, or 2 minutes at the most.
+- A Room post no longer keeps other posts waiting while it reads the whole Room history. It reads the
+  history first and then holds the lock for about 50 milliseconds instead of 700. When the Room was
+  busy, posts could be refused because of that.
 - Clicking a file path in a Room message no longer closes the whole Team Window when terminals are
   open.
 - A post that names a teammate, or your own `@all`, starts one that was resting when the Team Window

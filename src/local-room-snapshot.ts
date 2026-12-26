@@ -8,12 +8,13 @@ import { openLocalHistory } from './local-room-segments.ts';
 import { missing, optionalText } from './mail-files.ts';
 
 /**
- * One validated Room history for receivers, extended rather than rebuilt (Summon v1.2 read load,
- * design scratch/shared/jimmy/summon-room-read-load-design.md). Archives are immutable and named by
- * range and digest, so a live-file change re-reads only the live file and a rotation reads only the
- * new archive; any other change (an archive removed, replaced under the same name or not
- * continuing the range) rebuilds by the full validated visit. Writers never use this: they scan
- * fresh under the Room lock.
+ * One validated Room history for receivers and posts, extended rather than rebuilt (Summon v1.2
+ * read load, design scratch/shared/jimmy/summon-room-read-load-design.md). Archives are immutable
+ * and named by range and digest, so a live-file change re-reads only the live file and a rotation
+ * reads only the new archive; any other change (an archive removed, replaced under the same name or
+ * not continuing the range) rebuilds by the full validated visit. Under the Room lock a post asks
+ * for `every` archive's own details again: it trusts no earlier look, and still reads no archive
+ * whose details are the ones already checked.
  */
 export interface HistorySnapshot {
 	readonly events: readonly LocalEvent[];
@@ -205,8 +206,8 @@ export function historyReader(validate: Validate) {
 		return { events, liveStart: history.liveStart };
 	};
 
-	const build = async (path: string): Promise<HistorySnapshot> => {
-		let before = await listing(path, held?.path === path ? checked : undefined);
+	const build = async (path: string, every: boolean): Promise<HistorySnapshot> => {
+		let before = await listing(path, held?.path === path && !every ? checked : undefined);
 		if (held?.path === path && held.signature === before.signature) {
 			if (before.full) checked = before;
 			return held;
@@ -242,9 +243,9 @@ export function historyReader(validate: Validate) {
 	 * then starts its own, which returns at once when nothing changed. A failed build drops the
 	 * snapshot and throws, as today's visit throws on unreadable or invalid history.
 	 */
-	return async (path: string): Promise<HistorySnapshot> => {
+	return async (path: string, every = false): Promise<HistorySnapshot> => {
 		while (building) await building.catch(() => undefined);
-		building = build(path);
+		building = build(path, every);
 		try {
 			return await building;
 		} catch (error: unknown) {
