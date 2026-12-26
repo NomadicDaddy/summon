@@ -1,5 +1,3 @@
-import { join } from 'node:path';
-
 import type { LocalEvent } from './local-room.ts';
 
 import { readActivity } from './agent-activity.ts';
@@ -8,9 +6,9 @@ import { catchUpPending } from './checkpoint-skip-progress.ts';
 import { cachedLocalEvents } from './local-room.ts';
 import { ownHolds } from './mail-attention.ts';
 import { optionalText } from './mail-files.ts';
-import { header, statePath } from './mail-read.ts';
-import { mailboxPath, pendingMessages } from './mailbox.ts';
-import { retainedFileNames, retainedText } from './retained-files.ts';
+import { header } from './mail-read.ts';
+import { pendingMessages } from './mailbox.ts';
+import { readMarkers } from './read-markers.ts';
 import { localCursorPath, roomCursor } from './room-cursor.ts';
 import { roomWorkAddresses } from './room-wake.ts';
 import { scheduledRestReason } from './schedule-summary.ts';
@@ -69,17 +67,6 @@ function firstAddressed(
 }
 
 const READ_MARKER_BATCH = 32;
-const validatedReadMarkers = new Map<string, Set<string>>();
-
-async function readMarkers(name: string): Promise<{ present: Set<string>; valid: Set<string> }> {
-	const directory = join(mailboxPath(name), 'delivery');
-	const entries = await retainedFileNames(directory);
-	const present = new Set(entries.filter((entry) => entry.endsWith('.read')));
-	const valid = validatedReadMarkers.get(directory) ?? new Set<string>();
-	for (const id of valid) if (!present.has(`${id}.read`)) valid.delete(id);
-	validatedReadMarkers.set(directory, valid);
-	return { present, valid };
-}
 
 /**
  * Why `name` cannot rest now, or '' when it can.
@@ -124,18 +111,12 @@ export async function restEvidence(
 	let headerReads = 0;
 	let mail = false;
 	const pending = await pendingMessages(name);
-	const markers = await readMarkers(name);
+	const isRead = await readMarkers(name);
 	for (let offset = 0; offset < pending.length && !mail; offset += READ_MARKER_BATCH) {
-		// Directory membership handles established coverage. Validate each newly seen marker's
-		// content once so an empty or malformed marker never grants read coverage.
 		const coverage = await Promise.all(
 			pending.slice(offset, offset + READ_MARKER_BATCH).map(async (file) => {
 				const id = file.slice(0, -3);
-				if (!markers.present.has(`${id}.read`)) return { id, read: false };
-				if (markers.valid.has(id)) return { id, read: true };
-				const read = !!(await retainedText(statePath(name, id, 'read')));
-				if (read) markers.valid.add(id);
-				return { id, read };
+				return { id, read: await isRead(id) };
 			}),
 		);
 		for (const { id, read } of coverage) {

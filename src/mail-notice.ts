@@ -11,6 +11,7 @@ import { ownMailbox } from './mail-identity.ts';
 import { header, statePath } from './mail-read.ts';
 import { runtimePath } from './mail-session.ts';
 import { pendingMessages } from './mailbox.ts';
+import { readMarkers } from './read-markers.ts';
 import { retainedText } from './retained-files.ts';
 import { wakeTargetRead } from './wake-read-proof.ts';
 
@@ -126,20 +127,17 @@ export async function prepareMailNotice(
 	}
 	const ids: string[] = [];
 	let confirmations = 0;
-	for (const file of await pendingMessages(name)) {
+	const files = await pendingMessages(name);
+	const isRead = await readMarkers(name);
+	for (const file of files) {
 		const id = file.slice(0, -3);
 		if (!/^[0-9a-f-]{36}$/.test(id) || previous.has(id) || covered.has(id)) continue;
+		if (await isRead(id)) continue;
 		const mail = await header(name, id).catch((error: unknown) => {
 			if (missing(error)) return undefined;
 			throw error;
 		});
-		if (
-			!mail ||
-			mail.kind === 'receipt' ||
-			mail.noticeStatus === 'obsolete' ||
-			(await retainedText(statePath(name, id, 'read')))
-		)
-			continue;
+		if (!mail || mail.kind === 'receipt' || mail.noticeStatus === 'obsolete') continue;
 		// Retained readiness bookkeeping never becomes a new work notice.
 		if (mail.kind === 'rest-ready') continue;
 		if (mail.kind === 'confirmation') confirmations++;
