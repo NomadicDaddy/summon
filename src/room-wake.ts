@@ -159,7 +159,9 @@ export function trackRoomWakeBatch(
 		batch.lastChangeAt = now;
 		batch.through = through;
 	}
-	if (operatorThrough !== undefined && batch.operator?.through !== operatorThrough)
+	// Once the operator's post is read, what teammates wrote after it waits for quiet again.
+	if (operatorThrough === undefined) delete batch.operator;
+	else if (batch.operator?.through !== operatorThrough)
 		batch.operator = { through: operatorThrough, at: now };
 	return batch;
 }
@@ -216,9 +218,9 @@ export function roomWakeImmediate(name: string, events: WakeEvent[], ownIds: Set
 	return roomWakeCauses(name, events, ownIds).length > 0;
 }
 
-/** A post by a human or from the operator's own command line, not by a member. */
+/** A post by a human. Scripts post as `cli` too, so those keep the ordinary wait. */
 export function operatorPost(event: Pick<WakeEvent, 'sender'>): boolean {
-	return event.sender.kind !== 'agent';
+	return event.sender.kind === 'user';
 }
 
 /**
@@ -230,7 +232,12 @@ export function roomWakeCauses<T extends WakeEvent>(
 	events: readonly T[],
 	ownIds: Set<number>,
 ): T[] {
-	return events.filter((event) => operatorPost(event) || roomWorkAddresses(event, name, ownIds));
+	return events.filter(
+		(event) =>
+			operatorPost(event) ||
+			event.sender.kind === 'cli' ||
+			roomWorkAddresses(event, name, ownIds),
+	);
 }
 
 export const WAKE_CAUSE_LIMIT = 5;

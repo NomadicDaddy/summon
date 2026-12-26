@@ -96,6 +96,9 @@ test("the operator's post is delivered after 5 seconds, whoever else keeps posti
 	// A second post by the operator, still inside the wait, gives one notice for both.
 	trackRoomWakeBatch(batches, 'alpha', 7, 7, 14_000);
 	expect(roomWakeDeadline(batch, windows)).toBe(19_000);
+	// Once both are read, a teammate's newer post waits for 30 seconds of quiet again.
+	trackRoomWakeBatch(batches, 'alpha', 8, undefined, 15_000);
+	expect(roomWakeDeadline(batch, windows)).toBe(45_000);
 });
 
 test('only human, addressed and replied-to traffic refreshes a wake already sent', () => {

@@ -36,7 +36,7 @@ afterEach(async () => {
 	await fixture.dispose();
 });
 
-const post = (kind: 'agent' | 'user', text: string) =>
+const post = (kind: 'agent' | 'cli' | 'user', text: string) =>
 	appendLocalEvent({
 		sender: { kind, id: kind === 'user' ? 'operator' : 'alpha' },
 		text,
@@ -56,6 +56,9 @@ async function localWait(): Promise<number> {
 
 test("in the Room a teammate's post waits for quiet and the operator's for 5 seconds", async () => {
 	await post('agent', '@beta from a teammate');
+	expect(await localWait()).toBeGreaterThanOrEqual(ROOM_WAKE_QUIET_MS);
+	// Scripts post as `cli`: everybody hears of it, after the ordinary wait.
+	await post('cli', 'an aidd run ended');
 	expect(await localWait()).toBeGreaterThanOrEqual(ROOM_WAKE_QUIET_MS);
 
 	await post('user', 'from the operator');
