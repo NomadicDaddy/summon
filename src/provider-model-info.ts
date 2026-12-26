@@ -214,6 +214,34 @@ export async function readProviderModel(
 	return readTranscriptObservation(record, home, id, slug);
 }
 
+/** Model and effort of the first answer written after `since` in this teammate's session. */
+export async function answeredModel(
+	record: AgentRecord,
+	since: number,
+	home = homedir(),
+): Promise<{ model: string; effort?: string } | undefined> {
+	const id = latestSession(record)?.id;
+	if (!id || !sessionIdPattern.test(id)) return undefined;
+	const path = await transcriptPath(record, home, id);
+	if (!path) return undefined;
+	for (const line of (await transcriptTail(path)).text.split('\n')) {
+		try {
+			const event: unknown = JSON.parse(line);
+			const { timestamp } = modelRecord(event);
+			if (typeof timestamp !== 'string' || !(Date.parse(timestamp) >= since)) continue;
+			const info = modelEvent(record.provider, event, id);
+			if (info?.model)
+				return {
+					model: info.model,
+					...(info.reasoning ? { effort: info.reasoning } : {}),
+				};
+		} catch {
+			/* Partial last writes and oversized lines are not answers. */
+		}
+	}
+	return undefined;
+}
+
 /** Throttled read-only provider inspection; cache writes merge under the profile lock. */
 export async function refreshModelInfo(
 	slug: string,

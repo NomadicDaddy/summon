@@ -4,6 +4,8 @@ import { z } from 'zod';
 
 import type { AgentActivity } from './agent-activity.ts';
 
+import { tidyActivityNotes } from './activity-notes.ts';
+import { ACTIVITY_RETENTION_MS } from './activity-retention.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { runtimePath } from './mail-session.ts';
 import { appendRuntimeFault } from './runtime-faults.ts';
@@ -11,7 +13,6 @@ import { readHeartbeat } from './session-heartbeat.ts';
 import { sessionEnded } from './session-lock.ts';
 import { listAgentSlugs, loadAgent } from './store.ts';
 
-export const ACTIVITY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const HIBERNATED = 'Hibernated';
 /** Heartbeats come every 5 seconds. A longer silence than this was sleep, not a slow write. */
 const SILENCE_MS = 60_000;
@@ -216,6 +217,7 @@ export async function tidyActivityHistory(): Promise<void> {
 	// One seat at a time: after a sleep every heartbeat is old, and each proof starts a process.
 	for (const name of await listAgentSlugs())
 		await safely(name, async () => {
+			await tidyActivityNotes(name, Date.now());
 			const raw = await optionalText(pathFor(name));
 			if (raw === undefined && !(await loadAgent(name))?.hibernation?.active) return;
 			const checked = parseLines(raw ?? '').lines.at(-1);

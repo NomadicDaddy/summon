@@ -81,9 +81,9 @@ test('a shorter range cuts the span at its left edge and keeps its text', () => 
 
 test('rows sort by busy share, then name, or by name alone', () => {
 	const rows = [
-		{ slug: 'c', name: 'Cleo', spans: spans(['busy', 10], ['ready', 10]) },
-		{ slug: 'b', name: 'Bram', spans: spans(['busy', 10], ['ready', 10]) },
-		{ slug: 'd', name: 'Dov', spans: spans(['no-record', 15], ['busy', 5]) },
+		{ slug: 'c', name: 'Cleo', spans: spans(['busy', 10], ['ready', 10]), notes: [] },
+		{ slug: 'b', name: 'Bram', spans: spans(['busy', 10], ['ready', 10]), notes: [] },
+		{ slug: 'd', name: 'Dov', spans: spans(['no-record', 15], ['busy', 5]), notes: [] },
 	];
 	const names = (sort: 'busy' | 'name'): string[] =>
 		visibleRows(rows, start, sort).map(({ name }) => name);

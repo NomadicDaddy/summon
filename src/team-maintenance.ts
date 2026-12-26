@@ -102,6 +102,7 @@ function editProfile(profile: AgentRecord, edit: ProfileEdit): void {
 	if (profile.provider !== provider) {
 		profile.sessions = [];
 		delete profile.modelInfo;
+		delete profile.launchChoice;
 	}
 	applyClaudeConfig(profile, claudeConfigDir);
 	profile.provider = provider;

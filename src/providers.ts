@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import type { AgentDomain, AgentRecord } from './store.ts';
 
+import { launchChoiceArguments } from './launch-choice.ts';
 import { effectiveMember, memberLabel, pmDomain } from './member-role.ts';
 import { startupTime } from './startup-time.ts';
 import { latestSession } from './store.ts';
@@ -184,10 +185,11 @@ export function providerCommand(
 	const prompt = promptFile
 		? `Read the complete UTF-8 Summon startup instructions from ${JSON.stringify(promptFile)} before doing anything else. Use your file-reading tool; if output is truncated, continue until the entire file is read. Follow those instructions for this launch, including mailbox startup. If the file cannot be read, report that failure and stop; do not proceed with stale session instructions.`
 		: sessionPrompt(record, registration, notes, roster, mailbox);
+	const choice = launchChoiceArguments(record);
 	if (record.provider === 'codex') {
 		return sessionId
-			? ['codex', 'resume', '-C', record.cwd, ...liveArgs, sessionId, prompt]
-			: ['codex', '-C', record.cwd, ...liveArgs, prompt];
+			? ['codex', 'resume', '-C', record.cwd, ...choice, ...liveArgs, sessionId, prompt]
+			: ['codex', '-C', record.cwd, ...choice, ...liveArgs, prompt];
 	}
 
 	if (!sessionId) throw new Error(`${record.provider} sessions must have an ID before launch.`);
@@ -216,7 +218,7 @@ export function providerCommand(
 	}
 	// A positional prompt submits a turn on both startup and resume. A system-prompt
 	// append alone leaves Claude idle and can be ignored by its saved prompt snapshot.
-	const common = ['--name', record.name, ...liveArgs, '--', prompt];
+	const common = ['--name', record.name, ...choice, ...liveArgs, '--', prompt];
 	return latestClaudeCommand(sessionId, latestSession(record) !== undefined, common);
 }
 

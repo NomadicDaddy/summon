@@ -3,6 +3,7 @@ import type { AgentRecord, Provider, SessionRef } from './store.ts';
 import { validClaudeConfig } from './claude-config.ts';
 import { validKiloOptions } from './kilo-config.ts';
 import { validKiloVariant } from './kilo-variant.ts';
+import { validLaunchChoice } from './launch-choice.ts';
 import { validMemberFields } from './member-role.ts';
 import { validModelInfo } from './model-info.ts';
 
@@ -18,6 +19,7 @@ export function isAgentRecord(
 		validMemberFields(candidate) &&
 		(candidate.hibernation === undefined || validHibernation(candidate.hibernation)) &&
 		(candidate.modelInfo === undefined || validModelInfo(candidate.modelInfo)) &&
+		validLaunchChoice(candidate.provider, candidate.launchChoice) &&
 		typeof candidate.name === 'string' &&
 		typeof candidate.expertise === 'string' &&
 		(candidate.domain === undefined || typeof candidate.domain === 'string') &&

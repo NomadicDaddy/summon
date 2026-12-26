@@ -24,6 +24,7 @@ import { startActivityTidy } from './activity-loop.ts';
 import { boardIpc } from './board-ipc.ts';
 import { diaryIpc } from './diary-ipc.ts';
 import { headDownIpc } from './head-down-ipc.ts';
+import { launchChoiceIpc } from './launch-choice-ipc.ts';
 import { maintenanceIpc } from './maintenance-ipc.ts';
 import { createMentionScanRecorder } from './mention-scan-metrics.ts';
 import { notepadIpc } from './notepad-ipc.ts';
@@ -168,6 +169,7 @@ if (!app.requestSingleInstanceLock()) {
 			boardIpc(trusted);
 			diaryIpc(trusted);
 			headDownIpc(trusted);
+			launchChoiceIpc(team, trusted);
 			notepadIpc(trusted);
 			reposIpc(trusted, () => team.snapshot());
 			scheduleViewIpc(trusted, () => team.snapshot());

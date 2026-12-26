@@ -1,3 +1,5 @@
+import type { ActivityNote } from '../activity-notes.ts';
+
 export type TeamActivityState =
 	'busy' | 'ready' | 'resting' | 'needs-you' | 'offline' | 'no-record';
 
@@ -18,4 +20,6 @@ export interface TeamActivityRow {
 	problem?: string;
 	/** Without gaps from the left edge of the range to now. */
 	spans: TeamActivitySpan[];
+	/** What the operator changed for this teammate, oldest first. */
+	notes: ActivityNote[];
 }

@@ -31,6 +31,7 @@ import type {
 } from '../telegram-settings.ts';
 import type { CliStatus } from './cli-status.ts';
 import type { JumpCard } from './jump-resolve.ts';
+import type { LaunchChoiceResult, LaunchChoiceView } from './launch-choice-types.ts';
 import type { PaneSwitchDiagnostic } from './mention-scan-metrics.ts';
 import type { NotificationPauseView } from './notification-pause.ts';
 import type { PageState } from './page-state.ts';
@@ -230,6 +231,13 @@ export interface TeamBridge {
 	stop: (slug: string, confirmed: boolean) => Promise<StopResult>;
 	stopRest: (slug: string, confirmation: string) => Promise<void>;
 	hibernate: (slug: string, active: boolean) => Promise<void>;
+	launchChoice: (slug: string) => Promise<LaunchChoiceView>;
+	/** `launch` is the view's; the change is refused when another session runs by then. */
+	setLaunchChoice: (
+		slug: string,
+		launch: string | null,
+		choice: LaunchChoice,
+	) => Promise<LaunchChoiceResult>;
 	input: (slug: string, data: string, humanInput?: boolean) => void;
 	resize: (slug: string, cols: number, rows: number) => void;
 	onEvent: (listener: (event: TeamEvent) => void) => void;
@@ -255,6 +263,7 @@ export type OperatorEvent =
  */
 export type BoardMove = 'approve' | 'archive' | 'backlog' | 'promote' | 'unblock';
 import type { BoardSnapshot } from '../board-model.ts';
+import type { LaunchChoice } from '../launch-choice.ts';
 import type { LocalEvent } from '../local-room.ts';
 import type { TeamProfile } from '../team-maintenance.ts';
 import type { UsageReport } from './usage.ts';

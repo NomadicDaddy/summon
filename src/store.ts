@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import type { LaunchChoice } from './launch-choice.ts';
 import type { ModelInfo } from './model-info.ts';
 
 import { claudeConfigDirectory, claudeSessionMatches } from './claude-config.ts';
@@ -62,6 +63,8 @@ export interface AgentRecord {
 	/** Kilo only: registered reasoning variant for each launch's startup turn, if the model lists it. */
 	variant?: string;
 	modelInfo?: ModelInfo;
+	/** Operator-owned: passed at every start of this teammate. */
+	launchChoice?: LaunchChoice;
 	lmStudioUrl?: string;
 	sessions: SessionRef[];
 }
@@ -151,6 +154,8 @@ export async function saveAgent(
 		if (createOnly && current) throw new Error('That teammate already exists.');
 		if (current?.hibernation) record.hibernation = current.hibernation;
 		if (current?.modelInfo) record.modelInfo = current.modelInfo;
+		if (current?.launchChoice) record.launchChoice = current.launchChoice;
+		else delete record.launchChoice;
 		if (process.env.SUMMON_AGENT && current) {
 			if (current.claudeConfigDir) record.claudeConfigDir = current.claudeConfigDir;
 			else delete record.claudeConfigDir;
@@ -183,7 +188,7 @@ export async function updateAgentRecord(
 			if (!record) throw new Error(`No stored agent named ${slug}.`);
 			const memberType = record.memberType ?? 'teammate';
 			const canStopResting = record.canStopResting ?? false;
-			const claudeConfigDir = record.claudeConfigDir;
+			const { claudeConfigDir, launchChoice } = record;
 			await update(record);
 			signal?.throwIfAborted();
 			if (process.env.SUMMON_AGENT) {
@@ -191,6 +196,8 @@ export async function updateAgentRecord(
 				else delete record.claudeConfigDir;
 				record.memberType = memberType;
 				record.canStopResting = canStopResting;
+				if (launchChoice) record.launchChoice = launchChoice;
+				else delete record.launchChoice;
 			}
 			await commit(() => writeAgent(slug, record, progress));
 		},

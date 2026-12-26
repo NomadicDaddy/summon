@@ -14,6 +14,7 @@ import type { TeamProfile } from '../team-maintenance.ts';
 import type { TeamSettings } from '../team-settings.ts';
 import type { GallerySnapshot } from '../teammate-templates.ts';
 import type { CliStatus } from './cli-status.ts';
+import type { LaunchChoiceResult, LaunchChoiceView } from './launch-choice-types.ts';
 import type { PulseReading } from './pulse-types.ts';
 import type { RoomFileOutcome } from './room-file-open.ts';
 import type { TeamActivityRow } from './team-activity-types.ts';
@@ -157,6 +158,15 @@ const bridge: TeamBridge = {
 		ipcRenderer.invoke('team:stop', slug, confirmed) as Promise<StopResult>,
 	stopRest: (slug, confirmation) =>
 		ipcRenderer.invoke('team:stop-rest', slug, confirmation) as Promise<void>,
+	launchChoice: (slug) =>
+		ipcRenderer.invoke('team:launch-choice', slug) as Promise<LaunchChoiceView>,
+	setLaunchChoice: (slug, launch, choice) =>
+		ipcRenderer.invoke(
+			'team:set-launch-choice',
+			slug,
+			launch,
+			choice,
+		) as Promise<LaunchChoiceResult>,
 	hibernate: (slug, active) =>
 		ipcRenderer.invoke('team:hibernate', slug, active) as Promise<void>,
 	input: (slug, data, humanInput = true) =>
