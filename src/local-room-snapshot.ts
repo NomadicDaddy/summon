@@ -37,6 +37,18 @@ interface Held extends HistorySnapshot {
 	archives: Archive[];
 }
 
+/** What one look at the files found; `full` when it read every archive's own details. */
+interface Listing {
+	signature: string;
+	archives: Archive[];
+	folder: string;
+	full: boolean;
+	at: number;
+}
+
+/** An archive overwritten in place is noticed after this long; any other change at once. */
+const FULL_CHECK_MS = 30_000;
+
 const archiveName = /^events-([1-9]\d*)-([1-9]\d*)-([a-f0-9]{64})\.json$/;
 
 type Kind = 'file' | 'directory';
@@ -59,16 +71,28 @@ async function statText(path: string, kind?: Kind): Promise<string> {
 	return `${info.dev}:${info.ino}:${info.mode}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
 }
 
-/** The live file's and every archive's lstat, as roomQueryCache signed them (Roger on #43364). */
-async function listing(path: string): Promise<{ signature: string; archives: Archive[] }> {
+/**
+ * The live file's lstat and the archives. With hundreds of archives and many readers a second,
+ * reading each one's lstat every time kept the disk busy, so a full look within the last 30 seconds
+ * stands while the folder's own lstat and its list of names are unchanged (Roger on #119119). A
+ * file replaced by a rename changes the folder's date, so it brings on a full look at once.
+ */
+async function listing(path: string, last?: Listing): Promise<Listing> {
+	const at = performance.now();
 	const root = join(dirname(path), 'archive');
 	const rootStat = await statText(root, 'directory');
 	const names = await readdir(root).catch((error: unknown) => {
 		if (missing(error)) return [];
 		throw error;
 	});
+	names.sort();
+	const folder = JSON.stringify([rootStat, names]);
+	const signed = async (archives: Archive[]): Promise<string> =>
+		JSON.stringify([path, await statText(path), rootStat, archives]);
+	if (last?.folder === folder && at - last.at < FULL_CHECK_MS)
+		return { ...last, signature: await signed(last.archives), full: false };
 	const archives: Archive[] = [];
-	for (const name of names.sort()) {
+	for (const name of names) {
 		const match = archiveName.exec(name);
 		if (!match) continue;
 		archives.push({
@@ -80,8 +104,7 @@ async function listing(path: string): Promise<{ signature: string; archives: Arc
 		});
 	}
 	archives.sort((a, b) => a.first - b.first || a.last - b.last);
-	const signature = JSON.stringify([path, await statText(path), rootStat, archives]);
-	return { signature, archives };
+	return { signature: await signed(archives), archives, folder, full: true, at };
 }
 
 function deepFreeze<T>(value: T): T {
@@ -96,6 +119,8 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 
 export function historyReader(validate: Validate) {
 	let held: Held | undefined;
+	/** The last full look that matched `held`; without one, the next read takes a full look. */
+	let checked: Listing | undefined;
 	let building: Promise<HistorySnapshot> | undefined;
 
 	/** Add one event after `events`, or check it against the one already held at its id. */
@@ -181,12 +206,18 @@ export function historyReader(validate: Validate) {
 	};
 
 	const build = async (path: string): Promise<HistorySnapshot> => {
-		// Every call reads every archive's lstat (Roger on #43364), so an archive replaced or
-		// corrupted in place is refused on the next read, as before this change.
-		const before = await listing(path);
-		if (held?.path === path && held.signature === before.signature) return held;
+		let before = await listing(path, held?.path === path ? checked : undefined);
+		if (held?.path === path && held.signature === before.signature) {
+			if (before.full) checked = before;
+			return held;
+		}
 		const grown =
 			held?.path === path ? await incremental(held, path, before.archives) : undefined;
+		if (!grown) {
+			// A rebuild, and the first read after it, trust nothing remembered.
+			checked = undefined;
+			if (!before.full) before = await listing(path);
+		}
 		const { events, liveStart } = grown ?? (await rebuild(path));
 		const next: Held = {
 			path,
@@ -196,8 +227,13 @@ export function historyReader(validate: Validate) {
 			through: events.at(-1)?.id ?? 0,
 			liveStart,
 		};
-		// Publish only a build whose inputs held still while it ran (Roger on #43364).
-		if ((await listing(path)).signature === before.signature) held = next;
+		// Publish only a build whose inputs held still while it ran (Roger on #43364). A new archive
+		// came with a full look, and then this one is full too.
+		const after = await listing(path, before.full ? undefined : checked);
+		if (after.signature === before.signature) {
+			held = next;
+			if (grown && after.full) checked = after;
+		}
 		return next;
 	};
 
@@ -213,6 +249,7 @@ export function historyReader(validate: Validate) {
 			return await building;
 		} catch (error: unknown) {
 			held = undefined;
+			checked = undefined;
 			throw error;
 		} finally {
 			building = undefined;

@@ -44,9 +44,10 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Fixed
 
-- The Team Window no longer opens every message that was already read each time something changes.
-  With thousands of old messages in an inbox, that kept the disk and the virus scanner busy all day
-  and made switching between teammates slow.
+- The Team Window no longer opens a small file for every message already read each time something
+  changes. For an inbox with 6,261 messages, one look now takes 3 file accesses instead of 6,262. It
+  also looks at every file of the Room's archive at most every 30 seconds while the archive folder is
+  unchanged, instead of each time it needs the newest post.
 - Clicking a file path in a Room message no longer closes the whole Team Window when terminals are
   open.
 - A post that names a teammate, or your own `@all`, starts one that was resting when the Team Window

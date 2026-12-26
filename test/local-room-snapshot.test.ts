@@ -54,14 +54,17 @@ async function archive(first: number, last: number, text?: string): Promise<stri
 	return path;
 }
 
-/** Counts reads of archive files while `run` goes. */
-async function archiveReads(run: () => Promise<void>): Promise<string[]> {
+/** Lists the archive files that `run` reads, or with 'lstat' looks at. */
+async function archiveReads(
+	run: () => Promise<void>,
+	method: 'lstat' | 'readFile' = 'readFile',
+): Promise<string[]> {
 	const seen: string[] = [];
-	const originalRead = fs.readFile;
-	const spy = spyOn(fs, 'readFile').mockImplementation(
+	const originalRead = fs[method] as typeof fs.readFile;
+	const spy = spyOn(fs, method as 'readFile').mockImplementation(
 		new Proxy(originalRead, {
 			apply(target, receiver: unknown, args: unknown[]) {
-				if (String(args[0]).includes('archive')) seen.push(String(args[0]));
+				if (String(args[0]).includes('events-')) seen.push(String(args[0]));
 				const result: unknown = Reflect.apply(target, receiver, args);
 				return result;
 			},
@@ -73,6 +76,17 @@ async function archiveReads(run: () => Promise<void>): Promise<string[]> {
 		spy.mockRestore();
 	}
 	return seen;
+}
+
+/** Moves the clock that decides when every archive is looked at again. */
+async function later(milliseconds: number, run: () => Promise<void>): Promise<void> {
+	const now = performance.now.bind(performance);
+	const spy = spyOn(performance, 'now').mockImplementation(() => now() + milliseconds);
+	try {
+		await run();
+	} finally {
+		spy.mockRestore();
+	}
 }
 
 async function matchesFreshRead(): Promise<void> {
@@ -112,11 +126,62 @@ test('a changed live prefix, an archive removed or replaced, and a truncated liv
 	await matchesFreshRead();
 	const first = await archive(1, 50);
 	await writeFile(first, JSON.stringify(range(1, 50, 'rewritten')));
-	expect(await cachedLocalEvents().catch(String)).toContain('archive digest');
+	await later(31_000, async () => {
+		expect(await cachedLocalEvents().catch(String)).toContain('archive digest');
+	});
 	await rm(first);
 	await mkdir(archiveRoot(), { recursive: true });
 	await live(1, 5);
 	await matchesFreshRead();
+});
+
+test('unchanged reads and new posts look at no archive for 30 seconds, then at every one', async () => {
+	await archive(1, 50);
+	await archive(51, 100);
+	await live(101, 110);
+	await matchesFreshRead();
+	const looks = (run: () => Promise<void>) => archiveReads(run, 'lstat');
+	const head = async (): Promise<void> => {
+		expect(await localHead()).toBe(115);
+	};
+	const quiet = await looks(async () => {
+		for (let last = 111; last < 116; last += 1) {
+			await live(101, last);
+			expect(await localHead()).toBe(last);
+			expect((await cachedLocalEvents()).length).toBe(last);
+		}
+	});
+	expect(quiet).toEqual([]);
+	await later(31_000, async () => {
+		expect(await looks(head)).toHaveLength(2);
+		expect(await looks(head)).toEqual([]);
+	});
+});
+
+test('an archive overwritten in place is refused after 30 seconds, and never shown', async () => {
+	const path = await archive(1, 50);
+	await live(51, 60);
+	await matchesFreshRead();
+	await writeFile(path, JSON.stringify(range(1, 50, 'rewritten')));
+	expect((await cachedLocalEvents())[0]?.text).toBe('Message 1');
+	await later(29_000, async () => {
+		expect((await cachedLocalEvents())[0]?.text).toBe('Message 1');
+	});
+	await later(31_000, async () => {
+		expect(await cachedLocalEvents().catch(String)).toContain('archive digest');
+	});
+	// After the error nothing is remembered, whatever the clock says.
+	expect(await cachedLocalEvents().catch(String)).toContain('archive digest');
+});
+
+test('an archive replaced by a rename under the same name is refused at once', async () => {
+	const path = await archive(1, 50);
+	await live(51, 60);
+	await matchesFreshRead();
+	const other = join(fixture.records, 'other.json');
+	await writeFile(other, JSON.stringify(range(1, 50, 'rewritten')));
+	await rename(other, path);
+	expect(await cachedLocalEvents().catch(String)).toContain('archive digest');
 });
 
 fileSymlinkTest('with a snapshot held, a linked archive file is refused', async () => {
