@@ -72,7 +72,8 @@ export function pulseCover(panel: HTMLElement, changed: (shown: boolean) => void
 			const active = document.activeElement;
 			toggle.click();
 			if (panel.hidden) {
-				if (active === toggle && origin?.isConnected) origin.focus();
+				const inPulse = active === toggle || panel.contains(active);
+				if (inPulse && origin?.isConnected) origin.focus();
 				origin = undefined;
 			} else if (active instanceof HTMLElement && active.closest('[inert]')) {
 				// From the button Escape works, and a message being typed elsewhere keeps the keyboard.

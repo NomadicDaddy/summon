@@ -83,11 +83,17 @@ async function measure(): Promise<void> {
 	const terminal = document.createElement('textarea');
 	element('terminals').append(terminal);
 	const keyFromSession = pressTwice(terminal);
+	terminal.focus();
+	pressKey();
+	document.querySelector<HTMLElement>('.pulse-seat')?.click();
+	const cardHasKeyboard = element('pulse').contains(document.activeElement);
+	pressKey();
+	const keyFromCard = [cardHasKeyboard, document.activeElement === terminal];
 	const message = document.createElement('textarea');
 	document.body.append(message);
 	const keyFromMessage = pressTwice(message);
 	const nobody = (await snapshot('')).pulse;
 	const noTeammates = (await snapshot('', [])).pulse;
-	document.title = `PULSE_COVER ${JSON.stringify({ afterActivity, asked, back, board, height: innerHeight, keyFromMessage, keyFromSession, nobody, noTeammates, session, width: innerWidth })}`;
+	document.title = `PULSE_COVER ${JSON.stringify({ afterActivity, asked, back, board, height: innerHeight, keyFromCard, keyFromMessage, keyFromSession, nobody, noTeammates, session, width: innerWidth })}`;
 }
 void measure();

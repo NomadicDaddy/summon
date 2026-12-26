@@ -13,6 +13,7 @@ test('an open Pulse stays through team activity, shows nobody as selected, and f
 		asked: picture,
 		back: session,
 		board: false,
+		keyFromCard: [true, true],
 		keyFromMessage: [
 			[true, 'field'],
 			[false, 'field'],
