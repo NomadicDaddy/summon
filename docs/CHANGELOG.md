@@ -126,9 +126,9 @@ These are accepted for this release, which covers everything since 1.3.10:
 - The records of finished scheduled runs are never deleted. The file grows with every run, and Summon
   warns when it passes 32 MiB. 1.3.10 had this too. A fix is planned for 1.5.
 - None of the audits that apply to Summon was rerun for this release.
-- Only Claude was used for real on this version. Codex last ran on December 25, on a build shortly
-  before it, and Kilo and Grok had no recorded run since 1.3.10. Summon's automatic tests cover all
-  four.
+- Kilo and Grok weren't used for real on this version and had no recorded run since 1.3.10. Claude
+  and Codex were. Changing the effort of a Codex teammate wasn't tried on it. Summon's automatic
+  tests cover all four.
 - Summon loads the `.env` files of the folder it is started in. `summon --slot run` and
   `summon --unowned` hand those values on to the program they start, where they win over its own
   files. Start them from a folder without `.env` files. 1.3.10 had this too. A fix is planned for 1.5.
@@ -141,8 +141,11 @@ These are accepted for this release, which covers everything since 1.3.10:
   installer and the installed program aren't affected. A fix is planned for 1.5.
 - Codex 0.178.0 can refuse to continue a saved conversation started by Summon. Stay on 0.177.4 for
   now. 1.3.10 had this too. A fix is planned for 1.5.
-- Uninstalling on Windows can leave a chain of empty folders behind. Seen with 1.1.0 and not tested
-  since.
+- An uninstall on Windows can leave an empty folder behind if another program is using it at that
+  moment. The uninstaller says so. On a clean test machine nothing was left.
+- In a low window the teammate list has little room, because the buttons for Pulse and Team activity
+  take one more row. On a laptop screen of 1366 by 768 you see one teammate at most, often only the
+  name, and you scroll for the rest. A higher window shows more. A fix is planned for 1.5.
 - The thinking level you set for a Kilo teammate applies only to the first turn after each start.
   Later turns use the level last saved in Kilo itself, which all Kilo teammates on the computer share.
   1.3.10 had this too.
