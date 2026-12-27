@@ -119,6 +119,40 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   that is still writing to its session log.
 - `summon --slot` commands print how many processes a run recorded instead of listing every one.
 
+### Known issues
+
+These are accepted for this release, which covers everything since 1.3.10:
+
+- The records of finished scheduled runs are never deleted. The file grows with every run, and Summon
+  warns when it passes 32 MiB. 1.3.10 had this too. A fix is planned for 1.5.
+- None of the audits that apply to Summon was rerun for this release.
+- Only Claude was used for real on this version. Codex last ran on December 25, on a build shortly
+  before it, and Kilo and Grok had no recorded run since 1.3.10. Summon's automatic tests cover all
+  four.
+- Summon loads the `.env` files of the folder it is started in. `summon --slot run` and
+  `summon --unowned` hand those values on to the program they start, where they win over its own
+  files. Start them from a folder without `.env` files. 1.3.10 had this too. A fix is planned for 1.5.
+- With Telegram set up, a teammate can be woken up to about 15 seconds late, again and again, while
+  Telegram doesn't answer. 1.3.10 had this too. A fix is planned for 1.5.
+- Right after a restart from Model and Effort…, the dialog can still name the old model and say that a
+  restart has to wait, beside the correct confirmation. The restart itself worked. A fix is planned
+  for 1.5.
+- Installing from a source checkout needs Bun 1.4.5, although the guides name 1.4.3. The Windows
+  installer and the installed program aren't affected. A fix is planned for 1.5.
+- Codex 0.178.0 can refuse to continue a saved conversation started by Summon. Stay on 0.177.4 for
+  now. 1.3.10 had this too. A fix is planned for 1.5.
+- Uninstalling on Windows can leave a chain of empty folders behind. Seen with 1.1.0 and not tested
+  since.
+- The thinking level you set for a Kilo teammate applies only to the first turn after each start.
+  Later turns use the level last saved in Kilo itself, which all Kilo teammates on the computer share.
+  1.3.10 had this too.
+- In a Grok terminal, text you cleared with Ctrl+U can end up in front of Summon's next notice. 1.3.10
+  had this too.
+- Summon's error log removes most passwords and keys, but not all. `authToken=` and `botToken=` with
+  their values stay in it, for example. Read it before you pass it on. 1.3.10 had this too.
+- On a slow computer, a provider can show as not available at the first look, because its version
+  check takes longer than 5 seconds. A second look finds it. 1.3.10 had this too.
+
 ## [1.3.10] - 2026-12-23
 
 - The Board warns when 100 slots remain. The operator can preview retirement of completed
