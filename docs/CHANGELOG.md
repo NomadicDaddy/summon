@@ -51,6 +51,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - A teammate's card in the sidebar names the Claude account only when you chose one for it. The
   "Account: Default" line is gone.
 - Summon's messages, guides and installer use American spelling.
+- Two libraries that come with Summon are updated because of security reports about their older
+  versions: `hono` to 4.13.26 and `semver` to 7.8.6.
 - The guides now describe the Team Room's buttons, reading place, bookmarks and file links, the
   teammate menu and the shortcut list. The security, privacy and storage pages name what was missing.
 
