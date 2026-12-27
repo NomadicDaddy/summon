@@ -116,14 +116,21 @@ export async function retentionStore() {
 				(entries) => entries.sort(),
 				() => [],
 			),
-		/** Every file in the store with its bytes and last-write time. */
+		/**
+		 * Every file in the store with its bytes and last-write time. A running clean-up renames its
+		 * temporary files, so one that is gone since the listing is left out.
+		 */
 		async snapshot(): Promise<Record<string, string>> {
 			const files: Record<string, string> = {};
 			for (const name of await readdir(harness.records, { recursive: true })) {
-				const info = await stat(at(name));
-				if (info.isFile())
-					files[name.replaceAll('\\', '/')] =
-						`${info.mtimeMs} ${await readFile(at(name), 'base64')}`;
+				try {
+					const info = await stat(at(name));
+					if (info.isFile())
+						files[name.replaceAll('\\', '/')] =
+							`${info.mtimeMs} ${await readFile(at(name), 'base64')}`;
+				} catch (error) {
+					if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+				}
 			}
 			return files;
 		},
