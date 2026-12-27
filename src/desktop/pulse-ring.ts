@@ -137,7 +137,17 @@ export function drawRing(ring: HTMLElement, seats: readonly PulseSeat[], waiting
 	for (const gone of old.values()) gone.remove();
 }
 
-/** Every glyph and ring on screen, with its word. */
+/** What travels, with its word. Always shown, since there may be nothing on its way to compare with. */
+function wayItem(way: string, word: string): HTMLElement {
+	const item = activityNode('li', '');
+	const mark = activityNode('span', `pulse-way is-${way}`);
+	mark.setAttribute('aria-hidden', 'true');
+	mark.append(activityNode('span', `pulse-traveler is-${way}`));
+	item.append(mark, word);
+	return item;
+}
+
+/** Every glyph and ring on screen, and both signs that travel, each with its word. */
 export function drawLegend(legend: HTMLElement, seats: readonly PulseSeat[]): void {
 	const entries: [string, string, string][] = Object.entries(PULSE_GLYPHS)
 		.filter(([tone]) => seats.some((seat) => seat.tone === tone))
@@ -157,5 +167,7 @@ export function drawLegend(legend: HTMLElement, seats: readonly PulseSeat[]): vo
 			item.append(mark, word);
 			return item;
 		}),
+		wayItem('post', 'Room post'),
+		wayItem('mail', 'mail'),
 	);
 }

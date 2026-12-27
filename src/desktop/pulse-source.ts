@@ -1,14 +1,21 @@
 import { stat } from 'node:fs/promises';
 
 import type { LocalEvent } from '../local-room.ts';
-import type { PulseLink, PulseParty, PulseReading, PulseSlot } from './pulse-types.ts';
 
 import { cachedLocalEvents } from '../local-room.ts';
 import { leasePath, slotLeaseStatus } from '../slot-lease.ts';
 import { readableError } from './ipc-error.ts';
+import { addresseeReader } from './pulse-address.ts';
+import { mailReader } from './pulse-mail.ts';
+import { PULSE_LINK_MS } from './pulse-times.ts';
+import {
+	partyKey,
+	type PulseLink,
+	type PulseParty,
+	type PulseReading,
+	type PulseSlot,
+} from './pulse-types.ts';
 
-/** How far back "who this teammate talks to" looks. */
-export const PULSE_LINK_MS = 60 * 60_000;
 /**
  * How long a question waits on the operator here. Most older ones were overtaken without an answer:
  * on 25 December 2026 the Room held 2,569 unanswered questions, 12 of them from the last day.
@@ -36,12 +43,14 @@ const dealtWith = ({ replyTo, text }: PulseEvent): (null | number)[] => [
 ];
 
 /**
- * Links and waiting questions from the Room's newest posts. A teammate's text is never read. The Room
- * keeps every post there ever was, so this walks back only as far as the oldest question it lists.
+ * Links and waiting questions from the Room's newest posts, with whom each post addresses already
+ * worked out. A teammate's text is not read here. The Room keeps every post there ever was, so this
+ * walks back only as far as the oldest question it lists.
  */
 export function readPulseRoom(
 	events: readonly PulseEvent[],
 	now: number,
+	addressees: ReadonlyMap<number, PulseParty[]> = new Map(),
 ): Pick<PulseReading, 'links' | 'questions'> {
 	const old = events.findLastIndex(({ at }) => now - Date.parse(at) > PULSE_QUESTION_MS);
 	const recent = events.slice(old + 1);
@@ -61,7 +70,12 @@ export function readPulseRoom(
 		const from = partyOf(event);
 		if (!from || now - at > PULSE_LINK_MS) continue;
 		const parent = replyTo === null ? undefined : events.findLast(({ id }) => id === replyTo);
-		links.push({ id, at, from, to: (parent && partyOf(parent)) ?? { kind: 'room' } });
+		const to = (parent && partyOf(parent)) ?? { kind: 'room' };
+		const direct = [partyKey(from), partyKey(to)];
+		const onward = (addressees.get(id) ?? []).filter(
+			(party) => !direct.includes(partyKey(party)),
+		);
+		links.push({ id, at, from, to, onward });
 	}
 	return { links, questions };
 }
@@ -96,12 +110,20 @@ export function slotReader(
 }
 
 const heldSlots = slotReader();
+const addresseesOf = addresseeReader();
+const recentMail = mailReader();
 
 export async function readPulse(now = Date.now()): Promise<PulseReading> {
-	const room = readPulseRoom(await cachedLocalEvents(), now);
+	const events = await cachedLocalEvents();
+	const old = events.findLastIndex(({ at }) => now - Date.parse(at) > PULSE_LINK_MS);
+	const [addressees, mails] = await Promise.all([
+		addresseesOf(events.slice(old + 1)),
+		recentMail(now),
+	]);
+	const read = { ...readPulseRoom(events, now, addressees), mails };
 	try {
-		return { ...room, slots: await heldSlots() };
+		return { ...read, slots: await heldSlots() };
 	} catch (error: unknown) {
-		return { ...room, slots: [], slotProblem: readableError(error) };
+		return { ...read, slots: [], slotProblem: readableError(error) };
 	}
 }

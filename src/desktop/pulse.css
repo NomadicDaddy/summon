@@ -311,13 +311,37 @@ main:has(> #pulse:not([hidden])) :is(#status, #status-elapsed) {
 	opacity: 0;
 	transform-origin: 0 50%;
 }
-.pulse-traveller {
+.pulse-line.is-mail {
+	background: repeating-linear-gradient(90deg, var(--accent) 0 6px, transparent 6px 11px);
+}
+.pulse-traveler {
 	position: absolute;
 	width: 8px;
 	height: 8px;
 	margin: -4px;
 	border-radius: 50%;
 	background: var(--accent);
+}
+/* An envelope: its flap is the lower half of a square turned by 45 degrees. */
+.pulse-traveler.is-mail {
+	width: 18px;
+	height: 12px;
+	margin: -6px -9px;
+	overflow: hidden;
+	border: 1.5px solid var(--accent);
+	border-radius: 2px;
+	background: var(--bg-app);
+}
+.pulse-traveler.is-mail::before {
+	position: absolute;
+	top: 0;
+	left: 50%;
+	width: 10px;
+	height: 10px;
+	border: 1.5px solid var(--accent);
+	content: '';
+	rotate: 45deg;
+	translate: -50% -50%;
 }
 .pulse-flash {
 	position: absolute;
@@ -442,6 +466,20 @@ main:has(> #pulse:not([hidden])) :is(#status, #status-elapsed) {
 	width: 16px;
 	height: 16px;
 	border-radius: 50%;
+}
+.pulse-way {
+	position: relative;
+	width: 34px;
+	height: 12px;
+	background: linear-gradient(var(--accent) 0 0) center / 100% 1px no-repeat;
+}
+.pulse-way.is-mail {
+	background: repeating-linear-gradient(90deg, var(--accent) 0 4px, transparent 4px 7px) center /
+		100% 1px no-repeat;
+}
+.pulse-way .pulse-traveler {
+	top: 50%;
+	left: 50%;
 }
 .pulse-key.is-head-down {
 	border: 2px solid var(--info);

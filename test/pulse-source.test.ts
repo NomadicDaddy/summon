@@ -5,12 +5,9 @@ import { join } from 'node:path';
 
 import type { LocalEvent } from '../src/local-room.ts';
 
-import {
-	PULSE_LINK_MS,
-	PULSE_QUESTION_MS,
-	readPulseRoom,
-	slotReader,
-} from '../src/desktop/pulse-source.ts';
+import { PULSE_QUESTION_MS, readPulseRoom, slotReader } from '../src/desktop/pulse-source.ts';
+import { PULSE_LINK_MS } from '../src/desktop/pulse-times.ts';
+import { partyKey } from '../src/desktop/pulse-types.ts';
 
 const now = Date.parse('2026-12-25T18:00:00Z');
 
@@ -53,14 +50,29 @@ test('posts become lines between parties, and no text of a teammate is read', ()
 		],
 		now,
 	);
-	const name = (party: (typeof links)[number]['from']) =>
-		party.kind === 'seat' ? party.slug : party.kind;
-	expect(links.map((link) => `${link.id} ${name(link.from)} ${name(link.to)}`)).toEqual([
+	expect(links.map(({ from, id, to }) => `${id} ${partyKey(from)} ${partyKey(to)}`)).toEqual([
 		'2 carl jeb',
-		'3 operator carl',
-		'4 carl room',
-		'6 jeb room',
-		'7 jeb room',
+		'3 :operator carl',
+		'4 carl :room',
+		'6 jeb :room',
+		'7 jeb :room',
+	]);
+});
+
+test('a post goes on to everyone it addresses but its author and whom it answers', () => {
+	const seats = ['carl', 'jeb', 'mira'].map((slug) => ({ kind: 'seat' as const, slug }));
+	const { links } = readPulseRoom(
+		[post(1, from('jeb')), post(2, from('carl')), post(3, from('carl'), { replyTo: 1 })],
+		now,
+		new Map([
+			[2, seats],
+			[3, [...seats, { kind: 'operator' }]],
+		]),
+	);
+	expect(links.map(({ onward, to }) => [partyKey(to), onward.map(partyKey)])).toEqual([
+		[':room', []],
+		[':room', ['jeb', 'mira']],
+		['jeb', ['mira', ':operator']],
 	]);
 });
 

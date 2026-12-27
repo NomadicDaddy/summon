@@ -9,7 +9,7 @@ import { readableError } from './ipc-error.ts';
 import { jumpToMessage } from './jump.ts';
 import { drawCard } from './pulse-card.ts';
 import { pulseSeat, pulseWaiting } from './pulse-data.ts';
-import { playLinks } from './pulse-lines.ts';
+import { playMoves } from './pulse-lines.ts';
 import { pulseCover } from './pulse-place.ts';
 import { drawLegend, drawRing, seatNode } from './pulse-ring.ts';
 import { pulseTop } from './pulse-top.ts';
@@ -79,8 +79,9 @@ export function setupPulse(
 
 	let snapshot: TeamSnapshot = { agents: [], selected: '' };
 	let seats: PulseSeat[] = [];
-	let reading: PulseReading = { links: [], questions: [], slots: [] };
+	let reading: PulseReading = { links: [], mails: [], questions: [], slots: [] };
 	let through: number | undefined;
+	let shownAt = 0;
 	/** The rows, or why there are none to show. */
 	let history: TeamActivityRow[] | string = READING;
 	let shownSeat: string | undefined;
@@ -112,6 +113,7 @@ export function setupPulse(
 		drawCard(card.body, {
 			seat,
 			links: reading.links,
+			mails: reading.mails,
 			nameOf,
 			spans:
 				typeof history === 'string'
@@ -162,7 +164,12 @@ export function setupPulse(
 				window.team.pulse(),
 				window.team.settings().catch(() => undefined),
 			]);
-			reading = read;
+			const present = new Set(snapshot.agents.map(({ slug }) => slug));
+			const shownMails = new Set(reading.mails.map(({ id }) => id));
+			reading = {
+				...read,
+				mails: read.mails.filter(({ from, to }) => present.has(from) && present.has(to)),
+			};
 			motion = settings?.pulseMotion ?? motion;
 			problem.hidden = true;
 			draw();
@@ -170,9 +177,11 @@ export function setupPulse(
 			// The first reading is history. Only what arrives while the picture is open moves.
 			if (through !== undefined) {
 				const seen = through;
-				playLinks(
+				playMoves(
 					ring,
 					reading.links.filter(({ id }) => id > seen),
+					// Mail handled before the picture opened is found a moment later, and is history too.
+					reading.mails.filter(({ at, id }) => at >= shownAt && !shownMails.has(id)),
 					reduced(),
 				);
 			}
@@ -196,6 +205,7 @@ export function setupPulse(
 			return;
 		}
 		through = undefined;
+		shownAt = Date.now();
 		draw();
 		void load();
 		timer = window.setInterval(() => void load(), REFRESH_MS);

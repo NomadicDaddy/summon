@@ -4,6 +4,15 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ## [Unreleased]
 
+### Added
+
+- Pulse shows mail between teammates: an envelope travels along a dashed line from the sender to the
+  recipient. It never shows the subject or the text. A teammate's card counts posts and mail of the
+  last hour apart, and the line at the bottom explains both signs.
+- Pulse shows whom a Room post is for. The dot reaches the Room, then goes on to everyone the post
+  addresses: the whole team for `@all`, those who were online or offline for `@online` and
+  `@offline`, the teammates it names, or you. A post that addresses nobody still ends at the Room.
+
 ## [1.4.0] - 2026-12-26
 
 ### Added

@@ -59,7 +59,12 @@ export interface MessageOptions {
 	replaySafe?: boolean;
 	sendTiming?: CommunicationSendTiming;
 	system?: SystemMail;
+	/** Sent by a command outside any seat, such as a program's, in the sender's name. */
+	outside?: boolean;
 }
+
+/** Tells mail a program or the operator sent in a teammate's name from the teammate's own. */
+export const OUTSIDE_HEADER = 'Sent-From-Outside';
 
 function messageBody(
 	sender: string,
@@ -74,8 +79,9 @@ function messageBody(
 		: options.replyTo
 			? `In-Reply-To: ${messageId(options.replyTo)}\n`
 			: '';
+	const outside = options.outside ? `${OUTSIDE_HEADER}: yes\n` : '';
 	const kind = system ? 'notice' : (options.kind ?? 'request');
-	return `From: ${sender}\nTo: ${recipient}\nSent: ${new Date().toISOString()}\nID: ${id}\nKind: ${kind}\n${headers}\n${text.trim()}\n`;
+	return `From: ${sender}\nTo: ${recipient}\nSent: ${new Date().toISOString()}\nID: ${id}\nKind: ${kind}\n${headers}${outside}\n${text.trim()}\n`;
 }
 
 /** Durable outbox recovery can verify prior publication without creating stale mail. */
@@ -188,9 +194,8 @@ export async function acknowledgeMessage(name: string, id: string): Promise<void
 export async function operatorMailCommand(args: string[]): Promise<void> {
 	const [action, name, other, text] = args;
 	if (action === 'send' && name && other && text !== undefined && args.length === 4) {
-		console.log(
-			`Queued message ${await sendMessage(name, other, text)} for ${slugFor(other)}.`,
-		);
+		const id = await sendMessage(name, other, text, { outside: !process.env.SUMMON_AGENT });
+		console.log(`Queued message ${id} for ${slugFor(other)}.`);
 		return;
 	}
 	if (action === 'check' && name && args.length === 2) {

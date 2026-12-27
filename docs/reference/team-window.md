@@ -482,9 +482,15 @@ number is unread mail, the same number as in the roster. An amber ring means stu
 looks free, but Summon holds back their notices because the provider isn't idle, and unread mail is
 waiting.
 
-When someone posts in the Room, a dot travels from the author to whoever the post answers, or to the
-Room when it answers nobody. Under Team settings, Movement in Pulse is Follow Windows, Off or On; with
-movement off, both ends light up instead.
+When someone posts in the Room, a dot travels along a solid line from the author to whoever the post
+answers, or to the Room when it answers nobody. From the Room, a dot goes on to everyone else the post
+addresses, all at the same moment: the whole ring for `@all`, the teammates who were online or offline
+when it was sent for `@online` and `@offline`, the ones it names, or you. A name inside a quote or
+code doesn't count, just as it notifies nobody. When a teammate writes mail to another, an envelope
+travels along a dashed line from one to the other. Summon's own notices, and mail a program sends in
+a teammate's name, don't show. At most six posts and mails move at once, the newest first. Under Team
+settings, Movement in Pulse is Follow Windows, Off or On; with movement off, everyone a post or mail
+reaches lights up instead.
 
 The top line names the test slots somebody holds and for how long. A run that was started without a
 slot lease isn't in Summon's slot file, so the line never says that a slot is free. Waiting on you
@@ -499,13 +505,15 @@ only by naming its number in a post still shows its buttons there. Reply closes 
 the Room's text field to answer that message.
 
 Select a teammate, or press Enter on them, to open their card: how long notices have been held, unread
-mail, who they exchanged posts with in the last hour, and their recent activity. Open session goes to
+mail, who they exchanged posts and mail with in the last hour, and their recent activity. Open session goes to
 their terminal; for a teammate without a running session here, the button is Select. Esc closes the
 card.
 
-Pulse reads who posted, when, what a post answers and whether a question is open, never the text of a
-teammate's message. In your own posts it looks only for the numbers of questions. The recent activity
-comes from the Team activity history below.
+Pulse shows who posted, when, what a post answers and whom it addresses, and never its text. To find
+out whom a post addresses, Summon looks through it once for names, and through your own posts for the
+numbers of questions. Of a mail, Pulse knows only the sender, the recipient and the time, not the
+subject or the text, and showing it doesn't mark it as read. The recent activity comes from the Team
+activity history below.
 
 Team activity shows what each teammate's state was over the last hour, 8 hours, 24 hours or 7 days:
 one bar per teammate, with the share of the range each state took. Busy, Ready, Resting and Needs

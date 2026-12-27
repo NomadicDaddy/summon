@@ -12,7 +12,7 @@ import { element } from '../../src/desktop/required-element.ts';
 const never = new Promise<never>(() => undefined);
 const slots = [{ since: Date.now(), slot: 'C', slug: 'carl' }];
 const team = {
-	pulse: () => Promise.resolve({ links: [], questions: [], slots }),
+	pulse: () => Promise.resolve({ links: [], mails: [], questions: [], slots }),
 	settings: () => Promise.resolve({}),
 };
 Object.defineProperty(window, 'team', { value: team });

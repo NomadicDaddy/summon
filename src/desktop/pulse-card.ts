@@ -1,5 +1,5 @@
-import type { PulseSeat } from './pulse-data.ts';
-import type { PulseLink, PulseParty } from './pulse-types.ts';
+import type { PulsePartner, PulseSeat } from './pulse-data.ts';
+import type { PulseLink, PulseMail, PulseParty } from './pulse-types.ts';
 import type { TeamActivitySpan } from './team-activity-types.ts';
 
 import { ageText, HOLD_REASON, talksWith } from './pulse-data.ts';
@@ -12,6 +12,7 @@ const MOST_PARTNERS = 4;
 export interface CardFacts {
 	seat: PulseSeat;
 	links: readonly PulseLink[];
+	mails: readonly PulseMail[];
 	nameOf: (slug: string) => string;
 	/** Oldest first, or what to say while there are none to show. */
 	spans: readonly TeamActivitySpan[] | string;
@@ -23,12 +24,19 @@ function partyName(party: PulseParty, nameOf: CardFacts['nameOf']): string {
 	return party.kind === 'operator' ? 'you' : 'the Room';
 }
 
-function talkText({ links, nameOf, seat }: CardFacts): string {
-	const partners = talksWith(seat.slug, links);
+/** "3 posts, 1 mail", without the one there is none of. */
+function countText({ mails, posts }: PulsePartner): string {
+	const count = (many: number, word: string): string[] =>
+		many ? [`${many} ${word}${many === 1 ? '' : 's'}`] : [];
+	return [...count(posts, 'post'), ...count(mails, 'mail')].join(', ');
+}
+
+function talkText({ links, mails, nameOf, seat }: CardFacts): string {
+	const partners = talksWith(seat.slug, links, mails);
 	if (partners.length === 0) return 'Nobody in the last hour';
 	const shown = partners
 		.slice(0, MOST_PARTNERS)
-		.map(({ party, posts }) => `${partyName(party, nameOf)} (${posts})`);
+		.map((partner) => `${partyName(partner.party, nameOf)} (${countText(partner)})`);
 	const more = partners.length - shown.length;
 	return `${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
 }

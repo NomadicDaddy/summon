@@ -117,7 +117,7 @@ test('raised hands come first, then the newest question, and a head-down request
 	]);
 });
 
-test('who a teammate talks to counts both directions, but not a reply to oneself', () => {
+test('who a teammate talks to counts posts and mail apart, in both directions, but not a reply to oneself', () => {
 	const seat = (slug: string) => ({ kind: 'seat' as const, slug });
 	const room = { kind: 'room' as const };
 	const operator = { kind: 'operator' as const };
@@ -129,13 +129,26 @@ test('who a teammate talks to counts both directions, but not a reply to oneself
 		[seat('carl'), seat('carl')],
 		[seat('jeb'), room],
 	];
-	const links = pairs.map(([from, to], id) => ({ id, at: now, from, to }));
-	expect(talksWith('carl', links)).toEqual([
-		{ party: seat('jeb'), posts: 2 },
-		{ party: room, posts: 1 },
-		{ party: operator, posts: 1 },
+	const links = pairs.map(([from, to], id) => ({
+		id,
+		at: now,
+		from,
+		to,
+		onward: [seat('mira')],
+	}));
+	const mails = [
+		{ id: 'a', at: now, from: 'mira', to: 'carl' },
+		{ id: 'b', at: now, from: 'carl', to: 'mira' },
+		{ id: 'c', at: now, from: 'carl', to: 'mira' },
+		{ id: 'd', at: now, from: 'jeb', to: 'mira' },
+	];
+	expect(talksWith('carl', links, mails)).toEqual([
+		{ party: seat('mira'), posts: 0, mails: 3 },
+		{ party: seat('jeb'), posts: 2, mails: 0 },
+		{ party: room, posts: 1, mails: 0 },
+		{ party: operator, posts: 1, mails: 0 },
 	]);
-	expect(talksWith('edgar', links)).toEqual([]);
+	expect(talksWith('edgar', links, mails)).toEqual([]);
 });
 
 test('a held slot counts like a clock from its first second', () => {

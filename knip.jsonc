@@ -55,6 +55,7 @@
 		"test/fixtures/page-shift-electron.ts",
 		"test/fixtures/page-shift-renderer.ts",
 		"test/fixtures/pulse-cover-renderer.ts",
+		"test/fixtures/pulse-moves-renderer.ts",
 		"test/fixtures/room-reference-answer-renderer.ts",
 		"test/fixtures/provider-filter-dom.ts",
 		"test/fixtures/provider-filter-electron.ts",

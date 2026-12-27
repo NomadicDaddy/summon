@@ -1,9 +1,15 @@
-import type { PulseLink, PulseParty, PulseReading } from './pulse-types.ts';
 import type { TeamAgent } from './types.ts';
 
 import { launchLabel } from './launch-phase-label.ts';
 import { memberStateLabel } from './member-identity.ts';
 import { UNAVAILABLE } from './observation-unavailable.ts';
+import {
+	partyKey,
+	type PulseLink,
+	type PulseMail,
+	type PulseParty,
+	type PulseReading,
+} from './pulse-types.ts';
 import { stateLabelMoves } from './state-label-motion.ts';
 import { STOP_UNVERIFIED } from './stop-unverified-view.ts';
 
@@ -147,25 +153,34 @@ export function pulseWaiting(
 	return [...hands, ...asked];
 }
 
-const involves = (party: PulseParty, slug: string): boolean =>
-	party.kind === 'seat' && party.slug === slug;
+export interface PulsePartner {
+	party: PulseParty;
+	posts: number;
+	mails: number;
+}
 
-/** Who a teammate has written to or heard from in the last hour, most posts first. */
+/**
+ * Who a teammate has written to or heard from in the last hour, the most first. A post counts for
+ * whom it answers or for the Room, not for everyone it addresses.
+ */
 export function talksWith(
 	slug: string,
 	links: readonly PulseLink[],
-): { party: PulseParty; posts: number }[] {
-	const counts = new Map<string, { party: PulseParty; posts: number }>();
-	for (const { from, to } of links) {
-		const sent = involves(from, slug);
-		if (sent === involves(to, slug)) continue;
+	mails: readonly PulseMail[],
+): PulsePartner[] {
+	const partners = new Map<string, PulsePartner>();
+	const count = (from: PulseParty, to: PulseParty, what: 'mails' | 'posts'): void => {
+		const sent = partyKey(from) === slug;
+		if (sent === (partyKey(to) === slug)) return;
 		const party = sent ? to : from;
-		const key = party.kind === 'seat' ? party.slug : `:${party.kind}`;
-		const entry = counts.get(key) ?? { party, posts: 0 };
-		entry.posts++;
-		counts.set(key, entry);
-	}
-	return [...counts.values()].sort((a, b) => b.posts - a.posts);
+		const partner = partners.get(partyKey(party)) ?? { party, posts: 0, mails: 0 };
+		partner[what]++;
+		partners.set(partyKey(party), partner);
+	};
+	for (const { from, to } of links) count(from, to, 'posts');
+	for (const { from, to } of mails)
+		count({ kind: 'seat', slug: from }, { kind: 'seat', slug: to }, 'mails');
+	return [...partners.values()].sort((a, b) => b.posts + b.mails - a.posts - a.mails);
 }
 
 /** A running clock from 00:00, with the hours in front once there are any. */

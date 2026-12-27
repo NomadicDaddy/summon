@@ -12,6 +12,15 @@ interface Counted {
 
 const counted = new Map<string, Counted>();
 
+export interface RosterInbox {
+	mailbox: string;
+	names: readonly string[];
+}
+
+/** Every inbox as the roster last listed it, the same array while nothing in it changed. */
+export const rosterInboxes = (): RosterInbox[] =>
+	[...counted].map(([mailbox, { inbox }]) => ({ mailbox, names: inbox }));
+
 /** Operator-only counts; never returns message names or opens message bodies. */
 export async function unreadMailCount(name: string): Promise<number> {
 	operatorOnly();
