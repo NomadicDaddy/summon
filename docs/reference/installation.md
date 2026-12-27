@@ -95,7 +95,7 @@ docs or version-label-only change does not invalidate unaffected installed accep
 
 ### Source installation
 
-Install Bun 1.4.3 or later, PowerShell 7.6 or later and the CLI you want to use (`claude`, `codex`, `grok`, or `kilo`),
+Install Bun 1.4.5 or later, PowerShell 7.6 or later and the CLI you want to use (`claude`, `codex`, `grok`, or `kilo`),
 using the official prerequisite links above. On Windows x64, install the Visual C++ Redistributable
 linked above before running `bun install`. Authenticate your provider CLI
 before using summon, and keep it, `bun` and `pwsh` on your `PATH`. summon does not install the provider

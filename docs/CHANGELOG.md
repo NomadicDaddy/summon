@@ -120,6 +120,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   still skips one that says it is busy, unless Codex stopped it on its usage limit, and a Codex turn
   that is still writing to its session log.
 - `summon --slot` commands print how many processes a run recorded instead of listing every one.
+- The README and the guides name Bun 1.4.5 for a source checkout. They said 1.4.3, which `bun install`
+  refuses there. The Windows installer and the installed program still need only 1.4.3.
 
 ### Known issues
 
@@ -139,8 +141,6 @@ These are accepted for this release, which covers everything since 1.3.10:
 - Right after a restart from Model and Effort…, the dialog can still name the old model and say that a
   restart has to wait, beside the correct confirmation. The restart itself worked. A fix is planned
   for 1.5.
-- Installing from a source checkout needs Bun 1.4.5, although the guides name 1.4.3. The Windows
-  installer and the installed program aren't affected. A fix is planned for 1.5.
 - Codex 0.178.0 can refuse to continue a saved conversation started by Summon. Stay on 0.177.4 for
   now. 1.3.10 had this too. A fix is planned for 1.5.
 - An uninstall on Windows can leave an empty folder behind if another program is using it at that

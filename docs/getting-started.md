@@ -30,7 +30,7 @@ teammate** below.
 
 ### Source checkout
 
-1. Install stable [Bun 1.4.3 or later](https://bun.com/docs/installation) and
+1. Install stable [Bun 1.4.5 or later](https://bun.com/docs/installation) and
    [PowerShell 7.6 or later](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows).
    Keep `bun.exe` and `pwsh.exe` on `PATH`. Windows PowerShell 5.1 and preview runtimes do not
    satisfy these checks. On Windows x64, install the Visual C++ runtime linked above before `bun install`.

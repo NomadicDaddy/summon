@@ -13,7 +13,7 @@ On Windows x64, install the
 [Microsoft Visual C++ v14 Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe)
 before running Setup or `bun install`. Setup does not check for this runtime.
 
-From a source checkout:
+From a source checkout, which needs Bun 1.4.5 or later:
 
 ```sh
 bun install --frozen-lockfile
