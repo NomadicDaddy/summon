@@ -93,7 +93,7 @@ would any other working document.
 Reviewed 2026-10-30 against the 1.0.0 source candidate `b94061e`, including removal, team storage
 and provider integration paths. This is a description of source behavior, not a packet capture or
 fresh acceptance test of every provider. The activity history and the mail clean-up were added on
-2026-12-26 from the source at `0ee087a`; the rest was not reviewed again. Each provider and Telegram
+2026-12-26 from the source at `984d236`; the rest was not reviewed again. Each provider and Telegram
 has its own privacy policy.
 
 Questions about anything in this document belong in [SUPPORT.md](SUPPORT.md), which has the routes
