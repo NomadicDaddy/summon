@@ -31,6 +31,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   its time.
 - Pulse has a line of the last hour at the bottom: how many posts and mails there were in each minute.
   Point at it for a minute's time and numbers.
+- `summon --retention count` saves its result to `logs/retention-count.txt` in the team's store and names
+  the file in its first and last line. A count that's interrupted leaves what it had. With a protected
+  list, it also says how many of the listed messages it found and why they stay.
 
 ### Changed
 

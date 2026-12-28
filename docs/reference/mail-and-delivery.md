@@ -82,8 +82,12 @@ inbox is never deleted, even when it has been read. These also stay:
 - anything linked, unreadable, or with a missing or future time
 
 `summon --retention count` prints how many files would go or stay for each teammate, and why. It
-changes nothing. With a lot of old mail it takes many minutes, so each teammate appears as soon as
-they are counted, and the totals come last. `summon --retention stop` turns the clean-up off again,
+changes no mail and no record. With a lot of old mail it takes many minutes, so each teammate appears as soon as
+they are counted, and the totals come last. The result is also saved to `logs/retention-count.txt`, so it
+is still there after the console is closed. Until the count has finished, what it has so far is in
+`logs/retention-count.unfinished.txt`, and the last finished result stays. With a protected list, one
+more line says how many listed messages stay because of the list, how many for a reason that is checked
+earlier, and how many are in no archive that could be counted. `summon --retention stop` turns the clean-up off again,
 and a pass that is running ends within a few seconds. A changed protected list also counts from then
 on. The three commands are for the operator only. `release` needs `--protected-list required` or
 `none`. With `required`, nothing is deleted unless

@@ -178,6 +178,10 @@ Two source-defined folders were not present in the default store's top-level sna
 - `logs/runtime-faults/` is created when the updated Team Window first successfully retains a
   diagnostic. Four bounded segments retain occurrences; the reader groups repeats. Its absence
   before capture does not prove that earlier errors never happened.
+- `logs/retention-count.txt` holds the last finished result of `summon --retention count`, and
+  `logs/retention-count.unfinished.txt` what a count that is running or was interrupted has so far.
+  Both name teammates, totals and reasons, never a message ID, sender, file name or text. The next
+  finished count replaces the first and removes the second. Deleting either loses only that result.
 
 Two more source-defined folders postdate that snapshot. `audit/` holds the append-only
 `registration-text.jsonl` journal of expertise/domain edit intents and outcomes, read by
