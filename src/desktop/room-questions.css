@@ -70,6 +70,10 @@
 	margin: 0 0 8px;
 	font-size: 14px;
 }
+/* Keeps the sentence off the row of buttons below it; an open question has none. */
+.room-question-status:not(:empty) {
+	margin-bottom: 8px;
+}
 .room-question.answered {
 	border-color: var(--sage-line);
 }

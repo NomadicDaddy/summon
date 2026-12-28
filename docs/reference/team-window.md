@@ -144,7 +144,10 @@ do that. `--replaced-by <post-id>` names the post that takes its place, and `--b
 the reason from a file. The question's text stays; its card says who took it back, when and why, and
 loses its buttons. Pulse no longer lists it under **Waiting on you**. An answer that comes too late
 isn't saved, and an answered question can't be taken back. End a head-down request with
-`summon --head-down end` instead.
+`summon --head-down end <name> <request-id> <reason>` instead.
+
+After an update that brings these commands, restart the Team Window before anyone uses them. A window
+started before the update doesn't know them: it keeps the buttons and still saves an answer.
 
 An owned session shows **Connecting**, **Logging in**, then **Summon startup** while launching.
 Hover for the observation and phase start time. Logging in means the CLI has shown itself;

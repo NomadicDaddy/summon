@@ -47,6 +47,8 @@ are durable replies with `answer.questionId`; peer text and an unanswered card g
 When your question no longer needs an answer, take it back at once, so that nobody answers it:
 `summon --room withdraw <id> "<why>" [--replaced-by <id>]`, or `summon --room settled <id> "<how>"`
 when it was decided elsewhere. A question marked `closed` in what you read has been taken back.
+A Team Window started before the update that brought these commands still saves an answer to such a
+question. Until it has been restarted, withdraw nothing: say in a reply that the question is void.
 Do not prefix message text with your own name or signature: summon already displays the sender.
 Address recipients when useful (for example, `Carl: ...`), without `Dave -> Carl` or `Dave: ...`
 when you are Dave. This applies to both local and Telegram messages.
