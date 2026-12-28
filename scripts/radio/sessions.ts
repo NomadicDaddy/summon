@@ -114,6 +114,15 @@ export function rowState(markup: string): RowState {
 	};
 }
 
+/** Which seats weren't Ready, so that the take can keep what explains them. */
+export class SeatsNotReadyError extends Error {
+	readonly slugs: readonly string[];
+	constructor(message: string, slugs: readonly string[]) {
+		super(message);
+		this.slugs = slugs;
+	}
+}
+
 /** Every seat's row; throws unless each reads Ready with its own status line. */
 export async function checkReady(
 	cdp: Cdp,
@@ -130,9 +139,10 @@ export async function checkReady(
 		([slug, row]) => !row.running || row.label !== 'Ready' || row.line !== statuses[slug],
 	);
 	if (wrong.length)
-		throw new Error(
+		throw new SeatsNotReadyError(
 			`${label}: not every seat reads Ready with its status: ` +
 				wrong.map(([slug, row]) => `${slug} "${row.label}" "${row.line}"`).join('; '),
+			wrong.map(([slug]) => slug),
 		);
 	return rows;
 }
@@ -161,15 +171,18 @@ export async function startSeats(
 			throw new Error(`${label}: starting from the row menu selected a seat.`);
 	}
 	// The wait's own timeout names the wait; the last check's refusal says which rows were wrong.
-	let lastRefusal = '';
+	let lastRefusal: Error | undefined;
 	return waitFor('every seat to read Ready', 20_000, () =>
 		checkReady(cdp, statuses, 'start').catch((error: unknown) => {
-			if (error instanceof Error) lastRefusal = error.message;
+			if (error instanceof Error) lastRefusal = error;
 			return null;
 		}),
 	).catch((error: unknown) => {
 		const timeout = error instanceof Error ? error.message : String(error);
-		throw new Error(`${timeout} ${lastRefusal}`.trim());
+		const message = `${timeout} ${lastRefusal?.message ?? ''}`.trim();
+		throw lastRefusal instanceof SeatsNotReadyError
+			? new SeatsNotReadyError(message, lastRefusal.slugs)
+			: new Error(message);
 	});
 }
 

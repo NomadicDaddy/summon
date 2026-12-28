@@ -25,7 +25,8 @@ import { checkFinal, fixtureOf, type LiveRun, readBack, type ReadBack } from './
 import { redactStrings } from './path-where.ts';
 import { openBeforeRecording, opensBeforeRecording } from './prerecord.ts';
 import { parseScript } from './script.ts';
-import { longForms, pathForms } from './sessions.ts';
+import { keepSeatEvidence, type SeatEvidence } from './seat-evidence.ts';
+import { longForms, pathForms, SeatsNotReadyError } from './sessions.ts';
 import {
 	checkStep,
 	prepareTake,
@@ -100,6 +101,7 @@ let built: StoreFiles | undefined;
 let run: LiveRun | undefined;
 let readback: ReadBack | undefined;
 let take: StandInTake | undefined;
+let failedSeats: SeatEvidence[] | undefined;
 
 function onFrame(frame: Frame): void {
 	if (!recordingStart) return;
@@ -188,6 +190,17 @@ try {
 		failure ??= survivors;
 		leftoverTemp = tempLabel;
 	}
+	// The window has stopped and the run root still stands: keep what explains a seat that wasn't
+	// Ready. Trouble here never hides why the take failed.
+	if (failure instanceof SeatsNotReadyError)
+		failedSeats = await keepSeatEvidence(
+			{ runRoot: temp, store, out },
+			failure.slugs,
+			privateForms,
+		).catch((error: unknown) => {
+			console.error(`Summon Radio: ${failureMessage(error)}`);
+			return undefined;
+		});
 	// The final readback (live-steps plan r3 section 4), after the window has stopped and before
 	// the canary report and removal; it runs after a failed step too, so the result shows the store.
 	if (run && built) {
@@ -241,6 +254,7 @@ const results: Record<string, unknown> = {
 		configSha256: take.standIns.configSha256,
 		...take.record,
 	},
+	failedSeats,
 	leftoverTemp,
 	build: await buildInfo(),
 };

@@ -4,12 +4,14 @@
 //
 // It proves where it is before anything else, answers --version, and for a session launch checks
 // the store, the seat and the launch nonce, then reports the seat's status once through Summon's
-// own `--status` and idles. It writes nothing itself and never starts a provider. Exit 2: refused.
-import { readFile, realpath } from 'node:fs/promises';
+// own `--status` and idles. It never starts a provider, and the one thing it writes is why it ended,
+// into its seat's folder beside the store, because its terminal is gone by then. Exit 2: refused.
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 
 import { sameStoragePath } from '../../src/storage-root.ts';
+import { STAND_IN_FOLDER } from './seat-evidence.ts';
 import { CONFIG_FILE, type StandInConfig } from './stand-in-config.ts';
 import { GuardError, guardStore, STORE_FOLDER } from './store-guard.ts';
 
@@ -92,9 +94,25 @@ function idle(): void {
 	process.stdin.resume();
 }
 
+/** Set once the exe has proved that it sits in a Radio run. */
+let provenRoot: string | undefined;
+
+/** Best effort: the reason stays on stderr whatever happens here. */
+async function leaveReason(message: string, code: number): Promise<void> {
+	const slug = process.env.SUMMON_AGENT ?? '';
+	if (!provenRoot || !/^[a-z][a-z0-9_-]{0,31}$/.test(slug)) return;
+	const folder = join(provenRoot, STAND_IN_FOLDER, slug);
+	await mkdir(folder, { recursive: true });
+	await writeFile(
+		join(folder, `ended-${String(process.pid)}.txt`),
+		`${new Date().toISOString()} exit ${String(code)}\n${message}\n`,
+	);
+}
+
 async function main(): Promise<void> {
 	const args = process.argv.slice(2);
 	const { name, runRoot } = await placement(process.execPath);
+	provenRoot = runRoot;
 	if (args.length === 1 && args[0] === '--version') {
 		console.log(`${name} stand-in (Summon Radio)`);
 		return;
@@ -109,6 +127,9 @@ async function main(): Promise<void> {
 try {
 	await main();
 } catch (error: unknown) {
-	console.error(error instanceof Error ? error.message : String(error));
-	process.exit(error instanceof Refusal || error instanceof GuardError ? 2 : 1);
+	const message = error instanceof Error ? error.message : String(error);
+	const code = error instanceof Refusal || error instanceof GuardError ? 2 : 1;
+	console.error(message);
+	await leaveReason(message, code).catch(() => undefined);
+	process.exit(code);
 }

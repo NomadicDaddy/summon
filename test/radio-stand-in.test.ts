@@ -2,12 +2,13 @@
 // control reports the seat's status through Summon's own --status and clears the launch phase;
 // every refusal exits 2 and leaves the store exactly as it was.
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { cp, readFile, realpath, rm, symlink } from 'node:fs/promises';
+import { cp, readdir, readFile, realpath, rm, symlink } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 
 import type { StandIns } from '../scripts/radio/stand-in-env.ts';
 
 import { makeRadioTempFolder } from '../scripts/radio/engine-setup.ts';
+import { STAND_IN_FOLDER } from '../scripts/radio/seat-evidence.ts';
 import { pathForms } from '../scripts/radio/sessions.ts';
 import { walkStore } from '../scripts/radio/store-guard.ts';
 import {
@@ -152,7 +153,7 @@ test(
 );
 
 test(
-	'refuses each store, roster, provider, nonce and variable problem, writing nothing',
+	'refuses each store, roster, provider, nonce and variable problem, leaving the store alone',
 	async () => {
 		const run = await makeRun(first.standIns);
 		const other = await makeRun();
@@ -176,6 +177,14 @@ test(
 		);
 		const wrong = { ...env, SUMMON_NONCE: crypto.randomUUID() };
 		await refused(run, claude, CLAUDE_LAUNCH, wrong, "not this seat's launch");
+		// Its terminal goes with the seat, so the reason also stays in the seat's own folder.
+		const left = join(run.root, STAND_IN_FOLDER, 'mara');
+		const words = await Promise.all(
+			(await readdir(left)).map((name) => readFile(join(left, name), 'utf8')),
+		);
+		const reasons = words.filter((text) => text.includes("not this seat's launch"));
+		expect(reasons).toHaveLength(1);
+		expect(reasons[0]).toMatch(/^20\S+Z exit 2\n/);
 		const missing = Object.fromEntries(
 			Object.entries(env).filter(([key]) => key !== 'SUMMON_NONCE'),
 		);

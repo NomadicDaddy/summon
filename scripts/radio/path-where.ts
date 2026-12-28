@@ -58,6 +58,11 @@ function redactForms(text: string, forms: readonly string[]): string {
 	return out;
 }
 
+/** A file's text without any private form, also where JSON has doubled a path's backslashes. */
+export function redactText(text: string, forms: readonly string[]): string {
+	return redactForms(text, [...forms, ...forms.map((form) => form.replaceAll('\\', '\\\\'))]);
+}
+
 /** A JSON value with every string in it passed through redactForms (results.json, plan r5.3). */
 export function redactStrings(value: unknown, forms: readonly string[]): unknown {
 	if (typeof value === 'string') return redactForms(value, forms);
