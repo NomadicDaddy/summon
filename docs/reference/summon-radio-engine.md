@@ -31,7 +31,11 @@ The output folder must not exist yet. It receives:
   ffprobe size, frame rate, frame count and duration, the Summon commit, dirty state and
   `dist/team/build.json`, and the SHA-256 of the launcher that ran. Every form of the run root
   and the user's home in it, in any case, is written as `<private form N>`;
-- `ffprobe.json`, `ffmpeg.log` and the window's logs.
+- `ffprobe.json`, `ffmpeg.log` and the window's logs;
+- `seats/<seat>/`, only when a stand-in seat didn't read Ready: that seat's runtime records and the
+  stand-in's last words, kept before the run root is removed. Private paths are replaced as in
+  `results.json`, which names each such seat's exit code, end reason and launch phase under
+  `failedSeats`. Nothing is copied from another seat, through a link, or over 256 KB.
 
 A run fails, exits 1 and says why in `results.json` when any step fails, or when the file itself is
 not 1920x1080 at 24/1 with a duration within one frame of the script's.

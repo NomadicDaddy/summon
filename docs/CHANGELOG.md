@@ -34,6 +34,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - `summon --retention count` saves its result to `logs/retention-count.txt` in the team's store and names
   the file in its first and last line. A count that's interrupted leaves what it had. With a protected
   list, it also says how many of the listed messages it found and why they stay.
+- When a Summon Radio take stops because a stand-in seat isn't Ready, it keeps that seat's records and
+  the stand-in's last words in `seats/<seat>/`, and `results.json` names the exit code and the launch
+  phase. Before, the cleanup removed them.
 - A teammate that has begun no work two minutes after its start reads "Needs you" in the list, the
   header and Pulse. The list and the header add "Hasn't started. Look at its pane.", because its provider
   may be asking something there.
