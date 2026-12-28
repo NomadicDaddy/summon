@@ -23,8 +23,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 ### Changed
 
 - A slow or unreachable Telegram no longer delays a wake by up to 15 seconds each time. A wake and
-  `summon --checkpoint catch-up` wait two seconds at most, and after a failure they leave Telegram out
-  for a minute. New messages, `halt` and `proceed` still arrive through the background poll.
+  `summon --checkpoint catch-up` wait for Telegram two seconds at most. After a failed request, or when
+  the two seconds ran out, they leave Telegram out for a minute. New messages, `halt` and `proceed`
+  still arrive through the background poll.
 - The Team Window works less on the disk while the team is quiet: to ask whether a notice may go to a
   teammate now, it usually no longer locks a file.
 
