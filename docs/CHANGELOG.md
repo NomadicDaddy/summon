@@ -14,6 +14,10 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   teammates it names, or you. A reply still goes straight to the person it answers, and a second dot
   takes it through the Room to anyone else it addresses. A new post that addresses nobody ends at the
   Room.
+- A question or approval in the Room can be taken back: `summon --room withdraw <question-id> "<why>"`,
+  or `summon --room settled <question-id> "<how>"` when it was decided elsewhere. Its author, the
+  project manager and you can do that. The card then says who took it back and why, without buttons,
+  and Pulse no longer lists it under "Waiting on you". An answer that comes too late isn't saved.
 
 ### Changed
 
