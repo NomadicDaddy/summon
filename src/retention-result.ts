@@ -10,8 +10,9 @@ export const retentionProgressPath = (): string =>
 	join(storageRoot(), 'logs', 'retention-count.unfinished.txt');
 
 /**
- * Keeps what a count shows. Each write replaces the whole file, so one that is ended from outside
- * leaves complete lines. After a write that failed there is no other, and the count goes on.
+ * Keeps what a count shows. Each write replaces the whole file, so a count that is ended from
+ * outside leaves complete lines. Progress that can't be written is given up after one failure; the
+ * result itself is always tried.
  */
 export async function retentionResult(began: Date): Promise<{
 	add: (text: string) => Promise<void>;
@@ -19,15 +20,16 @@ export async function retentionResult(began: Date): Promise<{
 	finish: (text: string) => Promise<boolean>;
 }> {
 	const parts = [`Count began ${began.toISOString()}.`];
-	let failed = false;
-	async function write(path: string, end: string): Promise<void> {
-		if (failed) return;
-		await atomicWrite(path, `${[...parts, end].join('\n')}\n`).catch(() => {
-			failed = true;
-		});
+	let progressFailed = false;
+	function written(path: string, end: string): Promise<boolean> {
+		return atomicWrite(path, `${[...parts, end].join('\n')}\n`).then(
+			() => true,
+			() => false,
+		);
 	}
 	async function progress(): Promise<void> {
-		await write(retentionProgressPath(), 'This count is not finished.');
+		if (progressFailed) return;
+		progressFailed = !(await written(retentionProgressPath(), 'This count is not finished.'));
 	}
 	await progress();
 	return {
@@ -37,9 +39,12 @@ export async function retentionResult(began: Date): Promise<{
 		},
 		finish: async (text) => {
 			parts.push(text);
-			await write(retentionResultPath(), `Count finished ${new Date().toISOString()}.`);
-			if (!failed) await unlink(retentionProgressPath()).catch(() => undefined);
-			return !failed;
+			const saved = await written(
+				retentionResultPath(),
+				`Count finished ${new Date().toISOString()}.`,
+			);
+			if (saved) await unlink(retentionProgressPath()).catch(() => undefined);
+			return saved;
 		},
 	};
 }

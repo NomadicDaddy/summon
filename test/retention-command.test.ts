@@ -118,6 +118,12 @@ test('a count that is interrupted leaves what it had, beside the earlier result'
 test('a count whose file cannot be written goes on and says that it was not saved', async () => {
 	await store.handled(id(1));
 	await mkdir(retentionProgressPath(), { recursive: true });
+	// Progress that can't be kept doesn't cost the result.
+	const kept = await store.run(['--retention', 'count']);
+	expect(kept.out.trimEnd()).toEndWith(`Saved to ${retentionResultPath()}.`);
+	expect(await readFile(retentionResultPath(), 'utf8')).toContain('Count finished ');
+	await unlink(retentionResultPath());
+	await mkdir(retentionResultPath());
 	const count = await store.run(['--retention', 'count']);
 	expect(count.code).toBe(0);
 	expect(count.out).toContain('mail: 0 would go, 1 stay (recent 1)');
@@ -125,7 +131,6 @@ test('a count whose file cannot be written goes on and says that it was not save
 	expect(count.out.trimEnd()).toEndWith(
 		`Not saved: ${retentionResultPath()} could not be written.`,
 	);
-	expect(await Bun.file(retentionResultPath()).exists()).toBe(false);
 }, 30_000);
 
 test('a count says for the whole protected list where its messages are', async () => {
