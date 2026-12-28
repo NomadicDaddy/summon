@@ -227,7 +227,8 @@ last effort. Claude uses the effort saved for that model in your settings, or it
 saved Claude and Codex defaults never change.
 
 A restart has to wait while the teammate is in a turn, compacts their conversation or holds a test
-slot, while unsent text is in their terminal, and when Summon can't tell; the dialog says which. After
+slot, while unsent text is in their terminal, and when Summon can't tell. The dialog says which once you
+pick something else, or while it offers the previous settings. After
 the restart it waits for the first answer and then says Confirmed, or names the model that answered
 instead. While it waits, or when the change failed, **Restart with the previous settings** takes the
 change back; once it is confirmed, choose the old values again. You can close the dialog meanwhile: a

@@ -86,7 +86,10 @@ test('an idle teammate restarts with the choice, and only its new answer confirm
 	expect(await notes()).toEqual([]);
 	seat.answers({ model: 'claude-opus-5-6', effort: 'high' });
 	await until(async () => (await phaseOf(seat.control)) === 'confirmed');
-	expect((await seat.control.view('alpha')).result?.text).toBe('Confirmed: Opus 5.6, high');
+	expect((await seat.control.view('alpha')).result).toMatchObject({
+		text: 'Confirmed: Opus 5.6, high',
+		answer: { model: 'claude-opus-5-6', effort: 'high' },
+	});
 	await until(async () => (await notes()).length > 0);
 	expect(await notes()).toEqual(['You set model to opus, effort to high']);
 	expect(seat.errors()).toEqual([]);
@@ -100,6 +103,7 @@ test('another model or effort is a failure that also shows without the dialog', 
 	await until(async () => (await phaseOf(seat.control)) === 'different');
 	const { result } = await seat.control.view('alpha');
 	expect(result?.previous).toEqual({ model: 'sonnet' });
+	expect(result?.answer).toEqual({ model: 'claude-sonnet-5-6', effort: 'high' });
 	expect(seat.errors()).toEqual(['Not confirmed: alpha answers with Sonnet 5.6, high.']);
 	expect(await notes()).toEqual([]);
 	await seat.h.team.shutdown();

@@ -97,12 +97,13 @@ export function launchChoiceControl(
 			if (answer) {
 				const text = answerText(answer);
 				if (matchesChoice(provider, choice, answer)) {
-					report(slug, { phase: 'confirmed', text: `Confirmed: ${text}` });
+					report(slug, { phase: 'confirmed', text: `Confirmed: ${text}`, answer });
 					await note(slug, choiceText(choice));
 				} else
 					report(slug, {
 						phase: 'different',
 						text: `Not confirmed: ${name} answers with ${text}.`,
+						answer,
 						previous,
 					});
 				return;

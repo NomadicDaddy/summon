@@ -8,6 +8,8 @@ export interface LaunchChoiceResult {
 	at: number;
 	/** Ready to show. */
 	text: string;
+	/** The first answer after the restart, read at `at`. */
+	answer?: { model: string; effort?: string };
 	/** Offered as "Restart with the previous settings" after a failure. */
 	previous?: LaunchChoice;
 }
@@ -16,7 +18,7 @@ export interface LaunchChoiceView {
 	options: LaunchOptions;
 	/** What is saved; empty when nothing is set. */
 	choice: LaunchChoice;
-	/** The last answer Summon has read. */
+	/** What the teammate's record last kept; that can be older than `result.answer`. */
 	observed?: { model: string; effort?: string; at: number };
 	/** The running launch this view describes; null when the teammate isn't running here. */
 	launch: string | null;

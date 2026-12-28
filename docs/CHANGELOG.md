@@ -23,6 +23,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   and a program that reads `.env` files itself still does. On macOS and Linux this needs `summon`
   started by its name, not `bun src/cli.ts`. The standing updater ignores such files too, but one that's
   already installed keeps its old code.
+- Right after a restart from Model and Effort…, "Last read" names the model that answered, not the old
+  one. The dialog says that a restart has to wait only if you have picked something else or can still
+  go back to the previous settings.
 
 ## [1.4.0] - 2026-12-26
 

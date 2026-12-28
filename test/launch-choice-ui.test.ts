@@ -47,6 +47,36 @@ test('a restart is offered only for a change that is on offer and can be made no
 	});
 });
 
+test('right after a restart nothing is said to wait, and the new answer is the last one read', () => {
+	const saved = { model: 'sol', effort: 'xhigh' };
+	const other = { model: 'luna', effort: 'high' };
+	const blocked = 'Carl is in the middle of a turn.';
+	const wait = `${blocked} A restart has to wait.`;
+	const answer = { model: 'claude-fable-5-2', effort: 'low' };
+	const confirmed = { phase: 'confirmed', at: now, text: 'Confirmed.', answer } as const;
+	const state = (over: Partial<LaunchChoiceView>, picked: typeof saved = saved) =>
+		dialogState('Carl', { ...view, blocked, result: confirmed, ...over }, picked, now);
+	expect(state({})).toMatchObject({
+		observed: 'Last read: Fable 5.2, low (12:00)',
+		hint: '',
+		canApply: false,
+	});
+	// Another pick has to wait for the turn, and so does the way back.
+	expect(state({}, other)).toMatchObject({ hint: wait, canApply: false });
+	const waiting = { phase: 'waiting', at: now, text: 'Waiting.', previous: {} } as const;
+	expect(state({ result: waiting })).toMatchObject({
+		observed: 'Last read: Opus 5.6, high (11:40)',
+		hint: wait,
+		previous: { enabled: false },
+	});
+	const problem = 'No list.';
+	expect(state({ options: { ...view.options, problem } }).hint).toBe(problem);
+	// An answer that didn't confirm counts as well, until something newer is read.
+	expect(state({ result: { ...confirmed, phase: 'different' } }).observed).toContain('Fable 5.2');
+	const newer = { model: 'claude-opus-5-6', effort: 'medium', at: now + 60_000 };
+	expect(state({ observed: newer }).observed).toBe('Last read: Opus 5.6, medium (12:01)');
+});
+
 test('the efforts follow the model, and a saved value that is gone stays visible', () => {
 	const ids = (items: { id: string | undefined }[]) => items.map(({ id }) => id);
 	expect(ids(effortItems(view, 'sol'))).toEqual([undefined, 'low', 'high', 'xhigh']);
