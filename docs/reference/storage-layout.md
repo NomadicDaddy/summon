@@ -181,7 +181,9 @@ Two source-defined folders were not present in the default store's top-level sna
 - `logs/retention-count.txt` holds the last finished result of `summon --retention count`, and
   `logs/retention-count.unfinished.txt` what a count that is running or was interrupted has so far.
   Both name teammates, totals and reasons, never a message ID, sender, file name or text. The next
-  finished count replaces the first and removes the second. Deleting either loses only that result.
+  finished count replaces the first and tries to remove the second, so an old unfinished file can stay.
+  It holds what was last saved before an interruption. Two counts at once share it, and either can
+  replace or remove it; each finished result is complete. Deleting either file loses only that result.
 
 Two more source-defined folders postdate that snapshot. `audit/` holds the append-only
 `registration-text.jsonl` journal of expertise/domain edit intents and outcomes, read by
