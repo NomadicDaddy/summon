@@ -200,7 +200,9 @@ An idle teammate that confirmed rest reads **Resting** in the sidebar, header an
 no conflicting provider-turn evidence remains.
 Confirming Zzz/rest readiness records it for the sidebar and `summon --rest candidates`; it sends
 no mail to the PM. Stop permissions remain separate from readiness.
-A small number left of each avatar is that row's key. The first PM is 0, and the other rows the
+Each row has two lines: the name, and the state with the task beside it. Point at a task that is cut
+off to read all of it. Left of the avatar stands the provider (`cc`, `cx`, `gk`, `ki`), and above it
+a small number, that row's key. The first PM is 0, and the other rows the
 filters leave visible count 1, 2, 3 down the list; with no PM in view the count starts at 1.
 **Ctrl+1** to **Ctrl+9** select the teammate showing that number, so the pinned PM is skipped and
 there is no key for 10 onward. It is the same as clicking the row,

@@ -94,29 +94,27 @@
 	cursor: default;
 }
 .member-identity {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 4px;
 	position: relative;
 }
 /*
- * The row's ordinal (Phillip #12538): small, muted and out of the grid, so names and states keep
- * their width. The row's left padding grows by the width it needs, and the number sits on the
- * avatar's centre line (the avatar is the column's 32px top item).
+ * Left of the avatar, the row's ordinal (Phillip #12538) with the provider under it (#123906). Both
+ * stand out of the grid, in the row's left padding, so together they are no higher than the 32px
+ * avatar. A row without an ordinal, past the ninth teammate, has its provider on the center line.
  */
 #roster .member {
-	padding-left: 24px;
+	padding-left: 32px;
+}
+.member-ordinal,
+.member-provider {
+	position: absolute;
+	right: calc(100% + 6px);
+	width: 20px;
+	text-align: center;
 }
 .member-ordinal {
-	position: absolute;
-	right: calc(100% + 4px);
-	top: 16px;
-	transform: translateY(-50%);
-	min-width: 12px;
-	text-align: right;
+	top: 1px;
 	font-size: 10px;
-	line-height: 1;
+	line-height: 12px;
 	font-weight: 500;
 	font-variant-numeric: tabular-nums;
 	color: var(--muted-2);
@@ -126,12 +124,15 @@
 	color: var(--text-2c);
 }
 .member .member-provider {
+	top: 8px;
 	font-size: 10px;
-	line-height: 16px;
+	line-height: 14px;
 	border: 1px solid var(--accent-line-2);
 	border-radius: 999px;
-	padding: 0 4px;
 	color: var(--text-2c);
+}
+.member .member-ordinal + .avatar + .member-provider {
+	top: 15px;
 }
 .member-heading {
 	display: flex;

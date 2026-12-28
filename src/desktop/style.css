@@ -212,7 +212,7 @@ nav {
 	padding: 0 12px;
 	flex: 1;
 }
-/* Room for two teammates, each with the lines for unread mail and a task. */
+/* Room for four teammates, or for three with a line for their account. */
 #roster {
 	min-height: 200px;
 }
@@ -449,29 +449,35 @@ textarea:disabled {
 .launch-elapsed {
 	font-variant-numeric: tabular-nums;
 }
-.member .launch-elapsed,
 .statusbar .launch-elapsed {
 	margin-left: 4px;
 }
+/*
+ * Two lines: the name, then the state with the task beside it (Phillip #123906). A row is as high
+ * with a task as without one, so nothing moves when a teammate goes idle or picks up work. The
+ * task takes what the state leaves and is cut there; its tooltip holds the whole text. The account
+ * is a fixed fact of the member and has a line of its own.
+ */
 .member > span:nth-child(2) {
+	min-width: 0;
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: 6px;
+	align-items: baseline;
+}
+.member-heading,
+.member-account {
+	flex: 0 0 100%;
+}
+.working-on {
+	flex: 1 1 0;
 	min-width: 0;
 }
 .working-on,
 .member-account {
-	display: block;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	margin-top: 3px;
-}
-/*
- * The row's working line keeps its height when it is empty (a running, idle teammate whose
- * task is Ready), so a row does not get thinner as its teammate goes idle and taller again when
- * it picks up a task; the same reservation the session header's working line has (Phillip
- * #7294, #7312). The account line is not reserved: it is a fixed fact of the member, not a state.
- */
-.working-on {
-	min-height: 1lh;
 }
 .needs-user small:first-of-type,
 .board-lane-actor {

@@ -3,7 +3,10 @@ import type { TeamAgent } from '../../src/desktop/types.ts';
 import { memberRow } from '../../src/desktop/member-identity.ts';
 import { element } from '../../src/desktop/required-element.ts';
 
-/* The real sidebar with twelve teammates and with one: what fits, and what scrolls to be reached. */
+/*
+ * The real sidebar with twelve teammates and with one: what fits, and what scrolls to be reached.
+ * Every second teammate has no task.
+ */
 const sidebar = element('sidebar');
 const roster = element('roster');
 
@@ -12,17 +15,29 @@ function draw(count: number): void {
 		...Array.from({ length: count }, (_, index) =>
 			memberRow(
 				{
-					activity: 'busy',
+					activity: index % 2 === 0 ? 'busy' : 'idle',
 					cwd: 'D:/work',
 					name: `Teammate ${String(index + 1)}`,
 					provider: 'claude',
 					slug: `teammate-${String(index + 1)}`,
 					status: 'running',
-					workingOn: 'Checking the build',
+					workingOn: index % 2 === 0 ? 'Checking the build' : '',
 				} satisfies TeamAgent,
 				'',
 			),
 		),
+	);
+}
+
+/** Whether the row's task stands on the line of its state, after it, inside the row. */
+function taskBesideState(row: Element): boolean {
+	const task = row.querySelector('.working-on')?.getBoundingClientRect();
+	const state = task && row.querySelector('.member-heading + small')?.getBoundingClientRect();
+	if (!state) return false;
+	return (
+		Math.abs(task.bottom - state.bottom) < 1 &&
+		task.left >= state.right &&
+		task.right <= row.getBoundingClientRect().right
 	);
 }
 
@@ -43,6 +58,8 @@ function measure(count: number): Record<string, boolean> {
 	const list = roster.getBoundingClientRect();
 	return {
 		apart: boxes.every((box, index) => box.top >= (boxes[index - 1]?.bottom ?? 0) - 0.5),
+		beside: [...roster.children].every((row, index) => index % 2 === 1 || taskBesideState(row)),
+		level: rows.every((row) => row.height === rows[0]?.height),
 		rows: rows.every((row) => row.top >= list.top && row.bottom <= list.bottom + 0.5),
 		scrolls: sidebar.scrollHeight > sidebar.clientHeight,
 		wide: sidebar.scrollWidth > sidebar.clientWidth,

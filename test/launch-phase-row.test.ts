@@ -92,10 +92,10 @@ test('the task line never repeats the state label beside it', () => {
 	expect(memberWorkingText(silent({ workingOn: 'Ready' }))).toBe('');
 	// Whatever the activity, a task that equals the label is left out.
 	expect(memberWorkingText(agent({ activity: 'busy', workingOn: 'Busy' }))).toBe('');
-	// A task that differs still shows, and a Ready task under another label keeps today's line.
+	// A task that differs still shows. Ready beside Busy or Needs you would contradict it.
 	expect(memberWorkingText(silent({ workingOn: 'Reviewing' }))).toBe('Reviewing');
-	expect(memberWorkingText(agent({ activity: 'busy' }))).toBe('Ready');
-	expect(memberWorkingText(agent({ activity: 'needs-user' }))).toBe('Ready');
+	expect(memberWorkingText(agent({ activity: 'busy' }))).toBe('');
+	expect(memberWorkingText(agent({ activity: 'needs-user' }))).toBe('');
 	const resting = agent({ restConfirmation: 'confirmed' });
 	expect(memberStateLabel(resting)).toBe('Resting');
 	expect(memberWorkingText(resting)).toBe('');
@@ -184,9 +184,8 @@ test('a session that is not running shows no Ready task line, and real task text
 	expect(
 		memberWorkingText(agent({ status: 'hibernated', workingOn: 'Paused for the weekend' })),
 	).toBe('Paused for the weekend');
-	// Running in another window, idle, Ready is true and stays; busy with no task keeps Ready too.
+	// Running in another window, idle, Ready is true and stays.
 	expect(memberWorkingText(agent({ status: 'elsewhere', workingOn: 'Ready' }))).toBe('Ready');
-	expect(memberWorkingText(agent({ activity: 'busy', workingOn: 'Ready' }))).toBe('Ready');
 });
 
 test('an unreadable owned running record says so and claims no state, task or phase', () => {

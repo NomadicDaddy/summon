@@ -24,6 +24,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Changed
 
+- The list of teammates is more compact, so more of them fit without scrolling. The provider (`cc`,
+  `cx`) stands under the row's number instead of under the picture, and the task stands beside the state
+  instead of below it. A busy teammate who hasn't named a task no longer shows "Ready" as well.
 - A slow or unreachable Telegram no longer delays a wake by up to 15 seconds each time. A wake and
   `summon --checkpoint catch-up` wait for Telegram two seconds at most. After a failed request, or when
   the two seconds ran out, they leave Telegram out for a minute. New messages, `halt` and `proceed`

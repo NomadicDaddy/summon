@@ -118,17 +118,17 @@ function statusText(value?: string): string {
 }
 
 /**
- * Omit a task repeating the state label beside it, or a Ready one contradicting a session not
- * running (agent-activity clause 4). A launch phase empties the line: this launch did not say it.
+ * Omit a task repeating the state label beside it, and a Ready one: next to Busy or Needs you it
+ * contradicts the label, and a session not running isn't ready (agent-activity clause 4). Only a
+ * session in another window keeps it. A launch phase empties the line: this launch did not say it.
  */
 export function memberWorkingText(agent: TeamAgent): string {
 	if (observationUnavailable(agent) || launchLabel(agent)) return '';
 	if (agent.providerLimit?.provider === 'codex') return 'Usage limit';
 	if (agent.providerLimit) return 'Provider limit observed';
 	const task = statusText(agent.workingOn);
-	const readyAddsNothing =
-		agent.status === 'running' ? agent.activity === 'idle' : agent.status !== 'elsewhere';
-	return (readyAddsNothing && task === 'Ready') || task === memberStateLabel(agent) ? '' : task;
+	const readyAddsNothing = task === 'Ready' && agent.status !== 'elsewhere';
+	return readyAddsNothing || task === memberStateLabel(agent) ? '' : task;
 }
 
 /** A head-down goal gives way to a reached usage limit: it can't move until the limit resets. */
@@ -217,13 +217,6 @@ export function memberRow(agent: TeamAgent, selected: string): HTMLButtonElement
 	elapsed.className = 'launch-elapsed';
 	markElapsed(elapsed, connectingSince(agent, memberStateLabel(agent)));
 	description.append(name, detail, elapsed);
-	if (agent.provider === 'claude' && agent.claudeConfigDir && !agent.claudeConfigInherited) {
-		const account = document.createElement('small');
-		account.className = 'member-account';
-		account.textContent = claudeAccountLabel(agent);
-		account.title = `Claude configuration directory: ${agent.claudeConfigDir}. The signed-in identity is managed in Claude.`;
-		description.append(account);
-	}
 	const working = document.createElement('small');
 	working.className = 'working-on';
 	/*
@@ -238,7 +231,7 @@ export function memberRow(agent: TeamAgent, selected: string): HTMLButtonElement
 	const active = headDown?.phase === 'active' ? headDown : undefined;
 	const self = unavailable ? UNAVAILABLE_NOTE : statusText(agent.workingOn);
 	const row = headDownRow(agent.status, self, headDown);
-	working.textContent = memberRowText(agent, row.phase ? row.line : undefined);
+	working.textContent = memberRowText(agent, active ? row.line : undefined);
 	if (row.phase) button.dataset.headDown = row.phase;
 	button.classList.toggle('overdue', row.overdue);
 	working.title = [
@@ -253,6 +246,13 @@ export function memberRow(agent: TeamAgent, selected: string): HTMLButtonElement
 		.filter(Boolean)
 		.join('\n\n');
 	description.append(working);
+	if (agent.provider === 'claude' && agent.claudeConfigDir && !agent.claudeConfigInherited) {
+		const account = document.createElement('small');
+		account.className = 'member-account';
+		account.textContent = claudeAccountLabel(agent);
+		account.title = `Claude configuration directory: ${agent.claudeConfigDir}. The signed-in identity is managed in Claude.`;
+		description.append(account);
+	}
 	const badges = document.createElement('span');
 	badges.className = 'member-badges';
 	if (activity === 'needs-user') {
