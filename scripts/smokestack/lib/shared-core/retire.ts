@@ -110,7 +110,7 @@ export interface LockedRepository {
  *
  * A path a group still reaching the repository installs is never removed, whichever group the lock
  * last filed it under: a file that moved from the retiring group into one the repository keeps is
- * written there by this same run, and removing it afterwards would undo that delivery.
+ * written there by this same run, and removing it afterward would undo that delivery.
  */
 export function planRetirements(
 	repository: LockedRepository,
@@ -196,7 +196,7 @@ export function planDropped(
  *
  * A write plans only the repositories some group reaches. A repository with a lock is always
  * reached, by the discovered groups if nothing else, so this is a repository that declines the
- * fleet or whose lock is gone, or a group its committed lock does not declare (any more): this
+ * fleet or whose lock is gone, or a group its committed lock does not declare (anymore): this
  * write does not open that lock, or finds no hashes in it to prove a removal by. The refusal says
  * so rather than guess.
  */

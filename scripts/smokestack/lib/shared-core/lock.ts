@@ -16,7 +16,7 @@
  * endings hashes the same as the owner's copy. Every comparison in this subsystem reads through
  * that one function, and the lock has to agree with them.
  *
- * This file reads, validates and serialises. It decides nothing about which paths belong in a
+ * This file reads, validates and serializes. It decides nothing about which paths belong in a
  * lock: that is expected.ts.
  *
  * smokestack owns this file and delivers it with `bun run shared-core:write`. Change it in
@@ -133,7 +133,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** Refuses a key nothing reads, so a misspelt `file` cannot pass for a group with nothing in it. */
+/** Refuses a key nothing reads, so a misspelled `file` cannot pass for a group with nothing in it. */
 function onlyKeys(
 	value: Record<string, unknown>,
 	allowed: string[],
@@ -158,7 +158,7 @@ function asFiles(raw: unknown, path: string, group: string): LockedFiles {
 			installed.includes('\\') ||
 			installed.split('/').includes('..')
 		) {
-			fail(path, `${where} is not a normalised relative path.`);
+			fail(path, `${where} is not a normalized relative path.`);
 		}
 		if (!isRecord(entry)) fail(path, `${where} must be an object.`);
 		// Two shapes and no mixture: a claim beside a hash would say the file is and is not ours.
@@ -273,7 +273,7 @@ export function serializeLock(lock: Lock): string {
 	return `${JSON.stringify(body, null, '\t')}\n`;
 }
 
-/** sha256 of a shared file's text, after the normalisation every comparison here applies. */
+/** sha256 of a shared file's text, after the normalization every comparison here applies. */
 export function hashText(text: string): string {
 	return createHash('sha256').update(text.replaceAll('\r\n', '\n')).digest('hex');
 }

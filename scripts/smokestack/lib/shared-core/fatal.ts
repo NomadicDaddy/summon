@@ -17,7 +17,7 @@ import type { Finding } from './check.ts';
  * whose wiring is its point, held by a repository that does not run it: see wiring.ts. And a script
  * or hook still naming where a moved group used to be: see old-path.ts. And a repository whose
  * membership cannot be read or no longer covers what it carries: see membership-check.ts. And a
- * declined repository whose decline file or remote list could not be read, so its decline is honoured
+ * declined repository whose decline file or remote list could not be read, so its decline is honored
  * unproven: see decline-probe.ts. And a repository running the push guards from a copy no delivery
  * keeps current, one whose hooks could not be read, or a folder the sweep could not list: see
  * unreached.ts. And a fork running a stale copy of its hooks from outside the tree: see

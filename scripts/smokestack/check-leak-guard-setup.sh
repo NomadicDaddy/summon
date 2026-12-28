@@ -73,8 +73,8 @@ self_test_exit() {
 	fi
 	# A lane still running is stopped with everything it started, and waited for, before its folder
 	# goes. Each lane is its own process group (check-leak-guard.sh starts them under set -m), so the
-	# group signal reaches a git or guard run in progress too: signalling the lane shell alone left
-	# such a child running, and it wrote into the removed scratch afterwards (Roger, Morticia on
+	# group signal reaches a git or guard run in progress too: signaling the lane shell alone left
+	# such a child running, and it wrote into the removed scratch afterward (Roger, Morticia on
 	# 02cefb3). Every lane's scratch is inside $lanes, so removing it removes theirs.
 	local pid
 	for pid in $lane_pids; do kill -TERM -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true; done
@@ -153,7 +153,7 @@ link_worktree() {
 
 # Records scratch repository $1 as $2, as smokestack's delivery does (lib/shared-core/self-record.ts):
 # the name and the common directory git resolves in its local config, and the declaration ($3, the
-# name by default) committed, so a worktree linked afterwards carries it in its index too.
+# name by default) committed, so a worktree linked afterward carries it in its index too.
 record_self() {
 	local root="$tmp/$1" common
 	common="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)" &&
@@ -182,8 +182,10 @@ make_scratch() {
 	# The scratch repositories read no global or system git configuration either, so a build
 	# machine's settings (rename detection, say) cannot change which step of the guard refuses
 	# first. Morticia #41245, after case 19 refused for another reason in beazley.org's Cloudflare
-	# build. An empty file, not /dev/null, so it reads the same under every git.
-	: >"$tmp/gitconfig-none"
+	# build. A file, not /dev/null, so it reads the same under every git.
+	# It holds one setting: no upkeep after a commit, which runs in the background, and whose lock file
+	# can vanish while case 10g copies the repository.
+	printf '[maintenance]\n\tauto = false\n' >"$tmp/gitconfig-none"
 	export GIT_CONFIG_GLOBAL="$tmp/gitconfig-none" GIT_CONFIG_NOSYSTEM=1
 	synthetic="$tmp/patterns"
 	printf '%s\n' '# synthetic private patterns for the self-test' '' '\bzzz-synthetic-app\b' >"$synthetic"

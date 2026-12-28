@@ -67,14 +67,14 @@ code=0
 [ "$code" = 0 ] || fail 'a clean line added to a committed UTF-16 file was refused for what was there'
 git -C "$guard_repo" rm -q -f old.utf16
 git -C "$guard_repo" -c user.email=t@test -c user.name=t commit -q -m 'drop utf16' -- old.utf16
-# 26. Any other binary file is read as UTF-16 in both byte orders, says so, and passes when neither
+# 26. Any other binary file is read as plain text and as UTF-16, says so, and passes when no
 # reading holds anything the tiers refuse.
 printf '\000\107\120\107\001\377\020' >"$guard_repo/blob.bin"
 git -C "$guard_repo" add blob.bin
 code=0
 (cd "$guard_repo" && LEAK_GUARD_PATTERNS="$synthetic" bash "$guard") 2>"$tmp/stderr" || code=$?
 [ "$code" = 0 ] || fail 'a clean binary file was refused'
-grep -q 'blob.bin is binary; it was scanned as UTF-16 in both byte orders' "$tmp/stderr" || fail 'a binary file was not named in a notice'
+grep -q 'blob.bin is binary; it was scanned as plain text and as UTF-16 in both byte orders' "$tmp/stderr" || fail 'a binary file was not named in a notice'
 # 27. Without its decoder beside it, a guard with a binary file staged refuses rather than pass it.
 mv "$guard_repo/$(dirname "$guard")/leak-guard-decode.sh" "$tmp/decoder-aside"
 code=0
@@ -132,7 +132,7 @@ git -C "$guard_repo" add staged.txt
 # 31a. The fixture commits above run hooks as any commit does, with no flag to skip them: git
 # dispatches them from make_repo's empty no-hooks folder, compared as a file because git and bash
 # spell the same folder differently on Windows, and that folder is still empty. No self-test script
-# asks git to skip hooks; the flag is spelt in two parts so this line does not match itself. A
+# asks git to skip hooks; the flag is spelled in two parts so this line does not match itself. A
 # folder or script it cannot read is a failure, never an empty folder or a script without the flag.
 : >"$tmp/stderr"
 hooks="$(git -C "$guard_repo" rev-parse --path-format=absolute --git-path hooks)"

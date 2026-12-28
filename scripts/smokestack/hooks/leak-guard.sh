@@ -8,7 +8,7 @@
 # ignored). Seeded by leak-guard-setup.sh beside it (runs via the `prepare` script). Tier 2 WARNS:
 # each matching added line is reported as `leak-guard warning: <file>:<line>: internal reference:
 # ...` with a count line, and the commit is not refused for it, because a private name is a
-# judgement call (make it generic, or confirm the use), not a secret (leak-guard-private-tier-warns,
+# judgment call (make it generic, or confirm the use), not a secret (leak-guard-private-tier-warns,
 # Phillip via Steward #63083). A broken setup still fails closed: a configured file that is missing,
 # empty, unreadable or holds a pattern grep cannot compile stops the commit unless
 # LEAK_GUARD_ALLOW_NO_PRIVATE=1 is set for it; with nothing configured the guard says so and runs

@@ -93,7 +93,7 @@ export interface Config {
 	env: EnvPolicy | null;
 	fast: null | Step[];
 	heavy: HeavyConfig;
-	/** Catalogued gates this repository leaves out, with the reason it gives (omits.ts). */
+	/** Cataloged gates this repository leaves out, with the reason it gives (omits.ts). */
 	omits: ReadonlyMap<string, string>;
 	/** package.json's name, which each step's `onlyIn` is matched against. Null: none. */
 	packageName: null | string;

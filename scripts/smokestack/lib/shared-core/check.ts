@@ -158,7 +158,7 @@ export function checkGroup(
 		// A skipped target produces no writable finding, and the write path takes its worklist from
 		// findings, so every exclusion eligibility.ts makes is unwritable by the same construction that
 		// makes a foreign hook unwritable — not by a second copy of the rule kept in the writer. A
-		// decline honoured on an unreadable file or remote list also fails the gate (same probe).
+		// decline honored on an unreadable file or remote list also fails the gate (same probe).
 		const { decline, reason: skip } = skipDecision(group, target, scripts);
 		if (skip !== null) {
 			report.skipped.push(`${target.directory} (${skip})`);

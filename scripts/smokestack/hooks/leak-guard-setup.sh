@@ -3,7 +3,7 @@
 # file (tier 2 of leak-guard.sh) with literals derivable from this machine:
 # sibling project directory names, hostname, and username. Non-derivable
 # literals (fleet codenames, LAN IPs, internal hostnames) must be added by
-# hand afterwards - the generated file says so.
+# hand afterward - the generated file says so.
 #
 # Runs from the package.json `prepare` script. Exits silently if the file
 # already exists; never overwrites. The generated file lives outside the

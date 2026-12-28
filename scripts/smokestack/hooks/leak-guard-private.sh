@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tier 2 of the re-leak guard: the private patterns from the user-level pattern file, and the
 # warnings for staged lines that match them. Sourced by leak-guard.sh beside it, in that shell, so
-# it reads the guard's $added, pick and decoded_dir_of and sets local_hits and pattern_args.
+# it reads the guard's $added, pick and decoded_hits and sets local_hits and pattern_args.
 # smokestack owns this file and delivers it beside leak-guard.sh with `bun run shared-core:write`;
 # change it in smokestack. Like that file it must run under bash 3.2.
 # shellcheck shell=bash
@@ -242,9 +242,9 @@ warn_private() {
 	sections="$(printf '%s\n' "$patch" | awk '/^diff --git /{ s++ } END { print s + 0 }')" || exit 1
 	# shellcheck disable=SC2154 # scanned is set by leak-guard.sh, nonempty: it starts as (.)
 	git diff --cached --name-status -z -- "${scanned[@]}" | {
-		local status name first last section=0 dir own safe total=0 expected=0 hit at=0 count=0 control
-		local had_lc_all=0 caller_lc_all='' own_n
-		local -a hit_sec hit_line exp_rows hit_rows own_rows
+		local status name first last section=0 safe total=0 expected=0 hit at=0 count=0 control
+		local had_lc_all=0 caller_lc_all='' own='' own_n=0 own_at=0 file=1
+		local -a hit_sec hit_line exp_rows hit_rows own_rows own_sec own_line
 		# Every control character, listed one by one rather than as a range a locale could reorder, so a
 		# name is made safe in this shell: each control byte shows as ?, as LC_ALL=C tr did.
 		control="[$(printf '\001\002\003\004\005\006\007\010\011\012\013\014\015\016\017\020\021\022\023\024\025\026\027\030\031\032\033\034\035\036\037\177')]" || exit 1
@@ -270,23 +270,23 @@ warn_private() {
 		for hit in ${hit_rows[@]+"${hit_rows[@]}"}; do
 			hit_sec[count]="${hit%% *}" hit_line[count]="${hit#* }" count=$((count + 1))
 		done; scan_all hits "$count"
+		# A decoded file adds no line to the patch: the hits in those files' own diffs, by file number.
+		if [ -n "${decoded:-}" ]; then own="$(decoded_hits)" || exit 1
+		scan_lines own_rows "$own" && for hit in ${own_rows[@]+"${own_rows[@]}"}; do own_sec[own_n]="${hit%% *}" own_line[own_n]="${hit#* }" own_n=$((own_n + 1)); done; scan_all decoded "$own_n"; fi
 		while IFS= read -r -d '' status; do
 			case "$status" in
 			R* | C*) { IFS= read -r -d '' name && IFS= read -r -d '' name; } || exit 1 ;;
 			*) IFS= read -r -d '' name || exit 1 ;;
 			esac
-			first=$((section + 1)) section=$((section + 1)) dir='' safe=''
+			first=$((section + 1)) section=$((section + 1)) safe=''
 			[ "$status" = T ] && section=$((section + 1))
 			last=$section
 			while [ "$at" -lt "$count" ] && [ "${hit_sec[at]}" -lt "$first" ]; do at=$((at + 1)); done
-			# A decoded UTF-16 file adds no line to the patch; its own decoded diff, all section 0, is read.
-			[ -n "${decoded:-}" ] && dir="$(decoded_dir_of "$name")"
-			if [ -n "$dir" ]; then
-				own="$(numbered_additions <"$dir/u0")" || exit 1
-				own="$(private_hits "$own")" || exit 1
-				scan_lines own_rows "$own" && own_n=0
-				for hit in ${own_rows[@]+"${own_rows[@]}"}; do own_n=$((own_n + 1)); [ "${hit%% *}" != 0 ] || warn_at "${hit#* }"; done; scan_all decoded "$own_n"
-				continue
+			# git lists the decoded files in this same order, so one cursor finds them. A hit it never
+			# reaches is never warned on, and the last check refuses.
+			if [ -n "${decoded:-}" ] && [ "${decoded_names[file]-}" = "$name" ]; then
+				while [ "$own_at" -lt "$own_n" ] && [ "${own_sec[own_at]}" = "$file" ]; do warn_at "${own_line[own_at]}"; own_at=$((own_at + 1)); done
+				file=$((file + 1)) && continue
 			fi
 			while [ "$at" -lt "$count" ] && [ "${hit_sec[at]}" -le "$last" ]; do
 				warn_at "${hit_line[at]}"

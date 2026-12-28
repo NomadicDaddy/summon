@@ -13,7 +13,7 @@
  * made. The checks come before the open, so a link put in place between the two is not seen: this
  * is a local checkout's own file, not a guard against its owner (README "A step's log").
  *
- * With a log the step's output is piped rather than handed the console, so a tool that colours
+ * With a log the step's output is piped rather than handed the console, so a tool that colors
  * only on a terminal prints plainly, and it is forwarded at the pace of the slower sink
  * (step-output.ts).
  * When the step exits, its output is drained for at most DRAIN_MS: a process the step left running

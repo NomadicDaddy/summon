@@ -181,7 +181,7 @@ export async function runSmokestack(
 	}
 	const unignored = config.resultFile ? resultIgnoreRefusal(root) : null;
 	if (unignored !== null) {
-		// No closing full stop: the message may end with a .gitignore line to copy.
+		// No closing period: the message may end with a .gitignore line to copy.
 		console.error(`[FAIL] smokestack will not start: ${unignored}`);
 		return EXIT_CANNOT_START;
 	}

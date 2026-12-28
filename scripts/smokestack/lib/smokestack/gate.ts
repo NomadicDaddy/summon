@@ -84,7 +84,7 @@ export interface GateOptions {
  * the config's `env.pass` lists (env.ts). A
  * runner that finds it set was started by a step of another run, and refuses: a step that runs the
  * gate starts the gate inside itself without end. The config reader refuses the spellings of that
- * it can recognise in text; this catches the rest, however the step reached the runner.
+ * it can recognize in text; this catches the rest, however the step reached the runner.
  */
 export const GATE_MARK = 'SMOKESTACK_GATE_RUNNING';
 

@@ -16,7 +16,7 @@
  * into repositories that have no remote today.
  *
  * A REMOTE LIST THAT CANNOT BE READ IS `unknown`, NOT AN EMPTY ONE, AND SO IS A DECLINE FILE THAT
- * CANNOT BE READ, NOT A MISSING ONE. The decline is still honoured, so an unreadable list never
+ * CANNOT BE READ, NOT A MISSING ONE. The decline is still honored, so an unreadable list never
  * re-arms a declined repository, an unreadable file never drops its decline, and nothing is written
  * there. But the repository is not reported as a verified decline either: check.ts, self-check.ts
  * and unreached.ts each raise a failing `unreadable-remote` or `unreadable-decline` finding from
@@ -49,7 +49,7 @@ const PROBE_LINE_LIMIT = 640;
 /**
  * `none`: no decline, or one a push remote overrides. `declined`: the remote list was read and has
  * no push remote. `unknown`: the decline file or the remote list could not be read, so the decline is
- * honoured without proof; `probe` says how the read failed and `finding` which one it was.
+ * honored without proof; `probe` says how the read failed and `finding` which one it was.
  */
 export type DeclineState = { kind: 'declined'; reason: string } | { kind: 'none' } | UnknownDecline;
 
@@ -97,17 +97,17 @@ function readDecline(path: string): DeclineFile {
 	}
 }
 
-/** The sentence a finding gives for an `unknown` decline: what is honoured and what is not known. */
+/** The sentence a finding gives for an `unknown` decline: what is honored and what is not known. */
 export function unknownDeclineDetail(state: UnknownDecline): string {
 	if (state.finding === 'unreadable-decline') {
 		return (
-			`${DECLINE_FILE} may decline, but its reason is unknown: ${state.probe}. It is honoured as ` +
+			`${DECLINE_FILE} may decline, but its reason is unknown: ${state.probe}. It is honored as ` +
 			'a decline and nothing is written here; make the file readable, or remove it.'
 		);
 	}
 	return (
 		`${DECLINE_FILE} declines (${state.reason}), but ${state.probe}, so whether this ` +
-		'repository can publish is unknown. The decline is honoured and nothing is written here; ' +
+		'repository can publish is unknown. The decline is honored and nothing is written here; ' +
 		'make git remote -v readable so the check can see whether it has a push remote.'
 	);
 }

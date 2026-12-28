@@ -19,7 +19,7 @@ import type { SharedCoreFile, SharedCoreGroup } from './manifest.ts';
 import { invokedScripts } from './dispatch.ts';
 
 /**
- * A shared file's text with line endings normalised. A Windows checkout under core.autocrlf rewrites
+ * A shared file's text with line endings normalized. A Windows checkout under core.autocrlf rewrites
  * an LF blob as CRLF in the working tree, so a byte comparison reports the whole file as drifted
  * although the committed content is the owner's exactly. Line endings are the checkout's, not the
  * file's; every comparison in this subsystem reads through here so they cannot disagree about it.
@@ -171,7 +171,7 @@ export function assertSourcesExist(group: SharedCoreGroup, ownerRoot: string): v
  * as sixteen `DIVERGED-HOOK` findings against sixteen OTHER repositories — every one of them
  * correct, none of them naming the one bad file. This is the assertion that would have named it.
  *
- * It throws rather than reporting, for the same reason its neighbours do: a fleet-wide comparison
+ * It throws rather than reporting, for the same reason its neighbors do: a fleet-wide comparison
  * computed against a corrupted baseline is not a fleet state, it is noise with the wrong file at the
  * top of it.
  */

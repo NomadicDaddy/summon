@@ -146,7 +146,7 @@ export function lockFindings(
 		const origin = verifyOrigin(ownerRoot, lock);
 		if (origin.state !== 'verified') {
 			// Not `origin.reason`: that sentence is written for a repository looking at a
-			// neighbour ("it may be an older checkout"), and this is the owner looking at itself.
+			// neighbor ("it may be an older checkout"), and this is the owner looking at itself.
 			const why =
 				origin.state === 'forged'
 					? origin.findings.join('; ')

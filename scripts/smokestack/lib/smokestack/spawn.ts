@@ -5,7 +5,7 @@
  * this starts. Stopping only the child leaves the work running, holding files and ports, after the
  * gate has reported. So a stop takes the whole tree: on Windows by the process tree. Elsewhere it
  * takes every process descended from the step, found by its parent links before anything is
- * signalled, and then signals the group the step leads and each of those processes, so one started
+ * signaled, and then signals the group the step leads and each of those processes, so one started
  * detached in a group of its own is stopped too (runner-stop-reaches-detached-grandchildren-on-
  * posix). A process orphaned to init before the stop began is no longer the step's descendant, and
  * nothing finds it; nor does anything find one started detached after the descendants are taken.
@@ -132,7 +132,7 @@ function terminate(target: number): void {
  * /proc gave a start time, it is read again just before the signal, and a changed one means the
  * process exited and the pid was reused since the descendants were taken (Morticia, c6d74a0). That
  * narrows the window rather than closing it: the reread and the signal are separate calls, so a
- * pid reused between them can still be signalled (Roger, 57e9719). With ps there is no start time
+ * pid reused between them can still be signaled (Roger, 57e9719). With ps there is no start time
  * to read, and the whole window remains.
  */
 function terminateFound(pid: number, link: Link): void {
@@ -149,7 +149,7 @@ function stopTree(child: ChildProcess): void {
 		});
 		return;
 	}
-	// Taken before anything is signalled: once a parent dies its children are handed to init, and
+	// Taken before anything is signaled: once a parent dies its children are handed to init, and
 	// their link to the step is gone (see the header).
 	const found = descendants(child.pid);
 	// Negative: the group the step leads. Then each descendant by pid, which reaches one started

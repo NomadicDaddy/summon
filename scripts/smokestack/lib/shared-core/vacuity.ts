@@ -28,7 +28,7 @@ import { type Deliveries } from './deliveries.ts';
  * Each `--only` name that matches no directory the selected groups reach, as a `[FAIL]` line. The
  * one rule for both paths: the entry point applies it before a check reports and before a write,
  * dry run or real, writes anything. A run that named one real target and one typo otherwise passed,
- * because its target count was not zero, and a write named by the capitalised directory (`Perl` for
+ * because its target count was not zero, and a write named by the capitalized directory (`Perl` for
  * `perl`) said OK over nothing for a day (Hugo #71296). Names are compared exactly, so a
  * case-only match is named, not taken. A name the record of deliveries still holds for a selected
  * group says so: its lost-delivery finding, with the forget hint, is what a run without `--only`

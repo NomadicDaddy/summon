@@ -45,7 +45,7 @@ function errorText(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
-/** The first line, CRLF normalised, control characters shown as `?`, cut to the limit. */
+/** The first line, CRLF normalized, control characters shown as `?`, cut to the limit. */
 function reasonFrom(bytes: Buffer): string {
 	let text: string;
 	try {

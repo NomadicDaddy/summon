@@ -53,7 +53,9 @@ scan_args() {
 
 # scan_feed TEXT PATTERNS GREP-ARGS...: grep -a over TEXT, read from a pipe, with PATTERNS as its -f
 # list when set, returning grep's status. A printf that did not write all of TEXT refuses with 200,
-# which no caller reads as an answer. For a $(…) only.
+# which no caller reads as an answer. Grep's own error (2) goes first: a grep that cannot compile its
+# pattern ends without reading, which cuts the printf off, and the pattern is then what went wrong.
+# For a $(…) only.
 scan_feed() {
 	local text="$1" patterns="$2" codes
 	shift 2
@@ -63,7 +65,7 @@ scan_feed() {
 		printf '%s\n' "$text" | grep -a "$@" 2>/dev/null
 	fi
 	codes="${PIPESTATUS[0]} ${PIPESTATUS[1]}"
-	[ "${codes%% *}" = 0 ] || scan_refuse "the staged text could not be fed to grep (printf ${codes%% *})" 200
+	[ "${codes%% *}" = 0 ] || [ "${codes#* }" = 2 ] || scan_refuse "the staged text could not be fed to grep (printf ${codes%% *})" 200
 	return "${codes#* }"
 }
 
@@ -231,6 +233,26 @@ pick_answered() {
 	[ -z "${SCAN_SOFT:-}" ] || return 1
 	echo "x leak-guard: grep failed ($1), so the staged content was not checked." >&2
 	exit 1
+}
+
+# in_batches MOST COMMAND... : runs COMMAND in the decoder's folder ($decoded) over batch_files, 200
+# at a time, so no argument list grows with the commit. Returns 1 at the first run that exits above
+# MOST.
+in_batches() (
+	local at status most="$1"
+	# shellcheck disable=SC2154 # decoded is set by leak-guard-decode.sh
+	shift && cd "$decoded" || exit 1
+	for ((at = 0; at < ${#batch_files[@]}; at += 200)); do
+		status=0
+		"$@" "${batch_files[@]:at:200}" || status=$? # nonempty: the loop runs only below its length
+		[ "$status" -le "$most" ] || exit 1
+	done
+)
+
+# joined FILES... : those files under $decoded, one after another, 200 at a time.
+joined() {
+	local batch_files=("$@")
+	[ "$#" = 0 ] || in_batches 0 cat
 }
 
 # The marker pre-commit reads: a guard that exits 0 without writing it did not finish. Every clean

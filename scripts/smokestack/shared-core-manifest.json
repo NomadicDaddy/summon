@@ -256,7 +256,7 @@
 			"gates": [
 				{
 					"id": "licenses",
-					"purpose": "The repository's dependency licences pass the licence core's review, and its own licence inventory is current.",
+					"purpose": "The repository's dependency licenses pass the license core's review, and its own license inventory is current.",
 					"script": "check:licenses"
 				}
 			],

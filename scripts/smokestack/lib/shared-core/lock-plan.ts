@@ -92,7 +92,7 @@ export function planLocks(
 			return isRefused() && !rehearsal;
 		};
 
-		// Before the first file, not after: found afterwards, a lock with work in it kept its old
+		// Before the first file, not after: found afterward, a lock with work in it kept its old
 		// contents beside files that had already been replaced. Staged or not, tracked or not.
 		let dirty: boolean;
 		try {
