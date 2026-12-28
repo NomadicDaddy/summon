@@ -19,7 +19,12 @@ import { nextReceiverDeadline } from './receiver-deadlines.ts';
 import { createReceiverPump } from './receiver-pump.ts';
 import { receiverWatchSources } from './receiver-watch-sources.ts';
 import { watchSharedFolder } from './shared-folder-watch.ts';
-import { pollWakeTelegram } from './telegram-live.ts';
+import {
+	pollWakeTelegram,
+	telegramAnswered,
+	telegramFailed,
+	type TelegramPollState,
+} from './telegram-live.ts';
 import { createWakeCoordinator } from './wake-coordinator.ts';
 import { retainWakeError, wakeErrors } from './wake-errors.ts';
 
@@ -125,7 +130,8 @@ async function initializeMailWatcher(
 	let pollBusy: Promise<void> | undefined;
 	const inbox = join(mailboxPath(name), 'inbox');
 	await mkdir(inbox, { recursive: true, mode: 0o700 });
-	const telegramPollState = {
+	const telegramPollState: TelegramPollState = {
+		answered: false,
 		failed: (await wakeErrors(name)).some(
 			(error) =>
 				!error.recoveredAt &&
@@ -186,17 +192,13 @@ async function initializeMailWatcher(
 		pollBusy = release
 			.owns()
 			.then(async (owns) =>
-				owns
-					? pollWakeTelegram(name, () => {
-							telegramPollState.failed = false;
-						})
-					: 0,
+				owns ? pollWakeTelegram(name, () => telegramAnswered(telegramPollState)) : 0,
 			)
 			.then((count) => {
 				if (count) schedule();
 			})
 			.catch(async (error: unknown) => {
-				telegramPollState.failed = true;
+				telegramFailed(telegramPollState);
 				try {
 					await retainWakeError(name, 'telegram inventory', error);
 				} catch {

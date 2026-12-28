@@ -104,26 +104,43 @@ export async function pollWakeTelegram(name: string, onPollSuccess?: () => void)
 	return 0;
 }
 
+/** This launch's view of Telegram, shared by its background poll and its wakes. */
+export interface TelegramPollState {
+	/** Telegram has answered since the last failure; a check left out or cut short is no answer. */
+	answered: boolean;
+	failed: boolean;
+}
+
+export function telegramAnswered(state: TelegramPollState): void {
+	state.answered = true;
+	state.failed = false;
+}
+
+export function telegramFailed(state: TelegramPollState): void {
+	state.answered = false;
+	state.failed = true;
+}
+
 /**
- * The same check for a wake, which waits for Telegram only so long. False when it was left out or
- * given up, so that nothing is known about new messages.
+ * The same check for a wake, which waits for Telegram only so long. Several things leave it out
+ * without a word, so only the callback says that Telegram has answered.
+ * @returns whether Telegram is in use
  */
 export async function refreshWakeTelegram(
 	name: string,
-	onPollSuccess?: () => void,
+	onPollSuccess: () => void,
 ): Promise<boolean> {
 	ownMailbox(name);
 	const config = await optionalTelegramConfig();
-	if (!config) return true;
+	if (!config) return false;
 	try {
-		const wait = await withinTelegramWait(config, (limit) =>
+		await withinTelegramWait(config, (limit) =>
 			syncTelegram(config, false, 2000, false, onPollSuccess, undefined, limit),
 		);
-		return wait === 'checked';
 	} catch (error: unknown) {
-		if (error instanceof TelegramConfigurationChanged) return true;
-		throw error;
+		if (!(error instanceof TelegramConfigurationChanged)) throw error;
 	}
+	return true;
 }
 
 export async function prepareTelegramNotice(

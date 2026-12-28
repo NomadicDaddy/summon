@@ -26,7 +26,13 @@ import { trackResponseSafely } from './response-watchdog-safety.ts';
 import { evaluateResponseWatchdog } from './response-watchdog.ts';
 import { roomWakePolicy } from './room-wake-policy.ts';
 import { processSlotGrant } from './slot-grant-notice.ts';
-import { prepareTelegramNotice, refreshWakeTelegram } from './telegram-live.ts';
+import {
+	prepareTelegramNotice,
+	refreshWakeTelegram,
+	telegramAnswered,
+	telegramFailed,
+	type TelegramPollState,
+} from './telegram-live.ts';
 import { saveWakeDecision } from './wake-decision.ts';
 import { reconcileWakeDelivery, wakeDeliveryRetained } from './wake-delivery-store.ts';
 import { deliverWakeParts } from './wake-delivery.ts';
@@ -55,7 +61,7 @@ export function createWakeCoordinator(
 	active: () => boolean,
 	owns: () => Promise<boolean>,
 	options: WakeReceiverOptions,
-	telegramPollState?: { failed: boolean },
+	telegramPollState: TelegramPollState = { answered: false, failed: false },
 ): () => Promise<void> {
 	const startedAt = Date.now();
 	const report = async (stage: WakeStage, error: unknown): Promise<void> => {
@@ -149,18 +155,16 @@ export function createWakeCoordinator(
 			true,
 		);
 		// Import authenticated remote halt/proceed even while ordinary notifications are paused.
-		let telegramFailed = false;
-		let telegramChecked = false;
+		let telegramInUse = true;
 		try {
-			telegramChecked = await refreshWakeTelegram(name, () => {
-				if (telegramPollState) telegramPollState.failed = false;
-			});
+			telegramInUse = await refreshWakeTelegram(name, () =>
+				telegramAnswered(telegramPollState),
+			);
 		} catch (error: unknown) {
-			telegramFailed = true;
-			if (telegramPollState) telegramPollState.failed = true;
+			telegramFailed(telegramPollState);
 			await report('telegram inventory', error);
 		}
-		telegramFailed ||= telegramPollState?.failed ?? false;
+		const telegramProblem = telegramPollState.failed;
 		if ((await communicationState()).paused) return settle('communications', 'halted');
 		if (await deliverHibernationControl(name, nonce, options.controlSend ?? send))
 			return settle('control', 'hibernation');
@@ -194,7 +198,7 @@ export function createWakeCoordinator(
 			options.noticeCheckWhenPending &&
 			typeof (await options.noticeHold?.(false)) === 'string'
 		) {
-			await recordNoticeHold(telegramFailed);
+			await recordNoticeHold(telegramProblem);
 			return settle('provider', 'draft held');
 		}
 		if (
@@ -202,7 +206,7 @@ export function createWakeCoordinator(
 			options.noticeAllowed &&
 			!(await options.noticeAllowed())
 		) {
-			await recordNoticeHold(telegramFailed);
+			await recordNoticeHold(telegramProblem);
 			return settle('provider', 'held before inventory');
 		}
 		// Addressed traffic bypasses routine selection, so validate its policy independently.
@@ -258,7 +262,7 @@ export function createWakeCoordinator(
 		];
 		const results = await Promise.allSettled(sources.map((source) => source.collect()));
 		const parts: WakePart[] = [];
-		let failed = telegramFailed || roomPolicyFailed;
+		let failed = telegramProblem || roomPolicyFailed;
 		const readiness = results[0];
 		// A new natural event repeats the unconfirmed nonce, without a readiness-only loop.
 		if (
@@ -286,10 +290,11 @@ export function createWakeCoordinator(
 		if (!active()) return settle('ownership', 'receiver stopped');
 		const afterInventory = await automaticNoticeSuppression(name);
 		if (afterInventory) return settle('control after inventory', afterInventory);
+		const telegramClear = !telegramProblem && (!telegramInUse || telegramPollState.answered);
 		// Recover a stage only when every collector for that stage succeeded, including readiness.
 		for (const stage of new Set(sources.map((source) => source.stage))) {
 			if (
-				!(stage === 'telegram inventory' && (telegramFailed || !telegramChecked)) &&
+				!(stage === 'telegram inventory' && !telegramClear) &&
 				!(stage === 'room inventory' && roomPolicyFailed) &&
 				results.every(
 					(result, index) =>

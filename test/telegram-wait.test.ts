@@ -7,6 +7,7 @@ import { prepareCatchUp } from '../src/checkpoint-skip-capture.ts';
 import { communicationSend } from '../src/communication-gate.ts';
 import { communicationState } from '../src/communication-state.ts';
 import { appendLocalEvent } from '../src/local-room.ts';
+import { locked } from '../src/mail-files.ts';
 import { markReady, saveDelivery } from '../src/mail-session.ts';
 import { lockTelegramConfiguration, telegramConfig } from '../src/telegram-api.ts';
 import { pollWakeTelegram } from '../src/telegram-live.ts';
@@ -158,6 +159,31 @@ test('a refused request is reported once and starts the same pause; a success en
 	await nextPoll();
 	await wake('alpha');
 	expect(requests).toBe(3);
+	expect((await telegramErrors('alpha'))[0]?.recoveredAt).toBeDefined();
+}, 20_000);
+
+test('a check that asked nothing clears no earlier failure', async () => {
+	answer = refuse;
+	await wake('alpha');
+	const integrations = join(fixture.records, 'integrations');
+	const status = JSON.parse(
+		await fixture.read('integrations/telegram-poll-status.json'),
+	) as object;
+	// The pause is over; now the shared rhythm, then a poll under way, leave the request out.
+	await writeFile(
+		join(integrations, 'telegram-poll-status.json'),
+		JSON.stringify({ ...status, at: Date.now() - 61_000 }),
+	);
+	answer = () => answered();
+	const polled = join(integrations, 'telegram-state/123/polled-at');
+	await writeFile(polled, String(Date.now()));
+	await wake('alpha');
+	await nextPoll();
+	await locked(join(integrations, 'telegram-state/123/poll.lock'), () => wake('alpha'));
+	expect(requests).toBe(1);
+	expect((await telegramErrors('alpha'))[0]?.recoveredAt).toBeUndefined();
+	await wake('alpha');
+	expect(requests).toBe(2);
 	expect((await telegramErrors('alpha'))[0]?.recoveredAt).toBeDefined();
 }, 20_000);
 
