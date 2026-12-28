@@ -42,8 +42,8 @@ export function effortItems(
  * an answer. So the first answer after a restart counts until the record has something newer.
  */
 function lastRead({ observed, result }: LaunchChoiceView): LaunchChoiceView['observed'] {
-	if (!result?.answer || (observed && observed.at > result.at)) return observed;
-	return { ...result.answer, at: result.at };
+	const answer = result?.answer;
+	return !answer || (observed && observed.at > answer.at) ? observed : answer;
 }
 
 function observedText(view: LaunchChoiceView, now: number): string {

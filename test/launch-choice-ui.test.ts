@@ -52,12 +52,13 @@ test('right after a restart nothing is said to wait, and the new answer is the l
 	const other = { model: 'luna', effort: 'high' };
 	const blocked = 'Carl is in the middle of a turn.';
 	const wait = `${blocked} A restart has to wait.`;
-	const answer = { model: 'claude-fable-5-2', effort: 'low' };
+	// The check found this answer a few seconds after it was given.
+	const answer = { model: 'claude-fable-5-2', effort: 'low', at: now - 3000 };
 	const confirmed = { phase: 'confirmed', at: now, text: 'Confirmed.', answer } as const;
 	const state = (over: Partial<LaunchChoiceView>, picked: typeof saved = saved) =>
 		dialogState('Carl', { ...view, blocked, result: confirmed, ...over }, picked, now);
 	expect(state({})).toMatchObject({
-		observed: 'Last read: Fable 5.2, low (12:00)',
+		observed: 'Last read: Fable 5.2, low (11:59)',
 		hint: '',
 		canApply: false,
 	});
@@ -73,8 +74,9 @@ test('right after a restart nothing is said to wait, and the new answer is the l
 	expect(state({ options: { ...view.options, problem } }).hint).toBe(problem);
 	// An answer that didn't confirm counts as well, until something newer is read.
 	expect(state({ result: { ...confirmed, phase: 'different' } }).observed).toContain('Fable 5.2');
-	const newer = { model: 'claude-opus-5-6', effort: 'medium', at: now + 60_000 };
-	expect(state({ observed: newer }).observed).toBe('Last read: Opus 5.6, medium (12:01)');
+	// Newer than the answer is enough, also when it was read before the check found that answer.
+	const newer = { model: 'claude-opus-5-6', effort: 'medium', at: now - 1000 };
+	expect(state({ observed: newer }).observed).toBe('Last read: Opus 5.6, medium (11:59)');
 });
 
 test('the efforts follow the model, and a saved value that is gone stays visible', () => {

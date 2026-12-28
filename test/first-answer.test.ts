@@ -75,6 +75,7 @@ test('the first answer after the restart is read, not a helper’s and not a lat
 	expect(await firstAnswerReader(restart, home)(claude)).toEqual({
 		model: 'claude-opus-5-6',
 		effort: 'high',
+		at: restart + 9000,
 	});
 	const codex = await session(
 		'codex',
@@ -84,6 +85,7 @@ test('the first answer after the restart is read, not a helper’s and not a lat
 	expect(await firstAnswerReader(restart, home)(codex)).toEqual({
 		model: 'gpt-a',
 		effort: 'low',
+		at: restart + 4000,
 	});
 });
 
@@ -107,6 +109,7 @@ test('a Codex turn without an answer confirms nothing; the next one with an answ
 	expect(await read(await session('codex', ...failed, ...answered))).toEqual({
 		model: 'gpt-a',
 		effort: 'low',
+		at: restart + 65_000,
 	});
 });
 

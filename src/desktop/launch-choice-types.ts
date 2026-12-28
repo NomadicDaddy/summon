@@ -1,3 +1,4 @@
+import type { Answer } from '../first-answer.ts';
 import type { LaunchChoice, LaunchOptions } from '../launch-choice.ts';
 
 /** Where the operator's latest change for one teammate stands. */
@@ -8,8 +9,8 @@ export interface LaunchChoiceResult {
 	at: number;
 	/** Ready to show. */
 	text: string;
-	/** The first answer after the restart, read at `at`. */
-	answer?: { model: string; effort?: string };
+	/** The first answer after the restart. */
+	answer?: Answer;
 	/** Offered as "Restart with the previous settings" after a failure. */
 	previous?: LaunchChoice;
 }
@@ -19,7 +20,7 @@ export interface LaunchChoiceView {
 	/** What is saved; empty when nothing is set. */
 	choice: LaunchChoice;
 	/** What the teammate's record last kept; that can be older than `result.answer`. */
-	observed?: { model: string; effort?: string; at: number };
+	observed?: Answer;
 	/** The running launch this view describes; null when the teammate isn't running here. */
 	launch: string | null;
 	/** Why a restart has to wait. */

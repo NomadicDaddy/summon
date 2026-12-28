@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 
+import type { Answer } from '../src/first-answer.ts';
 import type { LaunchChoice } from '../src/launch-choice.ts';
 
 import { readActivityNotes } from '../src/activity-notes.ts';
@@ -10,8 +11,6 @@ import { acquireSlotLease } from '../src/slot-lease.ts';
 import { loadAgent, recordPath, updateAgentRecord } from '../src/store.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 import { idleThenBusy, stopHarness } from './fixtures/stop-harness.ts';
-
-type Answer = { model: string; effort?: string };
 
 let fixture: Awaited<ReturnType<typeof mailHarness>>;
 const saved = { ...process.env };
@@ -52,8 +51,8 @@ async function idle(beforeTerminate?: () => Promise<void>) {
 		compact,
 		control,
 		checks: () => checks,
-		answers: (value: Answer) => {
-			answer = value;
+		answers: (value: Omit<Answer, 'at'>) => {
+			answer = { ...value, at: 1000 };
 		},
 		choice: async () => (await loadAgent('alpha'))?.launchChoice,
 		errors: () => h.events.flatMap((event) => (event.type === 'error' ? [event.message] : [])),
@@ -88,7 +87,7 @@ test('an idle teammate restarts with the choice, and only its new answer confirm
 	await until(async () => (await phaseOf(seat.control)) === 'confirmed');
 	expect((await seat.control.view('alpha')).result).toMatchObject({
 		text: 'Confirmed: Opus 5.6, high',
-		answer: { model: 'claude-opus-5-6', effort: 'high' },
+		answer: { model: 'claude-opus-5-6', effort: 'high', at: 1000 },
 	});
 	await until(async () => (await notes()).length > 0);
 	expect(await notes()).toEqual(['You set model to opus, effort to high']);
@@ -103,7 +102,7 @@ test('another model or effort is a failure that also shows without the dialog', 
 	await until(async () => (await phaseOf(seat.control)) === 'different');
 	const { result } = await seat.control.view('alpha');
 	expect(result?.previous).toEqual({ model: 'sonnet' });
-	expect(result?.answer).toEqual({ model: 'claude-sonnet-5-6', effort: 'high' });
+	expect(result?.answer).toEqual({ model: 'claude-sonnet-5-6', effort: 'high', at: 1000 });
 	expect(seat.errors()).toEqual(['Not confirmed: alpha answers with Sonnet 5.6, high.']);
 	expect(await notes()).toEqual([]);
 	await seat.h.team.shutdown();

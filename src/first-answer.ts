@@ -10,6 +10,8 @@ import { latestSession, sessionIdPattern } from './store.ts';
 export interface Answer {
 	model: string;
 	effort?: string;
+	/** When the provider wrote it, in epoch milliseconds. */
+	at: number;
 }
 
 const CODEX_ANSWERS = ['reasoning', 'function_call', 'custom_tool_call', 'local_shell_call'];
@@ -32,7 +34,7 @@ function firstAnswer(
 	lines: string[],
 	since: number,
 ): Answer | undefined {
-	let begun: Answer | undefined;
+	let begun: Omit<Answer, 'at'> | undefined;
 	for (const line of lines) {
 		let event: Record<string, unknown>;
 		try {
@@ -41,16 +43,17 @@ function firstAnswer(
 			continue; // A partial last write or an oversized line is no answer.
 		}
 		const { timestamp } = event;
-		if (typeof timestamp !== 'string' || !(Date.parse(timestamp) >= since)) continue;
+		const at = typeof timestamp === 'string' ? Date.parse(timestamp) : NaN;
+		if (!(at >= since)) continue;
 		const info = modelEvent(provider, event, id);
 		if (info?.model) {
 			begun = {
 				model: info.model,
 				...(info.reasoning ? { effort: info.reasoning } : {}),
 			};
-			if (provider !== 'codex') return begun;
+			if (provider !== 'codex') return { ...begun, at };
 		} else if (modelRecord(event.payload).type === 'task_started') begun = undefined;
-		else if (begun && codexAnswer(event)) return begun;
+		else if (begun && codexAnswer(event)) return { ...begun, at };
 	}
 	return undefined;
 }
