@@ -576,10 +576,13 @@ shutdown behavior. Claude, Codex, Grok and Kilo behavior is unchanged.
 
 Reasons are filtered as a new fault is saved; records from before an update stay as they are. A
 record keeps only the first line of a reason. JSON is left out with everything after it on that
-line. Quoted text and web addresses are left out, and so are values given to a name that ends in a
-word such as `token`, `password`, `secret` or `api key`, `botToken` for example. Bot tokens from
-Telegram, AWS access-key IDs, Google API keys, JWTs and keys from OpenAI and GitHub are recognized
-without a name too. A secret in plain words, without a name or a known form, can't be recognized.
+line. Quoted text, web addresses and other addresses with a user name in them are left out. So are
+values given to a name that ends in a word such as `token`, `password`, `secret` or `api key`,
+`botToken` for example: a quoted value whole, any other only up to its first space, comma or
+semicolon. Bot tokens from Telegram, AWS access-key IDs, Google API keys, JWTs and keys from
+OpenAI, xAI and GitHub are recognized without a name too. Anything else can stay: a secret in plain
+words, under another name or in another form, or one that was already cut off when it reached the
+log.
 
 The active team stores this journal in `logs/runtime-faults`, with up to four 512 KiB segments.
 Older segments expire; the reader reports the oldest retained time and whether more groups exist.

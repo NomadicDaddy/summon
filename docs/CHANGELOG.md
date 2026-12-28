@@ -34,10 +34,11 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 ### Fixed
 
 - When a new fault is saved, the error log that `summon --faults` reads leaves out more
-  credentials: a Telegram bot token, an AWS access-key ID and a Google API key, also without a name
-  before them, and values given to names such as `botToken` or `client_secret`. JSON inside a
-  message is left out with everything after it on that line. Before, such a value could have been
-  saved there in plain text. Faults saved earlier stay as they are.
+  credentials: a Telegram bot token, an AWS access-key ID, a Google API key and an xAI key, also
+  without a name before them, values given to names such as `botToken` or `client_secret`, and
+  database addresses with a user name or password. JSON inside a message is left out with
+  everything after it on that line. Before, such a value could have been saved there in plain text.
+  Faults saved earlier stay as they are.
 - After Telegram was turned off, a failure from before no longer stays in every teammate's wake
   problems until the Team Window restarts.
 - A `.env` file in the folder where you run `summon` no longer reaches Summon or the programs started
