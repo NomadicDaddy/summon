@@ -66,6 +66,9 @@ changes nothing and lists one page with a plan, and then `summon --mail bulk-arc
 Only fully read receipts without a hold move; requests, replies, confirmations and notices stay. If
 anything has changed since the preview, it stops and names the message.
 
+A full inbox no longer slows a checkpoint: `summon --checkpoint`, `--current-requests` and `--work` open
+only unread messages. `summon --mail receive --pending` opens the read ones, too.
+
 **Old mail cleans itself up, once the operator allows it.** After `summon --retention release`, each
 Team Window start deletes two things that are older than seven days: handled mail with its delivery
 records, and finished wake records. It begins two minutes after the window is ready and works in small

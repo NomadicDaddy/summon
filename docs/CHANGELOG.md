@@ -48,6 +48,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   `summon --checkpoint catch-up` wait for Telegram two seconds at most. After a failed request, or when
   the two seconds ran out, they leave Telegram out for a minute. New messages, `halt` and `proceed`
   still arrive through the background poll.
+- `summon --checkpoint`, `--current-requests` and `--work` are faster with a full inbox. They open only
+  the unread messages; before, they opened every message each time. A damaged message that has already
+  been read is reported only by `summon --mail receive --pending`.
 - The Team Window works less on the disk while the team is quiet: to ask whether a notice may go to a
   teammate now, it usually no longer locks a file.
 
