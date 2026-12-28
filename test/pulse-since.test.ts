@@ -38,16 +38,35 @@ test('a change seen while Pulse is open starts from there, and its first minute 
 	expect(since.lasted('alice', 'resting', now + 9 * minute)).toBeUndefined();
 });
 
-test('nothing is claimed for a state the history does not have, or one that is not timed', () => {
+test('Ready counts only from a change Pulse saw, because the history knows no turns', () => {
 	const since = pulseSince();
 	since.lasted('alice', 'ready', now);
+	since.learn([row('alice', ['busy', 400], ['ready', 300])]);
+	expect(since.lasted('alice', 'ready', now)).toBeUndefined();
+	since.lasted('alice', 'busy', now);
+	since.lasted('alice', 'ready', now + minute);
+	expect(since.lasted('alice', 'ready', now + 4 * minute)).toBe('3 min');
+});
+
+test('the history never replaces a change that was seen', () => {
+	const since = pulseSince();
+	since.lasted('alice', 'busy', now);
+	since.lasted('alice', 'resting', now);
+	since.lasted('alice', 'busy', now);
+	since.learn([row('alice', ['ready', 60], ['busy', 42])]);
+	expect(since.lasted('alice', 'busy', now + 2 * minute)).toBe('2 min');
+});
+
+test('nothing is claimed for a state the history does not have, or one that is not timed', () => {
+	const since = pulseSince();
+	since.lasted('alice', 'resting', now);
 	since.lasted('carl', 'off', now);
 	since.learn([
 		row('alice', ['ready', 90], ['busy', 42]),
 		row('carl', ['offline', 42]),
 		row('gone', ['busy', 42]),
 	]);
-	expect(since.lasted('alice', 'ready', now)).toBeUndefined();
+	expect(since.lasted('alice', 'resting', now)).toBeUndefined();
 	expect(since.lasted('carl', 'off', now + 90 * minute)).toBeUndefined();
 });
 

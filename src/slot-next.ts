@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { z } from 'zod';
 
-import type { LeaseState, Slot } from './slot-lease-model.ts';
+import type { LeaseState, Settlement, Slot } from './slot-lease-model.ts';
 
 import { withActiveSeatWrite } from './agent-activity.ts';
 import { assertCommunicationsOpen } from './communication-state.ts';
@@ -55,13 +55,23 @@ export async function setSlotNext(value: string, names: readonly string[]) {
 	);
 }
 
-/** The seats still to come: each run taken since the order was written uses up one turn. */
+type Run = Pick<Settlement['lease'], 'acquiredAt' | 'owner'>;
+
+/**
+ * The seats still to come: each run taken since the order was written uses up one turn. An order may
+ * begin with whoever held the slot when it was written; that name isn't still to come either.
+ */
 function waiting(order: z.infer<typeof orderSchema>, slot: LeaseState['slots'][Slot]): string[] {
-	const seats = [...order.seats];
-	const runs = [...(slot?.settlements ?? []).map(({ lease }) => lease), slot?.active];
-	for (const run of runs) {
-		if (!run || run.acquiredAt <= order.at) continue;
-		const turn = seats.indexOf(run.owner.seat);
+	const runs: { lease: Run; settledAt?: string }[] = [...(slot?.settlements ?? [])];
+	if (slot?.active) runs.push({ lease: slot.active });
+	const holder = runs.find(
+		({ lease, settledAt }) =>
+			lease.acquiredAt <= order.at && (settledAt === undefined || settledAt > order.at),
+	);
+	const seats = order.seats.slice(order.seats[0] === holder?.lease.owner.seat ? 1 : 0);
+	for (const { lease } of runs) {
+		if (lease.acquiredAt <= order.at) continue;
+		const turn = seats.indexOf(lease.owner.seat);
 		if (turn >= 0) seats.splice(turn, 1);
 	}
 	return seats;

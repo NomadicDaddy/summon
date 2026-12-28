@@ -298,7 +298,8 @@ Steward writes down whose turn comes after the present run with
 `summon --slot next <A|B|C> [<name>...]`. A new order replaces the slot's old one, and no names
 clear it. It is a note for Pulse alone: it grants nothing, notifies nobody, and the other slot commands
 don't look at it. A name drops out once that teammate has taken the slot after the order was written; a
-teammate with two turns is named twice. After six hours Pulse no longer shows an order.
+teammate with two turns is named twice. The order may begin with the teammate who holds the slot now;
+Pulse leaves that name out. After six hours Pulse no longer shows an order.
 
 On Windows, you can have Summon supervise a local `.exe` under the lease you acquired.
 
@@ -511,7 +512,8 @@ waiting.
 Beside Busy, Ready, Resting and Needs you stands how long that state has lasted, such as Busy 42 min.
 A new task doesn't start the time again, and the first minute shows none. The time comes from the Team
 activity history, read when Pulse opens and again when you come back to a hidden window; when the
-history doesn't have the present state, no time shows until the state changes.
+history doesn't have the present state, no time shows until the state changes. Ready always counts
+from a change Pulse has seen: a turn makes a ready teammate Busy, and the history doesn't record turns.
 
 When someone posts in the Room, a dot travels along a solid line from the author to the Room. From
 there a dot goes on to everyone the post addresses, all at the same moment. A post that answers

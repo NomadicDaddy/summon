@@ -10,7 +10,7 @@ const TIMED: readonly PulseTone[] = ['busy', 'needs-you', 'ready', 'resting'];
 export interface PulseSince {
 	/** Forget everything, before the history is read again. */
 	clear: () => void;
-	/** Where each state that still holds began. */
+	/** Where each state that still holds began, except Ready. */
 	learn: (rows: readonly TeamActivityRow[]) => void;
 	/** "42 min" or "3 h", or nothing in the first minute and while nobody knows. */
 	lasted: (slug: string, tone: PulseTone, now: number) => string | undefined;
@@ -29,7 +29,10 @@ export function pulseSince(): PulseSince {
 		learn: (rows) => {
 			for (const { slug, spans } of rows) {
 				const state = seen.get(slug);
-				if (!state || spans.at(-1)?.state !== state.tone) continue;
+				// A turn makes a ready teammate Busy without a line in the history, so there "ready" may have
+				// begun long before the word did. A change already seen is surer than the history, too.
+				if (!state || state.tone === 'ready' || state.since !== undefined) continue;
+				if (spans.at(-1)?.state !== state.tone) continue;
 				// A new task starts a new span, and the state goes on.
 				const before = spans.findLastIndex((span) => span.state !== state.tone);
 				const first = spans[before + 1];

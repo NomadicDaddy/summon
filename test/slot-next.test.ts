@@ -53,6 +53,16 @@ test('a turn is used up by a run taken after the order, once for each time it is
 	expect(await turns()).toEqual([]);
 }, 30_000);
 
+test('an order may begin with the teammate who holds the slot, during that run and after it', async () => {
+	const held = await hold('A', 'beta', 'before-the-order');
+	await order('A', 'beta', 'alpha');
+	expect(await turns()).toEqual(['A alpha']);
+	await release('A', 'beta', held);
+	expect(await turns()).toEqual(['A alpha']);
+	await order('A', 'beta', 'alpha');
+	expect(await turns()).toEqual(['A beta']);
+}, 30_000);
+
 test('each slot has its own order, a new one replaces it, and no names clear it', async () => {
 	await order('A', 'alpha');
 	await order('B', 'beta');

@@ -139,7 +139,8 @@ async function readSlots(
 	now: number,
 ): Promise<Pick<PulseReading, 'slotProblem' | 'slots' | 'turns'>> {
 	try {
-		const [slots, turns] = await Promise.all([heldSlots(), orderedTurns()]);
+		// An order that can't be read is left out; the held slots don't depend on it.
+		const [slots, turns] = await Promise.all([heldSlots(), orderedTurns().catch(() => [])]);
 		const current = turns.filter(({ at }) => now - at <= SLOT_ORDER_MS);
 		return { slots, turns: current.map(({ slot, slug }) => ({ slot, slug })) };
 	} catch (error: unknown) {
