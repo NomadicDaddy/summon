@@ -574,11 +574,12 @@ report a hang without pending input. These records cannot establish the cause of
 window. The new diagnostics do not reload or restart anything; renderer exit keeps its existing
 shutdown behavior. Claude, Codex, Grok and Kilo behavior is unchanged.
 
-A record keeps only the first line of a reason. JSON in it, quoted text and web addresses are left
-out, and so are values given to a name that ends in a word such as `token`, `password`, `secret` or
-`api key`, `botToken` for example. Bot tokens from Telegram, AWS access-key IDs, Google API keys,
-JWTs and keys from OpenAI and GitHub are recognized without a name too. A secret in plain words,
-without a name or a known form, can't be recognized.
+Reasons are filtered as a new fault is saved; records from before an update stay as they are. A
+record keeps only the first line of a reason. JSON is left out with everything after it on that
+line. Quoted text and web addresses are left out, and so are values given to a name that ends in a
+word such as `token`, `password`, `secret` or `api key`, `botToken` for example. Bot tokens from
+Telegram, AWS access-key IDs, Google API keys, JWTs and keys from OpenAI and GitHub are recognized
+without a name too. A secret in plain words, without a name or a known form, can't be recognized.
 
 The active team stores this journal in `logs/runtime-faults`, with up to four 512 KiB segments.
 Older segments expire; the reader reports the oldest retained time and whether more groups exist.
