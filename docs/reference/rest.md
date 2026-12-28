@@ -52,8 +52,9 @@ reconcile them before confirming readiness. Busy activity vetoes that question. 
 idle activity left by an earlier launch, and so does a provider turn that is still running, such
 as a long tool call, even when the status says idle. Turn evidence that can't be read, or that
 this launch hasn't recorded at all, counts as unknown and also holds the question back. The cost
-is that a seat whose launch never writes a turn record never gets the idle question. For Codex the evidence is the bound thread's status
-on the running daemon, so an unavailable daemon or an unbound launch holds it back too. After a
+is that a seat whose launch never writes a turn record never gets the idle question. For Codex the
+evidence is the bound thread's status on a running Codex daemon or, without one, a session log that
+ends with a finished turn of this launch. With neither, the question is held back too. After a
 busy or unknown reading, the same member is checked again a minute later, not on every tick.
 
 While confirmed ready, routine room notices stay queued without waking the model. Explicit

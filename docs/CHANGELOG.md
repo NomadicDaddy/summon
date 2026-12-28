@@ -36,6 +36,12 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Fixed
 
+- A Codex teammate who confirmed rest reads Resting and has the Zzz button, like the others. Before,
+  the Team Window could only ask a running Codex daemon whether a turn was over, and most computers
+  have none. Now the end of Codex's own session log settles it. Stop no longer asks first when that
+  log shows the turn is over, and an idle Codex teammate gets the question whether it's ready to rest.
+- The alarm for an unread Room post no longer takes a long Codex turn for a silent one on Windows,
+  where the log's file time can be an hour behind its last entry.
 - When a new fault is saved, the error log that `summon --faults` reads leaves out more
   credentials: a Telegram bot token, an AWS access-key ID, a Google API key and an xAI key, also
   without a name before them, values given to names such as `botToken` or `client_secret`, and

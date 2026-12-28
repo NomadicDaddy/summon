@@ -632,16 +632,19 @@ the pause expires within six seconds. Restart the Team Window for the control an
 native receivers need Stop/Resume if they have not yet loaded notification-pause support.
 Stop Session interrupts that session, and Resume starts it again using its saved conversation.
 For Codex, Stop checks the current launch's exact bound thread through the already-running Codex
-daemon. Active work asks for confirmation; only a loaded thread reporting idle stops without a
-question. Missing bindings, unloaded threads, unsupported CLI versions and failed or timed-out
-reads ask instead. The roster refreshes metadata in the background, batching its reads into one
+daemon. Without an answer from one, it reads the end of that thread's own session log: if the last
+line says that a turn has finished since this launch began, the teammate counts as idle. Active work
+asks for confirmation, and so does everything else: a turn that is running or broke off, a missing
+binding or log, or a line that is still being written. The log never makes a teammate busy, so it
+never holds a notice back. Only the type, time, turn and error code of that line are used, never its
+text. This also lets a Codex teammate who confirmed rest read **Resting** and offer **Zzz**. The roster refreshes metadata in the background, batching its reads into one
 connection and caching each exact launch binding for up to 15 seconds. Initial or expired
 observations show unknown while refreshing; the roster does not wait for the daemon. Stop and
 rest-stop always read fresh evidence rather than trusting this cache. Each read is limited to
 1.5 seconds and 512 KiB, with
 no history request, thread resume, daemon start or change to Codex hooks and notifications. This
 uses the installed CLI's `codex app-server proxy`; a separate or remote daemon is not discovered.
-Rest-stop also refuses while Codex is active or its observation is unavailable. Restart the Team
+Rest-stop also refuses while Codex is active or neither the daemon nor the log shows it idle. Restart the Team
 Window to load this guard; the SessionStart binding hook and provider sessions need no change.
 Source fixtures do not establish native acceptance on the installed Window.
 On Windows, if a Stop's termination reports a failure, the teammate's row, header and statusbar
