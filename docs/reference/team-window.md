@@ -747,8 +747,11 @@ Creating, cloning, and removing teammates are operator-only operations; no teamm
 an exception. These command checks do not prevent direct filesystem edits by processes that have
 write access to the Summon storage directory.
 
-The window uses Electron, node-pty and xterm.js. Run `bun run build:team` after changing desktop
-source; first launch builds missing assets, and package creation builds them automatically.
+The window uses Electron, node-pty and xterm.js. Run `bun run build:team` after changing any file the
+window imports, shared files outside `src/desktop` included; first launch builds missing assets, and
+package creation builds them automatically. For a branch, run it in the branch's own worktree before the
+merge: the quick gate and the type check don't notice when the window's code reaches a Node.js module,
+but the build stops there.
 Before opening the window, Summon checks that the installed Electron package matches Summon's pin
 and that the runtime matches the installed package. Close all Team Windows before repairing either
 mismatch. For a stale package in a source checkout, run `bun install --frozen-lockfile`. If only the
