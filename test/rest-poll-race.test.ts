@@ -81,6 +81,39 @@ test('a confirmation that starts after the look at the lock holds the notice bac
 	}
 });
 
+test('a confirmation that starts between the two looks and is still under way holds the notice back', async () => {
+	expect((await fixture.run(['--rest', 'ready'], 'alpha')).code).toBe(0);
+	const path = join(fixture.records, 'runtime/alpha/rest.json');
+	const ready = JSON.stringify(await readRest('alpha'));
+	await fs.unlink(path);
+	const originalRead = fs.readFile;
+	const holding = Promise.withResolvers<undefined>();
+	let confirmation: Promise<void> | undefined;
+	const reads = spyOn(fs, 'readFile').mockImplementation(
+		new Proxy(originalRead, {
+			async apply(target, receiver: unknown, args: unknown[]) {
+				// The reader gets the old state while the confirmation holds the lock and hasn't saved.
+				if (!confirmation && String(args[0]) === path) {
+					confirmation = locked(`${path}.lock`, async () => {
+						holding.resolve(undefined);
+						await Bun.sleep(100);
+						await fs.writeFile(path, ready);
+					});
+					await holding.promise;
+				}
+				const result: unknown = Reflect.apply(target, receiver, args);
+				return await result;
+			},
+		}),
+	);
+	try {
+		expect(await restSuppressed('alpha')).toBe(true);
+	} finally {
+		reads.mockRestore();
+		await confirmation;
+	}
+});
+
 test.each(['rest.json.lock', 'rest.json'])(
 	'a read of %s that Windows denies for a moment takes the locked path',
 	async (file) => {

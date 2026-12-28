@@ -132,12 +132,15 @@ function refreshableRest(state: RestState | undefined): state is RestState {
 
 /**
  * The rest state read without a lock, or undefined when the lock is held or Windows denies a read.
- * The lock comes first: a confirmation under way still holds it, and a finished one has saved.
+ * The lock is looked at before and after the state, so a confirmation that starts in between and
+ * hasn't saved yet is seen too.
  */
 async function unlockedRest(name: string): Promise<{ state: RestState | undefined } | undefined> {
+	const lock = `${path(name)}.lock`;
 	try {
-		if ((await optionalText(`${path(name)}.lock`)) !== undefined) return undefined;
-		return { state: await readRest(name) };
+		if ((await optionalText(lock)) !== undefined) return undefined;
+		const state = await readRest(name);
+		return (await optionalText(lock)) === undefined ? { state } : undefined;
 	} catch (error: unknown) {
 		if (['EPERM', 'EBUSY', 'EACCES'].includes(errorCode(error) ?? '')) return undefined;
 		throw error;
