@@ -21,6 +21,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   Restart the Team Window first: one started before this update still saves such an answer.
 - The filters above the list of teammates have "Resting" between "Active" and "Online". It shows only
   the teammates marked Zzz.
+- A `summon --checkpoint` that takes more than ten seconds leaves behind which step it was in and how
+  long the steps before it took, also when it's ended from outside. It writes that to
+  `slow-checkpoints.json` in the teammate's runtime folder, without any text of a message.
 
 ### Changed
 

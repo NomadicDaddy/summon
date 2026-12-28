@@ -235,6 +235,13 @@ confirmations, checkpoint cursors and packages, wake delivery/error records, and
 These files have different lifetimes. Erasing them together can drop delivered-but-unread batches,
 hide uncertain delivery or remove the evidence needed to distinguish a reused PID from its owner.
 
+`slow-checkpoints.json` says where a slow `summon --checkpoint` spent its time. A checkpoint that takes
+more than ten seconds writes one entry: when it began, how long each step took, which step it's in, and
+how many messages it has opened. The entry is renewed at each step and every ten seconds, so it still
+shows the step when the command is ended from outside; it then stays `running`. It names steps, times and
+counts, never a text, sender or subject. The newest 20 entries stay. Waiting for another checkpoint of
+the same member isn't counted. If the file can't be written, the checkpoint goes on as usual.
+
 `activity-history.jsonl` holds one line for each change of a member's state: ready, busy, needs-user,
 resting, offline, or unknown when nobody recorded it. Busy and needs-user lines keep the "working on"
 text of `summon --status`. A session that ends without a word, by a crash or a power cut, is closed as
