@@ -111,15 +111,10 @@ export async function readListedMail(
 	return { mails, errors };
 }
 
-export async function readMailIndex(name: string, archive = false, opened?: () => void) {
-	if (!archive) return readListedMail(name, await pendingMessages(name), false, opened);
+export async function readMailIndex(name: string, archive = false) {
+	if (!archive) return readListedMail(name, await pendingMessages(name));
 	ownMailbox(name);
-	return readListedMail(
-		name,
-		await retainedFileNames(join(mailboxPath(name), 'archive')),
-		true,
-		opened,
-	);
+	return readListedMail(name, await retainedFileNames(join(mailboxPath(name), 'archive')), true);
 }
 
 /** Finish a previously indexed inbox read after a concurrent archive move. */

@@ -17,7 +17,7 @@ export interface SlowCheckpoint {
 	totalMs: number;
 	steps: { step: CheckpointStep; ms: number }[];
 	current?: CheckpointStep;
-	/** Opened from the mailbox so far: every message for its header, the unread ones for their text. */
+	/** Unread messages opened so far, for their header and for their text. */
 	mail: { headers: number; texts: number };
 }
 

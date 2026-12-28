@@ -4,8 +4,8 @@ import type { MailHeader } from './mail-read.ts';
 import { missing } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { readIndexedChunk } from './mail-read-index.ts';
-import { header, readChunk, readMailIndex, statePath } from './mail-read.ts';
-import { retainedText } from './retained-files.ts';
+import { header, readChunk } from './mail-read.ts';
+import { readUnreadMail } from './unread-mail.ts';
 
 async function completeMail(name: string, mail: MailHeader, archive = false): Promise<string> {
 	let text = '';
@@ -49,7 +49,7 @@ export async function currentMailInputs(
 	capturedAt: string,
 ): Promise<CheckpointInput[]> {
 	ownMailbox(name);
-	const index = await readMailIndex(name);
+	const index = await readUnreadMail(name);
 	if (index.errors.length)
 		throw new Error(
 			'Own mail inventory is invalid; inspect summon --mail receive before reading current requests.',
@@ -63,7 +63,6 @@ export async function currentMailInputs(
 			Date.parse(mail.sent) > Date.parse(capturedAt) ||
 			['receipt', 'confirmation', 'rest-ready'].includes(mail.kind) ||
 			mail.noticeStatus === 'obsolete' ||
-			(await retainedText(statePath(name, mail.id, 'read'))) ||
 			seen.has(mail.id)
 		)
 			continue;

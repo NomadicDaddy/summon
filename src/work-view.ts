@@ -16,14 +16,13 @@ import { readHeadDown } from './head-down-model.ts';
 import { localAgent } from './local-room-access.ts';
 import { ownHolds } from './mail-attention.ts';
 import { optionalText } from './mail-files.ts';
-import { readMailIndex, statePath } from './mail-read.ts';
 import { deliveryView } from './mail-session.ts';
 import { pendingMessages } from './mailbox.ts';
 import { readRest } from './rest.ts';
-import { retainedText } from './retained-files.ts';
 import { localCursorPath, roomCursor } from './room-cursor.ts';
 import { summarizeSchedules } from './schedule-summary.ts';
 import { listSchedules } from './schedules.ts';
+import { readUnreadMail } from './unread-mail.ts';
 
 async function checkpointProgress(name: string) {
 	const state = parseCheckpointState(await optionalText(checkpointStatePath(name)));
@@ -70,16 +69,7 @@ export async function workView() {
 	if (!nonce) throw new Error('No current launch nonce.');
 	const activity = await readActivity(name);
 	const work = await boardWork();
-	const { mails, errors } = await readMailIndex(name);
-	let unread = 0;
-	let unreadNonReceipts = 0;
-	let obsoleteNotices = 0;
-	for (const mail of mails) {
-		if (await retainedText(statePath(name, mail.id, 'read'))) continue;
-		unread++;
-		if (mail.kind !== 'receipt') unreadNonReceipts++;
-		if (mail.noticeStatus === 'obsolete') obsoleteNotices++;
-	}
+	const { mails: unread, errors, read } = await readUnreadMail(name);
 	const holds = await ownHolds(name);
 	const mode = await readHeadDown(name);
 	const rest = await readRest(name);
@@ -100,10 +90,11 @@ export async function workView() {
 		},
 		mail: {
 			pending: (await pendingMessages(name)).length,
-			validPending: mails.length,
-			unread,
-			unreadNonReceipts,
-			obsoleteNotices,
+			validPending: read + unread.length,
+			unread: unread.length,
+			unreadNonReceipts: unread.filter(({ kind }) => kind !== 'receipt').length,
+			obsoleteNotices: unread.filter(({ noticeStatus }) => noticeStatus === 'obsolete')
+				.length,
 			invalid: errors,
 			errorLimit: 10,
 			instruction:

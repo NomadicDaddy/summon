@@ -13,8 +13,6 @@ import { ownHolds } from './mail-attention.ts';
 import { optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { readIndexedChunk } from './mail-read-index.ts';
-import { readMailIndex, statePath } from './mail-read.ts';
-import { retainedText } from './retained-files.ts';
 import { checkpointRoomEvents } from './room-catch-up.ts';
 import { localCursorPath, roomCursor } from './room-cursor.ts';
 import { roomImagePath } from './room-image.ts';
@@ -24,6 +22,7 @@ import { readTeamStartup } from './team-startup.ts';
 import { optionalTelegramConfig } from './telegram-api.ts';
 import { roomCursorPath } from './telegram-live.ts';
 import { roomEvents } from './telegram-room.ts';
+import { readUnreadMail } from './unread-mail.ts';
 
 export function telegramIdentity(config: TelegramConfig): string {
 	return checkpointHash([config.botToken.split(':')[0], config.chatId]);
@@ -105,13 +104,12 @@ export async function captureCheckpoint(
 		}
 	}
 	steps.enter('mailbox');
-	const { mails, errors } = await readMailIndex(name, false, () => {
+	const { mails, errors } = await readUnreadMail(name, () => {
 		steps.opened('headers');
 	});
 	for (const mail of mails.sort(
 		(a, b) => b.sent.localeCompare(a.sent) || b.id.localeCompare(a.id),
 	)) {
-		if (await retainedText(statePath(name, mail.id, 'read'))) continue;
 		steps.opened('texts');
 		let text = '';
 		for (let offset = 0; offset < mail.size;) {
