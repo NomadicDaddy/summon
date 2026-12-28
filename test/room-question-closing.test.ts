@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { currentRoomInputs } from '../src/current-request-selection.ts';
@@ -7,7 +7,7 @@ import { readPulseRoom } from '../src/desktop/pulse-source.ts';
 import { readHeadDown, sessionHeartbeat } from '../src/head-down-model.ts';
 import { endHeadDown } from '../src/head-down.ts';
 import { localRoomReplies } from '../src/local-room-replies.ts';
-import { appendLocalEvent, localEvents } from '../src/local-room.ts';
+import { appendLocalEvent, localEvents, localRoomPath } from '../src/local-room.ts';
 import { checkpointRoomEvents } from '../src/room-catch-up.ts';
 import { answerRoom } from '../src/room-question-access.ts';
 import { newRecord } from '../src/store.ts';
@@ -162,6 +162,30 @@ test('a wrong number, a missing reason and an unknown replacement write nothing'
 		expect(result.error).toContain(message);
 	}
 	expect(await localEvents()).toHaveLength(2);
+});
+
+test('an old question in an archive can be taken back, and stays so', async () => {
+	await ask();
+	const [question] = await localEvents();
+	const filler = Array.from({ length: 1300 }, (_, index) => ({
+		at: new Date().toISOString(),
+		id: index + 2,
+		replyTo: null,
+		sender: { kind: 'agent', id: 'beta' },
+		source: 'local',
+		text: 'Filler',
+	}));
+	await writeFile(localRoomPath(), JSON.stringify([question, ...filler]));
+	// This post moves the question into an archive; the next one closes it from there.
+	expect((await room(['send', 'Next'])).error).toBe('');
+	expect(await readdir(join(fixture.records, 'room', 'archive'))).toHaveLength(1);
+	const live = JSON.parse(await readFile(localRoomPath(), 'utf8')) as { id: number }[];
+	expect(live[0]?.id).toBeGreaterThan(1);
+	expect((await room(['withdraw', '1', 'Out of date'])).error).toBe('');
+	expect(await refusal(answerRoom(1, 0))).toContain('has been withdrawn');
+	const { out } = await room(['show', '1'], 'beta');
+	expect(JSON.parse(out)).toMatchObject({ event: { closed: { kind: 'withdrawn', post: 1303 } } });
+	expect((await localEvents()).at(-1)?.closing?.questionId).toBe(1);
 });
 
 test('a head-down request is ended by its own command, and a refused Yes grants nothing', async () => {
