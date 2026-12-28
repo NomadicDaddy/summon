@@ -165,6 +165,13 @@ an inventory error, an unsent notice, or one that may have begun. When the hold 
 returns to that problem, or to readiness if there is none.
 Connecting and Logging in use a hollow accent dot, and Summon startup a solid one.
 
+A session that has begun no work two minutes after its start reads **Needs you**, with "Hasn't started.
+Look at its pane." in the list, the header and Pulse. Its provider may be asking something there, such
+as whether to trust hooks or a folder, a sign-in, an account switch or a usage limit. Summon can't see
+which, and it presses and answers nothing. The mark goes when the first turn begins, the start is
+confirmed or the session ends. A status that the teammate has set itself always wins. The window
+records one runtime fault for each such start.
+
 `summon --launch-status` is a read-only public view of those phases. The Team Window refreshes
 it while running. It lists only owned, running members still in startup, with their provider,
 phase, observation label and phase start time. Tasks, domains, mail and private session IDs are

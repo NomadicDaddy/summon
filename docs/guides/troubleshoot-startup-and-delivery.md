@@ -18,6 +18,11 @@ the CLI showed itself. Summon startup ends after the model confirms this launch'
 and sets its first explicit status. A working window or provider terminal alone does not prove
 either step occurred.
 
+**A teammate that reads Needs you with "Hasn't started. Look at its pane."** stands at a question of its
+provider. Open its pane and answer there. Codex asks whether to trust Summon's hook the first time, and
+again when an update has changed the hook's command. Claude asks you to confirm when you have switched
+to another account. The start goes on after your answer; no restart is needed.
+
 From the intended team, `summon --launch-status` reads public owned startup phases without
 starting anyone. Check `current` and its reason: stale, missing or unverifiable evidence does
 not establish that no teammate is launching. `summon --presence` distinguishes online, offline

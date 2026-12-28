@@ -34,6 +34,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - `summon --retention count` saves its result to `logs/retention-count.txt` in the team's store and names
   the file in its first and last line. A count that's interrupted leaves what it had. With a protected
   list, it also says how many of the listed messages it found and why they stay.
+- A teammate that has begun no work two minutes after its start reads "Needs you" in the list, the
+  header and Pulse, with "Hasn't started. Look at its pane." Its provider may be asking something there.
+  Before, it only looked like a slow start.
 
 ### Changed
 
@@ -70,7 +73,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   files, and a `SUMMON_HOME` in it chose another store. Variables set in your shell work as before,
   and a program that reads `.env` files itself still does. On macOS and Linux this needs `summon`
   started by its name, not `bun src/cli.ts`. The standing updater ignores such files too, but one that's
-  already installed keeps its old code.
+  already installed keeps its old code. Because this changes the command of Summon's Codex hook, each
+  Codex teammate asks once, at the next start, whether to trust it. Answer in its pane.
 - Right after a restart from Model and Effort…, "Last read" names the model that answered, not the old
   one. The dialog says that a restart has to wait only if you have picked something else or can still
   go back to the previous settings.
