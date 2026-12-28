@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { readFile, stat, utimes } from 'node:fs/promises';
+import { mkdir, readFile, rmdir, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { rosterInboxes, unreadMailCount } from '../src/desktop/mail-count.ts';
 import { mailReader } from '../src/desktop/pulse-mail.ts';
 import { PULSE_LINK_MS } from '../src/desktop/pulse-times.ts';
-import { acknowledgeMessage, mailboxPath, sendMessage } from '../src/mailbox.ts';
+import { acknowledgeMessage, mailboxPath, sendMessage, WATCHDOG_MAIL } from '../src/mailbox.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
 let fixture: Awaited<ReturnType<typeof mailHarness>>;
@@ -80,6 +80,41 @@ test('a notice to oneself, mail sent from outside a seat and mail older than an 
 	expect(ids(await readUntil(read, Date.now(), 1))).toEqual([own]);
 	expect(ids(await read(Date.now() + 1000))).toEqual([own]);
 	expect(await read(Date.now() + PULSE_LINK_MS + 1000)).toEqual([]);
+});
+
+test('what Summon sends in a teammate’s name is left out, and a reply is shown', async () => {
+	const request = await sendMessage('alpha', 'beta', 'Please look');
+	await sendMessage('beta', 'alpha', 'Read it', { kind: 'confirmation', replyTo: request });
+	await sendMessage('beta', 'alpha', 'Read', { kind: 'receipt', replyTo: request });
+	await sendMessage('beta', 'alpha', `${WATCHDOG_MAIL} alert for beta`);
+	const reply = await sendMessage('beta', 'alpha', 'Done', { kind: 'reply', replyTo: request });
+	await roster();
+	const read = mailReader(inboxes);
+	expect(ids(await readUntil(read, Date.now(), 2))).toEqual([request, reply].sort());
+	expect(await read(Date.now() + 1000)).toHaveLength(2);
+});
+
+test('a mail that can’t be read is reported, loses no other one and is tried again', async () => {
+	const before = await sendMessage('alpha', 'beta', 'Before');
+	await roster();
+	const read = mailReader(inboxes);
+	await readUntil(read, Date.now(), 1);
+	const inbox = join(mailboxPath('beta'), 'inbox');
+	const broken = join(inbox, 'aaa.md');
+	await mkdir(broken);
+	const first = await sendMessage('alpha', 'beta', 'One');
+	const second = await sendMessage('alpha', 'beta', 'Two');
+	await roster();
+	// The first reading may still look through the archives, and reads no inbox until it's done.
+	await Bun.sleep(100);
+	expect(await read(Date.now() + 1000).catch(() => 'reported')).toBe('reported');
+	expect(ids(await read(Date.now() + 2000))).toEqual([before, first, second].sort());
+
+	await rmdir(broken);
+	const third = await sendMessage('alpha', 'beta', 'Three');
+	await writeFile(broken, await readFile(join(inbox, `${third}.md`)));
+	await roster();
+	expect(await read(Date.now() + 3000)).toHaveLength(5);
 });
 
 test('the mail command marks what comes from outside a seat, and a teammate’s own mail is not marked', async () => {

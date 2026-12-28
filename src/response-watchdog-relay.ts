@@ -8,7 +8,7 @@ import { codexRoomRecovery } from './local-room-live.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
-import { messageWasPublished, sendMessage } from './mailbox.ts';
+import { messageWasPublished, sendMessage, WATCHDOG_MAIL } from './mailbox.ts';
 import { legacyWorkStillWaiting } from './response-watchdog-hold.ts';
 import { responseStatus } from './response-watchdog-store.ts';
 import { listAgentSlugs, loadAgent, slugFor } from './store.ts';
@@ -183,7 +183,7 @@ export async function relayResponseWatchdog(
 							? 'the monitored episode has resolved; its outstanding targets or unavailable inventory no longer require attention'
 							: 'observation continuity ended or reset; prior work may still require attention. This is not read confirmation';
 				retained.resolution = {
-					text: `Delivery watchdog update for ${name}. Episode ${retained.episode}: ${reason}. This is not task completion. No input was retried and no lifecycle action is authorized.`,
+					text: `${WATCHDOG_MAIL} update for ${name}. Episode ${retained.episode}: ${reason}. This is not task completion. No input was retried and no lifecycle action is authorized.`,
 				};
 				await save();
 			}
@@ -247,7 +247,7 @@ export async function relayResponseWatchdog(
 				recipients,
 				resolution: null,
 				alert: {
-					text: `Delivery watchdog alert for ${name}, observed ${new Date(current.updatedAt).toISOString()}: ${detail} No input retry, approval release or stop/restart is authorized.${followUp}`,
+					text: `${WATCHDOG_MAIL} alert for ${name}, observed ${new Date(current.updatedAt).toISOString()}: ${detail} No input retry, approval release or stop/restart is authorized.${followUp}`,
 				},
 			};
 			await save();

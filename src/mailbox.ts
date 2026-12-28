@@ -66,6 +66,9 @@ export interface MessageOptions {
 /** Tells mail a program or the operator sent in a teammate's name from the teammate's own. */
 export const OUTSIDE_HEADER = 'Sent-From-Outside';
 
+/** The delivery watchdog writes in the watched teammate's name; its mail begins with these words. */
+export const WATCHDOG_MAIL = 'Delivery watchdog';
+
 function messageBody(
 	sender: string,
 	recipient: string,

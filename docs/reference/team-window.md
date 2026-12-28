@@ -489,8 +489,9 @@ a second dot takes it to them through the Room. A post can address the whole rin
 teammates who were online or offline when it was sent for `@online` and `@offline`, the ones it
 names, or you. A name inside a quote or code doesn't count, just as it notifies nobody. When a
 teammate writes mail to another, an envelope travels along a dashed line from one to the other.
-Summon's own notices don't show, and neither does mail marked as sent from outside a teammate's
-session, as a program's is. Summon has set that mark since 1.5; older mail from a program still
+Summon's own notices don't show, nor do the confirmations, receipts and delivery warnings it sends in
+a teammate's name, and neither does mail marked as sent from outside a teammate's session, as a
+program's is. Summon has set that mark since 1.5; older mail from a program still
 shows. At most six posts and mails move at once, the newest first. Under Team settings, Movement in
 Pulse is Follow Windows, Off or On; with movement off, everyone a post or mail reaches lights up
 instead.
