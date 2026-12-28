@@ -83,6 +83,7 @@
 		"test/fixtures/sidebar-low-renderer.ts",
 		"test/fixtures/runtime-fault-writer.ts",
 		"test/fixtures/schedule-dispatch.ts",
+		"test/fixtures/stuck-checkpoint.ts",
 		"test/fixtures/telegram-fetch.ts",
 		"test/fixtures/unowned-observe.ts",
 		"test/fixtures/usage-server.ts",

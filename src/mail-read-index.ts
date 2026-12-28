@@ -71,12 +71,18 @@ export async function header(name: string, id: string, archive = false): Promise
 }
 
 /** A listed inbox entry may move to the archive before its header is opened. */
-export async function readListedMail(name: string, files: string[], archive = false) {
+export async function readListedMail(
+	name: string,
+	files: string[],
+	archive = false,
+	opened: () => void = () => {},
+) {
 	if (archive) ownMailbox(name);
 	const mails: MailHeader[] = [];
 	const errors: { id: string; error: string }[] = [];
 	for (const file of files.filter((entry) => entry.endsWith('.md'))) {
 		const id = file.slice(0, -3);
+		opened();
 		try {
 			mails.push(await header(name, id, archive));
 		} catch (error: unknown) {
@@ -105,10 +111,15 @@ export async function readListedMail(name: string, files: string[], archive = fa
 	return { mails, errors };
 }
 
-export async function readMailIndex(name: string, archive = false) {
-	if (!archive) return readListedMail(name, await pendingMessages(name));
+export async function readMailIndex(name: string, archive = false, opened?: () => void) {
+	if (!archive) return readListedMail(name, await pendingMessages(name), false, opened);
 	ownMailbox(name);
-	return readListedMail(name, await retainedFileNames(join(mailboxPath(name), 'archive')), true);
+	return readListedMail(
+		name,
+		await retainedFileNames(join(mailboxPath(name), 'archive')),
+		true,
+		opened,
+	);
 }
 
 /** Finish a previously indexed inbox read after a concurrent archive move. */

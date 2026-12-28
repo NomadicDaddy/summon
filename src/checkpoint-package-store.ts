@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 
 import type { CheckpointPackage, CheckpointState } from './checkpoint-package-model.ts';
+import type { CheckpointSteps } from './checkpoint-steps.ts';
 
 import { captureCheckpoint } from './checkpoint-package-capture.ts';
 import { checkpointHash, parseCheckpointPackage } from './checkpoint-package-model.ts';
@@ -62,9 +63,10 @@ export async function loadCheckpointPackage(
 export async function newCheckpointPackage(
 	name: string,
 	state: CheckpointState,
+	steps: CheckpointSteps,
 	onTelegramUnavailable: (reason: string) => void = () => {},
 ): Promise<CheckpointPackage | undefined> {
-	const packet = await captureCheckpoint(name, state, onTelegramUnavailable);
+	const packet = await captureCheckpoint(name, state, steps, onTelegramUnavailable);
 	if (!packet.pages.length) return undefined;
 	// Never publish a package that the next process cannot load and acknowledge.
 	const raw = JSON.stringify(packet);

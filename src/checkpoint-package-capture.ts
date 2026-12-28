@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { CheckpointPackage, CheckpointState } from './checkpoint-package-model.ts';
 import type { CheckpointInput } from './checkpoint-package-pages.ts';
+import type { CheckpointSteps } from './checkpoint-steps.ts';
 import type { TelegramConfig } from './telegram-api.ts';
 
 import { checkpointHash, TELEGRAM_CACHED_CHECKPOINT } from './checkpoint-package-model.ts';
@@ -34,12 +35,15 @@ export const checkpointConfig = optionalTelegramConfig;
 export async function captureCheckpoint(
 	name: string,
 	state: CheckpointState,
+	steps: CheckpointSteps,
 	onTelegramUnavailable: (reason: string) => void = () => {},
 ): Promise<CheckpointPackage> {
 	ownMailbox(name);
+	steps.enter('telegram');
 	const config = await checkpointConfig();
 	const telegramRefreshError = config ? TELEGRAM_CACHED_CHECKPOINT : undefined;
 	if (telegramRefreshError) onTelegramUnavailable(telegramRefreshError);
+	steps.enter('room');
 	// These one-shot CLI reads need reply context, but do not reuse a frozen Room cache.
 	const history = await localEvents();
 	const from = roomCursor((await optionalText(localCursorPath(name))) ?? '0');
@@ -67,6 +71,7 @@ export async function captureCheckpoint(
 		});
 	}
 	if (config) {
+		steps.enter('telegram');
 		const events = await roomEvents(config);
 		const after = roomCursor((await optionalText(roomCursorPath(config, name))) ?? '0');
 		const through = events.at(-1)?.sequence ?? 0;
@@ -99,11 +104,15 @@ export async function captureCheckpoint(
 			});
 		}
 	}
-	const { mails, errors } = await readMailIndex(name);
+	steps.enter('mailbox');
+	const { mails, errors } = await readMailIndex(name, false, () => {
+		steps.opened('headers');
+	});
 	for (const mail of mails.sort(
 		(a, b) => b.sent.localeCompare(a.sent) || b.id.localeCompare(a.id),
 	)) {
 		if (await retainedText(statePath(name, mail.id, 'read'))) continue;
+		steps.opened('texts');
 		let text = '';
 		for (let offset = 0; offset < mail.size;) {
 			const chunk = await readIndexedChunk(name, mail, offset);
@@ -131,6 +140,7 @@ export async function captureCheckpoint(
 			presentation: 'exact',
 			value: error,
 		});
+	steps.enter('holds');
 	for (const hold of await ownHolds(name)) {
 		const fingerprint = checkpointHash(hold);
 		if (state.seenHolds[hold.id] === fingerprint) continue;
@@ -143,6 +153,7 @@ export async function captureCheckpoint(
 			value: hold,
 		});
 	}
+	steps.enter('saving');
 	const { items, pages } = checkpointPages(inputs, {
 		roomThrough: from,
 		telegramThrough: sources.telegram?.from ?? 0,

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { CheckpointPackage, CheckpointState } from './checkpoint-package-model.ts';
+import type { CheckpointSteps } from './checkpoint-steps.ts';
 
 import { checkpointOutput, checkpointTransport } from './checkpoint-output.ts';
 import { checkpointConfig, telegramIdentity } from './checkpoint-package-capture.ts';
@@ -18,6 +19,7 @@ import {
 	saveCheckpointState,
 } from './checkpoint-package-store.ts';
 import { requireSettledCatchUp } from './checkpoint-skip-progress.ts';
+import { withCheckpointSteps } from './checkpoint-steps.ts';
 import { checkpointWork } from './checkpoint-work.ts';
 import { dailyClaims } from './claims.ts';
 import { communicationState } from './communication-state.ts';
@@ -108,79 +110,90 @@ export async function checkpoint(token?: string, work = false): Promise<Record<s
 	await recoverReadProjections(name);
 	if (token !== undefined && !checkpointId.safeParse(token).success)
 		throw receiptError('Invalid');
-	return locked(`${checkpointStatePath(name)}.lock`, async () => {
-		await requireSettledCatchUp(name);
-		const state = parseCheckpointState(await optionalText(checkpointStatePath(name)));
-		let packet = await loadCheckpointPackage(name, state);
-		const repeated = token !== undefined && token === state.lastAck;
-		const emptyAcknowledgment = token !== undefined && token === state.emptyReceipt;
-		const replay = !!packet;
-		let completedPackage = false;
-		if (token !== undefined && !repeated) {
-			if (emptyAcknowledgment) {
-				state.lastAck = token;
-				delete state.emptyReceipt;
-				await saveCheckpointState(name, state);
-			} else {
-				if (!packet) throw receiptError('Unknown');
-				await acknowledge(name, state, packet, token);
-				if (!state.current) {
-					packet = undefined;
-					completedPackage = true;
-				}
+	return locked(`${checkpointStatePath(name)}.lock`, () =>
+		withCheckpointSteps(name, (steps) => lockedCheckpoint(name, steps, token, work)),
+	);
+}
+
+async function lockedCheckpoint(
+	name: string,
+	steps: CheckpointSteps,
+	token: string | undefined,
+	work: boolean,
+): Promise<Record<string, unknown>> {
+	await requireSettledCatchUp(name);
+	const state = parseCheckpointState(await optionalText(checkpointStatePath(name)));
+	let packet = await loadCheckpointPackage(name, state);
+	const repeated = token !== undefined && token === state.lastAck;
+	const emptyAcknowledgment = token !== undefined && token === state.emptyReceipt;
+	const replay = !!packet;
+	let completedPackage = false;
+	if (token !== undefined && !repeated) {
+		steps.enter('acknowledge');
+		if (emptyAcknowledgment) {
+			state.lastAck = token;
+			delete state.emptyReceipt;
+			await saveCheckpointState(name, state);
+		} else {
+			if (!packet) throw receiptError('Unknown');
+			await acknowledge(name, state, packet, token);
+			if (!state.current) {
+				packet = undefined;
+				completedPackage = true;
 			}
 		}
-		const receiptDisposition =
-			token !== undefined && state.skippedTelegramReceipt === token
-				? { telegramAcknowledgment: 'skipped-source-off-or-changed', telegramFresh: false }
-				: {};
-		// Do not chain a fresh package into the work package's final acknowledgement.
-		// Quiet receipts and repeated acknowledgements must still capture new arrivals.
-		if (work && completedPackage) {
-			return {
-				paused: (await communicationState()).paused,
-				changed: false,
-				more: false,
-				sourcesRefreshed: false,
-				work: checkpointWork(true),
-				...receiptDisposition,
-			};
-		}
-		let telegramRefreshError: string | undefined;
-		packet ??= await newCheckpointPackage(name, state, (reason) => {
-			telegramRefreshError = reason;
-		});
-		telegramRefreshError = packet ? checkpointTelegramError(packet) : telegramRefreshError;
-		const transport = checkpointTransport(telegramRefreshError);
-		const paused = (await communicationState()).paused;
-		if (!packet) {
-			state.emptyReceipt ??= randomUUID();
-			await saveCheckpointState(name, state);
-			return {
-				paused,
-				receipt: state.emptyReceipt,
-				changed: false,
-				more: false,
-				...transport,
-				...receiptDisposition,
-			};
-		}
+	}
+	const receiptDisposition =
+		token !== undefined && state.skippedTelegramReceipt === token
+			? { telegramAcknowledgment: 'skipped-source-off-or-changed', telegramFresh: false }
+			: {};
+	// Do not chain a fresh package into the work package's final acknowledgement.
+	// Quiet receipts and repeated acknowledgements must still capture new arrivals.
+	if (work && completedPackage) {
 		return {
-			...checkpointOutput(
-				packet,
-				state,
-				paused,
-				work,
-				telegramRefreshError,
-				repeated
-					? 'acknowledged'
-					: replay && (token === undefined || emptyAcknowledgment)
-						? 'issued'
-						: undefined,
-			),
+			paused: (await communicationState()).paused,
+			changed: false,
+			more: false,
+			sourcesRefreshed: false,
+			work: checkpointWork(true),
 			...receiptDisposition,
 		};
+	}
+	let telegramRefreshError: string | undefined;
+	packet ??= await newCheckpointPackage(name, state, steps, (reason) => {
+		telegramRefreshError = reason;
 	});
+	steps.enter('saving');
+	telegramRefreshError = packet ? checkpointTelegramError(packet) : telegramRefreshError;
+	const transport = checkpointTransport(telegramRefreshError);
+	const paused = (await communicationState()).paused;
+	if (!packet) {
+		state.emptyReceipt ??= randomUUID();
+		await saveCheckpointState(name, state);
+		return {
+			paused,
+			receipt: state.emptyReceipt,
+			changed: false,
+			more: false,
+			...transport,
+			...receiptDisposition,
+		};
+	}
+	return {
+		...checkpointOutput(
+			packet,
+			state,
+			paused,
+			work,
+			telegramRefreshError,
+			repeated
+				? 'acknowledged'
+				: replay && (token === undefined || emptyAcknowledgment)
+					? 'issued'
+					: undefined,
+		),
+		...receiptDisposition,
+	};
 }
 
 export async function checkpointManifest(cursor = '0'): Promise<Record<string, unknown>> {

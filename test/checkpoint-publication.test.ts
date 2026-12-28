@@ -45,7 +45,8 @@ for (const acknowledged of [false, true])
 		const before = JSON.stringify(state);
 		await Bun.write(statePath, before);
 		await Bun.write(packetPath, retained.packet);
-		expect(await newCheckpointPackage('alpha', state).catch(String)).toBe(
+		const steps = { enter: () => undefined, opened: () => undefined };
+		expect(await newCheckpointPackage('alpha', state, steps).catch(String)).toBe(
 			`Error: Next checkpoint package failed validation before publication. Last acknowledged receipt: ${state.lastAck ?? 'none'}. No new package was saved.`,
 		);
 		expect(await Bun.file(packetPath).text()).toBe(retained.packet);
