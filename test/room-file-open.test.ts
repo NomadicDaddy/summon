@@ -27,7 +27,7 @@ await mock.module('electron', () => ({
 const { roomLinkIpc } = await import('../src/desktop/room-link-ipc.ts');
 const { openRoomFile, roomFileBoundary } = await import('../src/desktop/room-file-open.ts');
 
-let root = '';
+let root: string;
 let file = '';
 /**
  * Assert a call rejects and its message says why. `expect(...).rejects` is not typed as a Thenable

@@ -20,7 +20,7 @@ import {
 } from '../src/store.ts';
 
 const saved = { ...process.env };
-let home = '';
+let home: string;
 beforeEach(async () => {
 	home = await mkdtemp(join(tmpdir(), 'summon-launch-choice-'));
 	process.env.SUMMON_HOME = home;

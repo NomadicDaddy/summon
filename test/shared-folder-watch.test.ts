@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 import { watchSharedFolder } from '../src/shared-folder-watch.ts';
 
-let root = '';
+let root: string;
 beforeEach(async () => {
 	root = await mkdtemp(join(tmpdir(), 'summon-watch-'));
 });

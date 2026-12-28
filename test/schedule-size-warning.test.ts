@@ -7,7 +7,7 @@ import type { State } from '../src/schedule-store.ts';
 
 import { SCHEDULE_WARNING_BYTES, warnScheduleSize } from '../src/schedule-size-warning.ts';
 
-let dir = '';
+let dir: string;
 let path = '';
 beforeEach(async () => {
 	dir = await mkdtemp(join(tmpdir(), 'summon-schedule-size-'));

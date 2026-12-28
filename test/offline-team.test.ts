@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { assertOfflineTeamFiles } from '../src/offline-team.ts';
 
 // Roger #57762 High 2: the schedule migration must refuse a live or unverifiable runtime lease.
-let root = '';
+let root: string;
 let target = '';
 beforeEach(async () => {
 	root = await mkdtemp(join(tmpdir(), 'summon-offline-team-'));

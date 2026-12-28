@@ -8,7 +8,7 @@ import * as files from '../src/mail-files.ts';
 import { mailboxPath } from '../src/mailbox.ts';
 
 const id = '11111111-1111-4111-8111-111111111111';
-let root = '';
+let root: string;
 let saved: string | undefined;
 
 beforeEach(async () => {

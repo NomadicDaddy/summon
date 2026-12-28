@@ -10,7 +10,7 @@ import { newRecord, rememberSession } from '../src/store.ts';
 const id = '00000000-0000-4000-8000-000000000001';
 const restart = Date.parse('2026-12-26T10:00:00.000Z');
 const previous = process.env.CODEX_HOME;
-let home = '';
+let home: string;
 beforeEach(async () => {
 	home = await mkdtemp(join(tmpdir(), 'summon-first-answer-'));
 	delete process.env.CODEX_HOME;

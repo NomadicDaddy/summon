@@ -12,7 +12,7 @@ import { NotificationNotSentError } from '../src/notification-delivery.ts';
 const SECRET = 'SYNTHETIC-SENTINEL-sk-0000';
 const realSpawn = Bun.spawn;
 const previousPath = process.env.PATH;
-let bin = '';
+let bin: string;
 let script = '';
 let launches = 0;
 
