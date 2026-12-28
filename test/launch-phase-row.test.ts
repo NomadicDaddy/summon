@@ -20,7 +20,7 @@ import {
 	stateLabelMoves,
 	writeLabelMotion,
 } from '../src/desktop/state-label-motion.ts';
-import { STUCK_START_TEXT, STUCK_START_TITLE } from '../src/desktop/stuck-start.ts';
+import { STUCK_START_TEXT, STUCK_START_TITLE } from '../src/desktop/stuck-start-text.ts';
 
 /*
  * The roster's launch-phase rules (card 0674e3b6), covered here rather than in the Electron probe.

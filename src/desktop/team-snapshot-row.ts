@@ -25,7 +25,8 @@ import { avatarFor } from './avatar.ts';
 import { heldStatus } from './external-presence.ts';
 import { ownedLaunchView } from './launch-phase-view.ts';
 import { unreadMailCount } from './mail-count.ts';
-import { STUCK_START_TEXT, stuckAtStart } from './stuck-start.ts';
+import { STUCK_START_TEXT } from './stuck-start-text.ts';
+import { stuckAtStart } from './stuck-start.ts';
 
 type SnapshotSession = { agent: TeamAgent; launch: OwnedLaunch };
 

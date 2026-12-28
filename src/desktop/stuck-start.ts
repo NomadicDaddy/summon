@@ -10,10 +10,6 @@ import { idleTurnEvidence } from '../provider-turn.ts';
  */
 const STUCK_START_MS = 2 * 60_000;
 
-export const STUCK_START_TEXT = "Hasn't started. Look at its pane.";
-export const STUCK_START_TITLE =
-	'It has begun no work since its start. The provider may be asking something in its pane, such as whether to trust hooks or a folder, a sign-in, an account switch or a usage limit. Summon answers nothing there.';
-
 /**
  * Whether an owned session still stands at its start: long since started, not confirmed, and no
  * turn that runs or has ended. Codex reports its session only when the first turn begins, and

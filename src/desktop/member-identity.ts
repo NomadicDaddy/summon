@@ -20,7 +20,7 @@ import {
 } from './provider-working.ts';
 import { writeLabelMotion } from './state-label-motion.ts';
 import { STOP_UNVERIFIED, STOP_UNVERIFIED_TITLE } from './stop-unverified-view.ts';
-import { STUCK_START_TITLE } from './stuck-start.ts';
+import { STUCK_START_TITLE } from './stuck-start-text.ts';
 
 function memberStatus(activity: string | undefined, fallback: string): string {
 	return activity === 'busy' ? 'Busy' : activity === 'needs-user' ? 'Needs you' : fallback;
