@@ -41,14 +41,17 @@ beforeEach(async () => {
 	process.env.CODEX_HOME = join(fixture.root, 'codex');
 	daemon = 'unknown';
 	await mkdir(join(fixture.root, 'codex/sessions/2026'), { recursive: true });
-	await updateAgentRecord('alpha', (record) => {
+	await bind('alpha', 'own-thread');
+});
+async function bind(name: string, thread: string): Promise<void> {
+	await updateAgentRecord(name, (record) => {
 		record.provider = 'codex';
 	});
-	await initializeActivity('alpha', NONCE, 'codex');
-	const binding = join(fixture.records, `runtime/alpha/${NONCE}.binding`);
-	await writeFile(binding, 'own-thread');
+	await initializeActivity(name, NONCE, 'codex');
+	const binding = join(fixture.records, `runtime/${name}/${NONCE}.binding`);
+	await writeFile(binding, thread);
 	await utimes(binding, BOUND / 1000, BOUND / 1000);
-});
+}
 afterEach(async () => {
 	for (const [key, value] of Object.entries(previous))
 		if (value === undefined) Reflect.deleteProperty(process.env, key);
@@ -125,16 +128,25 @@ test('idle evidence changes with every finished turn, so a short one restarts an
 	expect(second).not.toBe(first);
 });
 
-async function row(expected: TeamAgent['providerTurn']): Promise<TeamAgent> {
-	const agent: TeamAgent = {
-		slug: 'alpha',
-		name: 'Alpha',
-		provider: 'codex',
-		cwd: fixture.root,
-		status: 'running',
+/**
+ * Alpha's row, once the background reading is in. An unread row looks like an unknown turn, so beta,
+ * who comes after alpha in the same reading and has finished, shows when that is.
+ */
+async function row(): Promise<TeamAgent> {
+	await bind('beta', 'beta-thread');
+	await log([started(1), finished(2)], '\n', 'beta-thread');
+	const session = (slug: string) => {
+		const agent: TeamAgent = {
+			slug,
+			name: slug,
+			provider: 'codex',
+			cwd: fixture.root,
+			status: 'running',
+		};
+		return [slug, { agent, launch: { nonce: NONCE, since: at(0) } }] as const;
 	};
 	const context = {
-		sessions: new Map([['alpha', { agent, launch: { nonce: NONCE, since: at(0) } }]]),
+		sessions: new Map([session('alpha'), session('beta')]),
 		reported: new Set<string>(),
 		emit: () => undefined,
 		startedAt: at(0),
@@ -142,11 +154,12 @@ async function row(expected: TeamAgent['providerTurn']): Promise<TeamAgent> {
 	};
 	// The first look starts the reading, which the roster never waits for.
 	for (let look = 0; look < 200; look++) {
-		const found = (await teamSnapshot(context)).agents.find(({ slug }) => slug === 'alpha');
-		if (found && found.providerTurn === expected) return found;
+		const { agents } = await teamSnapshot(context);
+		const [alpha, beta] = ['alpha', 'beta'].map((name) => agents.find((a) => a.slug === name));
+		if (alpha && beta && beta.providerTurn === undefined) return alpha;
 		await Bun.sleep(25);
 	}
-	throw new Error(`The row never read ${String(expected)}.`);
+	throw new Error('The rows were never read.');
 }
 async function ready(): Promise<string> {
 	expect((await fixture.run(['--rest', 'ready'], 'alpha')).code).toBe(0);
@@ -158,7 +171,7 @@ async function ready(): Promise<string> {
 test('a Codex teammate at rest reads Resting, offers Zzz, and can be stopped', async () => {
 	const id = await ready();
 	await log([started(1), finished(2)]);
-	const agent = await row(undefined);
+	const agent = await row();
 	expect(memberStateLabel(agent)).toBe('Resting');
 	expect(offersRestStop(agent)).toBe(true);
 	let stops = 0;
@@ -181,7 +194,8 @@ test('a Codex teammate at rest reads Resting, offers Zzz, and can be stopped', a
 test('a confirmed rest whose turn still runs does not read Resting', async () => {
 	await ready();
 	await log([started(1)]);
-	const agent = await row('unknown');
+	const agent = await row();
+	expect(agent.providerTurn).toBe('unknown');
 	expect(memberStateLabel(agent)).not.toBe('Resting');
 	expect(offersRestStop(agent)).toBe(false);
 });
