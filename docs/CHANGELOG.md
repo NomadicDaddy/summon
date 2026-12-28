@@ -64,9 +64,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   log shows the turn is over, and an idle Codex teammate gets the question whether it's ready to rest.
   A head-down that a Codex teammate has left idle ends after three minutes, as for the others. This
   needs an updated Team Window and its restart.
-- Claude Code, Codex, Grok and Kilo no longer read "Could not be checked" when their first start is
-  slow. The version check waits 20 seconds instead of 5. If it fails, it says whether the program didn't
-  answer in time or ended with an error.
+- The version check of Claude Code, Codex, Grok and Kilo gives a slow program up to 20 seconds instead
+  of 5 before it reads "Could not be checked". It now names the reason: no answer in time, an error
+  exit, or a check that couldn't be completed.
 - The alarm for an unread Room post no longer takes a long Codex turn for a silent one on Windows,
   where the log's file time can be an hour behind its last entry.
 - When a new fault is saved, the error log that `summon --faults` reads leaves out more
