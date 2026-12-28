@@ -54,8 +54,9 @@ as a long tool call, even when the status says idle. Turn evidence that can't be
 this launch hasn't recorded at all, counts as unknown and also holds the question back. The cost
 is that a seat whose launch never writes a turn record never gets the idle question. For Codex the
 evidence is the bound thread's status on a running Codex daemon or, without one, a session log that
-ends with a finished turn of this launch. With neither, the question is held back too. After a
-busy or unknown reading, the same member is checked again a minute later, not on every tick.
+ends with a turn finished after this launch was bound to it. With neither, the question is held back
+too. After a busy or unknown reading, the same member is checked again a minute later, not on every
+tick.
 
 While confirmed ready, routine room notices stay queued without waking the model. Explicit
 mentions (including @all), replies to the agent, unread actionable mail, changes to its cards or
