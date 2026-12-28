@@ -160,6 +160,8 @@ export function createWakeCoordinator(
 			telegramInUse = await refreshWakeTelegram(name, () =>
 				telegramAnswered(telegramPollState),
 			);
+			// Switched off since the failure: no answer can come any more to end it.
+			if (!telegramInUse) telegramPollState.failed = false;
 		} catch (error: unknown) {
 			telegramFailed(telegramPollState);
 			await report('telegram inventory', error);

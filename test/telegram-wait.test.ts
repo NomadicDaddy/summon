@@ -10,7 +10,7 @@ import { appendLocalEvent } from '../src/local-room.ts';
 import { locked } from '../src/mail-files.ts';
 import { markReady, saveDelivery } from '../src/mail-session.ts';
 import { lockTelegramConfiguration, telegramConfig } from '../src/telegram-api.ts';
-import { pollWakeTelegram } from '../src/telegram-live.ts';
+import { pollWakeTelegram, type TelegramPollState } from '../src/telegram-live.ts';
 import { telegramPollStatus } from '../src/telegram-poll-status.ts';
 import { roomEvents } from '../src/telegram-room.ts';
 import { createWakeCoordinator } from '../src/wake-coordinator.ts';
@@ -90,7 +90,10 @@ afterEach(async () => {
 });
 
 /** One wake check of a teammate for whom a post has just arrived, and how long it took. */
-async function wake(name: string): Promise<{ ms: number; notices: number }> {
+async function wake(
+	name: string,
+	state?: TelegramPollState,
+): Promise<{ ms: number; notices: number }> {
 	await appendLocalEvent({
 		replyTo: null,
 		sender: { kind: 'user', id: 'operator' },
@@ -108,6 +111,7 @@ async function wake(name: string): Promise<{ ms: number; notices: number }> {
 		() => true,
 		() => Promise.resolve(true),
 		{},
+		state,
 	);
 	const started = performance.now();
 	await cycle();
@@ -257,6 +261,41 @@ test('a catch-up waits as briefly, holds the Telegram position and shares the pa
 	const { catchUp } = await prepareCatchUp('beta', 1);
 	expect(catchUp.telegramCoverage).toEqual({ held: true, reason: 'request-failed' });
 	expect(requests).toBe(2);
+}, 20_000);
+
+test('a catch-up leaves a late answer for later, and one that succeeds ends the pause', async () => {
+	answer = async () => {
+		await Bun.sleep(2600);
+		return answered(update(1, 'Late'));
+	};
+	const late = await prepareCatchUp('beta', 1);
+	expect(late.catchUp.telegramCoverage).toEqual({ held: true, reason: 'refresh-busy' });
+	const current = await telegramConfig();
+	expect(await roomEvents(current)).toHaveLength(0);
+
+	answer = () => answered(update(1, 'Late'));
+	await nextPoll();
+	await pollWakeTelegram('alpha');
+	expect((await roomEvents(current)).map(({ text }) => text)).toEqual(['Late']);
+	answer = () => answered();
+	await nextPoll();
+	const { catchUp } = await prepareCatchUp('beta', 1);
+	expect(catchUp.telegramCoverage?.held).not.toBe(true);
+	expect(requests).toBe(3);
+}, 20_000);
+
+test('switching Telegram off ends an earlier failure in the same launch', async () => {
+	const state: TelegramPollState = { answered: false, failed: false };
+	answer = refuse;
+	await wake('alpha', state);
+	expect(state.failed).toBe(true);
+	await writeFile(
+		join(fixture.records, 'integrations/telegram.json'),
+		JSON.stringify({ ...config, enabled: false }),
+	);
+	await wake('alpha', state);
+	expect(state.failed).toBe(false);
+	expect((await telegramErrors('alpha'))[0]?.recoveredAt).toBeDefined();
 }, 20_000);
 
 test('with Telegram off there is no request, no wait and no new file', async () => {
