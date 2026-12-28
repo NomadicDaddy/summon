@@ -26,6 +26,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - Right after a restart from Model and Effort…, "Last read" names the model that answered, not the old
   one. The dialog says that a restart has to wait only if you have picked something else or can still
   go back to the previous settings.
+- In a low window the list of teammates keeps room for at least two, and the whole sidebar scrolls to
+  the rest. Before, the list could shrink to nothing.
+- The version link shows the same outline as the buttons when you reach it with the keyboard.
 
 ## [1.4.0] - 2026-12-26
 

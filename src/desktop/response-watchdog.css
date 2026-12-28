@@ -5,13 +5,6 @@
 	overflow-y: auto;
 	flex-shrink: 0;
 }
-/* Keep teammate selection available while delivery details are expanded. */
-body:not([data-delivery-alerts='off']) #sidebar:has(.response-watchdog:not([hidden])) {
-	overflow-y: auto;
-}
-body:not([data-delivery-alerts='off']) #sidebar:has(.response-watchdog:not([hidden])) #roster {
-	min-height: 132px;
-}
 /* Switched off in Team settings (#12987): the alerts still exist, the sidebar just stops showing them. */
 body[data-delivery-alerts='off'] .response-watchdog {
 	display: none;
