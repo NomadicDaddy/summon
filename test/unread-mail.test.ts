@@ -49,7 +49,7 @@ test('finds the same unread messages as opening every one, and opens only those'
 	expect({ opened, read: found.read }).toEqual({ opened: 3, read: 2 });
 });
 
-test('a damaged message is reported while unread, and afterwards only by the full look', async () => {
+test('a damaged message is reported while unread, and afterward only by the full look', async () => {
 	await message(id(1));
 	await writeFile(inbox(id(1)), 'no header');
 	expect((await readUnreadMail('alpha')).errors).toHaveLength(1);
