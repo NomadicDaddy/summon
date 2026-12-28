@@ -59,7 +59,7 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - The Team Window works less on the disk. Each time something changes for a teammate, it checks what might
   have to be delivered to them. For that it locked several files and wrote one, also when there was nothing
   to do. Now it looks first, and locks a file only when there's something to send or to save, or when the
-  look can't settle it. The record of its latest decision is renewed at most once a minute while the decision
+  look can't settle it. The record of its latest decision is normally renewed once a minute while the decision
   stays the same.
 
 ### Fixed
