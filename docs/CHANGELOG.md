@@ -15,6 +15,11 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   takes it through the Room to anyone else it addresses. A new post that addresses nobody ends at the
   Room.
 
+### Changed
+
+- The Team Window works less on the disk while the team is quiet: to ask whether a notice may go to a
+  teammate now, it no longer locks a file.
+
 ### Fixed
 
 - A `.env` file in the folder where you run `summon` no longer reaches Summon or the programs started
