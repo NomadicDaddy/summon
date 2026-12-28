@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import type { MaintenanceHost } from './maintenance-update.ts';
 
+import { noEnvFile } from './bun-launch.ts';
 import { atomicWrite, optionalText } from './mail-files.ts';
 import { plainMaintenancePath, requireMaintenanceOffline } from './maintenance-offline.ts';
 import { installedBuildSchema, maintenanceStateSchema } from './maintenance-update.ts';
@@ -37,6 +38,7 @@ export async function maintenanceHost(directory: string, logs: string): Promise<
 			stdout: 'pipe',
 			stderr: 'pipe',
 			windowsHide: true,
+			env: process.env,
 		});
 		const [out, err, code] = await Promise.all([
 			new Response(child.stdout).text(),
@@ -50,12 +52,14 @@ export async function maintenanceHost(directory: string, logs: string): Promise<
 		const file = join(logs, `${++step}-${label}.log`);
 		const sink = Bun.file(file).writer();
 		console.log(`Starting ${label}; full output: ${file}`);
+		// Without env, Bun still hands on a variable that was removed from process.env.
 		const child = Bun.spawn([program, ...args], {
 			cwd: config.repo,
 			stdout: 'pipe',
 			stderr: 'pipe',
 			stdin: 'ignore',
 			windowsHide: true,
+			env: process.env,
 		});
 		async function copy(stream: ReadableStream<Uint8Array>): Promise<void> {
 			for await (const chunk of stream) {
@@ -70,6 +74,9 @@ export async function maintenanceHost(directory: string, logs: string): Promise<
 		} finally {
 			await sink.end();
 		}
+	}
+	function runBun(args: string[], label: string): Promise<void> {
+		return run(process.execPath, [noEnvFile, ...args], label);
 	}
 	async function clean(): Promise<void> {
 		await plainMaintenancePath(config.repo);
@@ -151,14 +158,10 @@ export async function maintenanceHost(directory: string, logs: string): Promise<
 			z.object({ packageManager: z.literal(`bun@${Bun.version}`) }).parse(
 				JSON.parse(await readFile(join(config.repo, 'package.json'), 'utf8')) as unknown,
 			);
-			await run(
-				process.execPath,
-				['install', '--frozen-lockfile', '--ignore-scripts'],
-				'install',
-			);
-			await run(process.execPath, ['scripts/install-electron.ts'], 'electron');
+			await runBun(['install', '--frozen-lockfile', '--ignore-scripts'], 'install');
+			await runBun(['scripts/install-electron.ts'], 'electron');
 		},
-		build: () => run(process.execPath, ['run', 'build:team'], 'build'),
-		gate: () => run(process.execPath, ['run', 'smoke:qc'], 'qc'),
+		build: () => runBun(['run', 'build:team'], 'build'),
+		gate: () => runBun(['run', 'smoke:qc'], 'qc'),
 	};
 }

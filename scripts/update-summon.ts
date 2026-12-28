@@ -1,3 +1,5 @@
+import '../src/env-file-values.ts';
+
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';

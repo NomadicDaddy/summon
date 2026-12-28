@@ -83,6 +83,32 @@ test('real Git host preserves main on rollback and refuses dirty or mismatched i
 	}
 });
 
+test('the updater starts scripts without the values of a .env file', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'summon-updater-env-'));
+	try {
+		const logs = join(root, 'logs');
+		await mkdir(logs);
+		await mkdir(join(root, 'scripts'));
+		await writeFile(
+			join(root, 'config.json'),
+			JSON.stringify({ version: 1, repo: root, home: root, link: root }),
+		);
+		await writeFile(join(root, '.env'), 'PROBE_ENV=file\n');
+		await writeFile(
+			join(root, 'scripts/install-electron.ts'),
+			"console.log(`probe: ${process.env.PROBE_ENV ?? 'none'}`);",
+		);
+		await writeFile(
+			join(root, 'package.json'),
+			JSON.stringify({ packageManager: `bun@${Bun.version}` }),
+		);
+		await (await maintenanceHost(root, logs)).install();
+		expect(await Bun.file(join(logs, '2-electron.log')).text()).toContain('probe: none');
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
 test('bundled standing command runs outside source and refuses named-session execution', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'summon-updater-bundle-'));
 	try {
@@ -105,6 +131,25 @@ test('bundled standing command runs outside source and refuses named-session exe
 		expect(await new Response(help.stdout).text()).toContain(
 			join(await realpath(root), 'update.js'),
 		);
+		// A .env file in the folder it's started from doesn't count. Without the switch, only
+		// Windows can tell.
+		if (process.platform === 'win32') {
+			await writeFile(join(root, '.env'), 'SUMMON_AGENT=from-a-file\n');
+			const env = { ...process.env };
+			delete env['SUMMON_AGENT'];
+			delete env['SUMMON_NONCE'];
+			const started = Bun.spawn([process.execPath, join(root, 'update.js')], {
+				cwd: root,
+				env,
+				stdout: 'pipe',
+				stderr: 'pipe',
+				windowsHide: true,
+			});
+			const refusal = await new Response(started.stderr).text();
+			expect(await started.exited).toBe(1);
+			expect(refusal).not.toContain('ordinary operator terminal');
+			expect(refusal).toContain('config.json');
+		}
 		const child = Bun.spawn([process.execPath, join(root, 'update.js'), '--rollback'], {
 			cwd: root,
 			env: { ...process.env, SUMMON_AGENT: 'fixture', SUMMON_NONCE: 'fixture' },
