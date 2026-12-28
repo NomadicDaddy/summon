@@ -4,8 +4,9 @@ import type { TeamAgent } from './types.ts';
 import { idleTurnEvidence } from '../provider-turn.ts';
 
 /**
- * How long a session may take to begin its first turn. Fifteen of one teammate's last 17 starts
- * needed 7 to 17 seconds; the two others, 5 and 18 minutes, stood at a question in the pane.
+ * How long a session may take to begin its first turn. Fifteen of a Claude teammate's last 17 starts
+ * needed 7 to 17 seconds. Of 137 Codex starts with a session log, 127 needed 1 to 39 seconds, nearly
+ * all of them under 9. The others, on both, took almost 4 minutes or longer.
  */
 const STUCK_START_MS = 2 * 60_000;
 
