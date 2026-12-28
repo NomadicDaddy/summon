@@ -35,7 +35,7 @@ The output folder must not exist yet. It receives:
 - `seats/<seat>/`, only when a stand-in seat didn't read Ready: that seat's runtime records and the
   stand-in's last words, kept before the run root is removed. Private paths are replaced as in
   `results.json`, which names each such seat's exit code, end reason and launch phase under
-  `failedSeats`. Nothing is copied from another seat, through a link, or over 256 KB.
+  `failedSeats`. Nothing is copied from another seat or through a link, and no file larger than 256 KiB.
 
 A run fails, exits 1 and says why in `results.json` when any step fails, or when the file itself is
 not 1920x1080 at 24/1 with a duration within one frame of the script's.
@@ -114,7 +114,8 @@ status line, through a real session the window starts, and no provider runs. Eve
   folder of a `summon-radio-*` run root in the OS temp folder, and answers `--version` as
   `<name> stand-in (Summon Radio)`. For a session launch it checks the store, its seat, the seat's
   provider and the launch's nonce. It then reports `summon --status idle "<status>"` once and waits,
-  discarding its input. Any other call exits 2 having written nothing.
+  discarding its input. Any other call exits 2 and leaves the store as it was. Once the run root is
+  proved, it also tries to save why it ended in `stand-in/<seat>/` beside the store.
 - The window's `PATH` is built from scratch: `bin`, then the folders holding `pwsh` and `git`, then
   Windows' own. `CLAUDE_CONFIG_DIR` and `CODEX_HOME` name empty folders in the canary home, and
   Grok and Kilo variables are dropped. Before the window opens and before each seat starts,
