@@ -15,6 +15,14 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   takes it through the Room to anyone else it addresses. A new post that addresses nobody ends at the
   Room.
 
+### Fixed
+
+- A `.env` file in the folder where you run `summon` no longer reaches Summon or the programs started
+  with `summon --slot run` and `summon --unowned`. Before, its values won over the program's own
+  files, and a `SUMMON_HOME` in it chose another store. Variables set in your shell work as before,
+  and a program that reads `.env` files itself still does. On macOS and Linux this needs `summon`
+  started by its name, not `bun src/cli.ts`.
+
 ## [1.4.0] - 2026-12-26
 
 ### Added

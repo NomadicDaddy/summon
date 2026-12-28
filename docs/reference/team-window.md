@@ -284,6 +284,9 @@ On Windows, you can have Summon supervise a local `.exe` under the lease you acq
 summon --slot run <A|B|C> <lease-id> --local-process-tree -- <executable> [args...]
 ```
 
+The program gets the environment of your shell, without `SUMMON_` variables and without values from a
+`.env` file in the folder.
+
 Use this only when all work stays in the local Windows process tree. Summon releases the lease when
 the program has exited, every child it recorded has exited, and Windows reports nothing still
 running in the tree. A child can end too quickly to be recorded, so the settlement says how many

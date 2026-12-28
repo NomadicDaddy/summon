@@ -239,7 +239,8 @@ trust model as summon: agents must not tamper with it or remove their identity t
 When a named session starts a separate tool or service, launch it with
 `summon --unowned -- <executable> [arguments...]`. Summon removes every environment variable
 whose name starts with `SUMMON_`, regardless of case, before starting the command. Other
-environment settings and the current directory are preserved. The child inherits the caller's
+environment settings and the current directory are preserved. Values from a `.env` file in that
+directory are not passed on; a tool that reads the file itself still finds them. The child inherits the caller's
 standard streams, and Summon waits for the child to exit and returns its exit code. Descendants
 inherit the scrubbed environment. For example, from either PowerShell or
 a POSIX shell, `summon --unowned -- bun run dev` starts a development server without carrying
