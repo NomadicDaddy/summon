@@ -79,7 +79,7 @@ Team window and local conversation:
   summon --slot-grant issue <name> <request-id> <A|B|C> [--override <reason>]
   summon --slot-grant withdraw <name> <request-id>
   summon --slot status | acquire <A|B|C> <run-id> <source-pin>
-  summon --slot next <A|B|C> [<name>...]
+  summon --slot next <A|B|C> [<name>...]  Steward: note for Pulse who comes next. Grants nothing.
   summon --slot run <A|B|C> <lease-id> --local-process-tree -- <executable> [args...]
     Windows only. Use for work contained in the Windows child tree. Work delegated to WSL,
     Docker, services, scheduled tasks or other outside processes requires manual settlement.
