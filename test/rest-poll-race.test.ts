@@ -54,39 +54,98 @@ test('a confirmation completed during the lock probe is read before taking the i
 	}
 });
 
-test('transient Windows lock-read denial takes the locked path instead of failing polling', async () => {
-	const path = join(fixture.records, 'runtime/alpha/rest.json.lock');
+test('a confirmation that starts after the look at the lock holds the notice back', async () => {
+	expect((await fixture.run(['--rest', 'ready'], 'alpha')).code).toBe(0);
+	const ready = JSON.stringify(await readRest('alpha'));
+	const path = join(fixture.records, 'runtime/alpha/rest.json');
+	await fs.unlink(path);
 	const originalRead = fs.readFile;
-	let denied = false;
+	let confirmed = false;
 	const reads = spyOn(fs, 'readFile').mockImplementation(
 		new Proxy(originalRead, {
 			async apply(target, receiver: unknown, args: unknown[]) {
-				if (!denied && String(args[0]) === path) {
-					denied = true;
-					throw Object.assign(new Error('Fixture handle closing'), { code: 'EPERM' });
+				if (!confirmed && String(args[0]) === path) {
+					confirmed = true;
+					await locked(`${path}.lock`, () => fs.writeFile(path, ready));
 				}
 				const result: unknown = Reflect.apply(target, receiver, args);
 				return await result;
 			},
 		}),
 	);
-	const links = spyOn(fs, 'link');
 	try {
-		expect(await refreshRest('alpha')).toBeUndefined();
-		expect(denied).toBe(true);
-		expect(links).toHaveBeenCalled();
+		expect(await restSuppressed('alpha')).toBe(true);
+		expect(confirmed).toBe(true);
 	} finally {
 		reads.mockRestore();
+	}
+});
+
+test.each(['rest.json.lock', 'rest.json'])(
+	'a read of %s that Windows denies for a moment takes the locked path',
+	async (file) => {
+		const path = join(fixture.records, 'runtime/alpha', file);
+		const originalRead = fs.readFile;
+		let denied = false;
+		const reads = spyOn(fs, 'readFile').mockImplementation(
+			new Proxy(originalRead, {
+				async apply(target, receiver: unknown, args: unknown[]) {
+					if (!denied && String(args[0]) === path) {
+						denied = true;
+						throw Object.assign(new Error('Fixture handle closing'), { code: 'EPERM' });
+					}
+					const result: unknown = Reflect.apply(target, receiver, args);
+					return await result;
+				},
+			}),
+		);
+		const links = spyOn(fs, 'link');
+		try {
+			expect(await restSuppressed('alpha')).toBe(false);
+			expect(denied).toBe(true);
+			expect(links).toHaveBeenCalled();
+		} finally {
+			reads.mockRestore();
+			links.mockRestore();
+		}
+	},
+);
+
+test('a teammate who is not resting is asked without a lock', async () => {
+	const links = spyOn(fs, 'link');
+	try {
+		expect(await restSuppressed('alpha')).toBe(false);
+		expect((await fixture.run(['--rest', 'ready'], 'alpha')).code).toBe(0);
+		expect((await fixture.run(['--rest', 'cancel'], 'alpha')).code).toBe(0);
+		expect(await restSuppressed('alpha')).toBe(false);
+		expect(links).not.toHaveBeenCalled();
+	} finally {
 		links.mockRestore();
 	}
 });
 
-test('automatic suppression always serializes its decision even when no rest state exists', async () => {
-	const links = spyOn(fs, 'link');
-	try {
-		expect(await restSuppressed('alpha')).toBe(false);
-		expect(links).toHaveBeenCalled();
-	} finally {
-		links.mockRestore();
-	}
+test('a first confirmation under way holds the notice back until it is done', async () => {
+	const path = join(fixture.records, 'runtime/alpha/rest.json');
+	expect((await fixture.run(['--rest', 'ready'], 'alpha')).code).toBe(0);
+	const ready = JSON.stringify(await readRest('alpha'));
+	await fs.unlink(path);
+	let asked: Promise<boolean> | undefined;
+	await locked(`${path}.lock`, async () => {
+		asked = restSuppressed('alpha');
+		await Bun.sleep(100);
+		await fs.writeFile(path, ready);
+	});
+	expect(await asked).toBe(true);
+});
+
+test('a lock left by a program that ended does not hold the notice back', async () => {
+	const lock = join(fixture.records, 'runtime/alpha/rest.json.lock');
+	const ended = Bun.spawn([process.execPath, '--version'], {
+		stdout: 'ignore',
+		windowsHide: true,
+	});
+	await ended.exited;
+	await fs.writeFile(lock, JSON.stringify({ pid: ended.pid, nonce: crypto.randomUUID() }));
+	expect(await restSuppressed('alpha')).toBe(false);
+	expect(await Bun.file(lock).exists()).toBe(false);
 });

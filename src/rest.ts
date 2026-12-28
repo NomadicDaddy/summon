@@ -130,6 +130,20 @@ function refreshableRest(state: RestState | undefined): state is RestState {
 	);
 }
 
+/**
+ * The rest state read without a lock, or undefined when the lock is held or Windows denies a read.
+ * The lock comes first: a confirmation under way still holds it, and a finished one has saved.
+ */
+async function unlockedRest(name: string): Promise<{ state: RestState | undefined } | undefined> {
+	try {
+		if ((await optionalText(`${path(name)}.lock`)) !== undefined) return undefined;
+		return { state: await readRest(name) };
+	} catch (error: unknown) {
+		if (['EPERM', 'EBUSY', 'EACCES'].includes(errorCode(error) ?? '')) return undefined;
+		throw error;
+	}
+}
+
 export async function refreshRest(
 	name: string,
 	timing?: RestRefreshTiming,
@@ -137,17 +151,10 @@ export async function refreshRest(
 ): Promise<RestState | undefined> {
 	ownMailbox(name);
 	const started = timing ? performance.now() : 0;
-	// Polling may skip writes, but must observe an existing confirmation lock before state.
-	const held = await optionalText(`${path(name)}.lock`).catch((error: unknown) => {
-		if (['EPERM', 'EBUSY', 'EACCES'].includes(errorCode(error) ?? '')) return 'uncertain';
-		throw error;
-	});
-	if (held === undefined) {
-		const current = await readRest(name);
-		if (!refreshableRest(current)) {
-			if (timing) timing.snapshotMs = Math.round(performance.now() - started);
-			return current;
-		}
+	const current = await unlockedRest(name);
+	if (current && !refreshableRest(current.state)) {
+		if (timing) timing.snapshotMs = Math.round(performance.now() - started);
+		return current.state;
 	}
 	return checkRest(name, timing, readRoom);
 }
@@ -270,8 +277,8 @@ export async function recoverRestHeadDownConflict(name: string): Promise<void> {
 export async function restSuppressed(name: string): Promise<boolean> {
 	ownMailbox(name);
 	try {
-		// Permission to send must serialize with confirmation; a polling snapshot is insufficient.
-		const state = await checkRest(name);
+		// Asked for every teammate about once a second, so an awake one costs no lock.
+		const state = await refreshRest(name);
 		return state?.mode === 'ready' || state?.mode === 'stopped';
 	} catch (error: unknown) {
 		// A concurrent confirmation/stop must settle before an automatic notice can proceed.
