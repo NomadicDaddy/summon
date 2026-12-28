@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { type ExecException, execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
@@ -14,7 +14,22 @@ export interface CliStatus {
 	detail: string;
 }
 
-export async function cliStatuses(): Promise<CliStatus[]> {
+/**
+ * How long a version check may take. A healthy CLI's first start on a fresh Windows took 7.2 seconds
+ * twice; later ones take about one.
+ */
+const VERSION_CHECK_MS = 20_000;
+
+/** Fixed texts, because a diagnostics bundle copies only reasons it knows. */
+export const VERSION_CHECK_FAILED = 'Version check ended with an error';
+export const VERSION_CHECK_INCOMPLETE = 'Version check could not be completed';
+export const VERSION_CHECK_SILENT = 'Version check got no answer in time. Refresh tries again';
+
+function failure(error: ExecException): string {
+	return typeof error.code === 'number' ? VERSION_CHECK_FAILED : VERSION_CHECK_INCOMPLETE;
+}
+
+export async function cliStatuses(limitMs = VERSION_CHECK_MS): Promise<CliStatus[]> {
 	return Promise.all(
 		(Object.keys(providerLabels) as Provider[]).map(async (provider) => {
 			const executable = resolveExecutable(provider);
@@ -59,18 +74,24 @@ export async function cliStatuses(): Promise<CliStatus[]> {
 							provider,
 							status: error ? 'unavailable' : 'available',
 							detail: error
-								? 'Version check failed or timed out'
+								? failure(error)
 								: (line?.slice(0, 160) ?? 'Version not reported'),
 						});
 					},
 				);
 				const timer = setTimeout(() => {
+					// Answer now: a program that can't be ended must not keep the check open.
+					resolve({
+						provider,
+						status: 'unavailable',
+						detail: VERSION_CHECK_SILENT,
+					});
 					if (process.platform === 'win32' && child.pid)
 						void killProcessTree(child.pid, () => child.exitCode !== null).catch(() =>
 							child.kill('SIGKILL'),
 						);
 					else child.kill('SIGKILL');
-				}, 5000);
+				}, limitMs);
 			});
 		}),
 	);

@@ -1,3 +1,8 @@
+import {
+	VERSION_CHECK_FAILED,
+	VERSION_CHECK_INCOMPLETE,
+	VERSION_CHECK_SILENT,
+} from './desktop/cli-status.ts';
 import { runtimePrerequisites, type RuntimePrerequisiteStatus } from './runtime-prerequisites.ts';
 
 export const DIAGNOSTIC_REDACTIONS = [
@@ -13,6 +18,9 @@ const safeReasons = new Set([
 	'Not found on PATH',
 	'Unsafe version-check path',
 	'Version check failed or timed out',
+	VERSION_CHECK_FAILED,
+	VERSION_CHECK_INCOMPLETE,
+	VERSION_CHECK_SILENT,
 	'Version not reported',
 	'No live adapter attached.',
 	'Receiver process exited; mail remains queued.',

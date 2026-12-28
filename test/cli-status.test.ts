@@ -3,8 +3,14 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
-import { cliStatuses } from '../src/desktop/cli-status.ts';
+import {
+	cliStatuses,
+	VERSION_CHECK_FAILED,
+	VERSION_CHECK_INCOMPLETE,
+	VERSION_CHECK_SILENT,
+} from '../src/desktop/cli-status.ts';
 import { providerLabels } from '../src/desktop/provider-labels.ts';
+import { diagnosticReason } from '../src/diagnostics-privacy.ts';
 
 let directory: string;
 let previousPath: string | undefined;
@@ -75,6 +81,54 @@ test('a failed command is unavailable even when it prints a version', async () =
 		'unavailable',
 	);
 });
+
+/** Answers after about this many seconds, then leaves late.txt. Needs nothing from the PATH. */
+async function slow(name: string, seconds: number): Promise<void> {
+	const windows = process.platform === 'win32';
+	const wait = windows
+		? `"%SystemRoot%\\System32\\ping.exe" -n ${seconds + 1} 127.0.0.1 >nul`
+		: `/bin/sleep ${seconds}`;
+	const script = windows
+		? ['@echo off', wait, `echo ${name} 9.9.9`, 'echo late> "%~dp0late.txt"'].join('\r\n')
+		: ['#!/bin/sh', wait, `echo '${name} 9.9.9'`, 'echo late > "${0%/*}/late.txt"'].join('\n');
+	await writeFile(join(directory, name + (windows ? '.cmd' : '')), script, { mode: 0o755 });
+}
+
+test('a healthy CLI that takes longer than five seconds is available', async () => {
+	await slow('claude', 6);
+	expect((await cliStatuses()).find((entry) => entry.provider === 'claude')).toEqual({
+		provider: 'claude',
+		status: 'available',
+		detail: 'claude 9.9.9',
+	});
+	expect(await Bun.file(join(directory, 'late.txt')).exists()).toBe(true);
+}, 30_000);
+
+test('a CLI that does not answer ends at the limit, and a later check finds it', async () => {
+	await slow('claude', 4);
+	await provider('grok', ['grok 1.2.3'], 3);
+	const began = performance.now();
+	const checked = await cliStatuses(1000);
+	expect(performance.now() - began).toBeLessThan(5000);
+	expect(checked.find((entry) => entry.provider === 'claude')).toEqual({
+		provider: 'claude',
+		status: 'unavailable',
+		detail: VERSION_CHECK_SILENT,
+	});
+	// An exit with an error is something else, and a missing CLI is neither.
+	expect(checked.find((entry) => entry.provider === 'grok')?.detail).toBe(VERSION_CHECK_FAILED);
+	// Neither text is lost in a diagnostics bundle, which copies only the reasons it knows.
+	for (const reason of [VERSION_CHECK_SILENT, VERSION_CHECK_FAILED, VERSION_CHECK_INCOMPLETE])
+		expect(diagnosticReason(reason)).toBe(reason);
+	expect(checked.find((entry) => entry.provider === 'codex')?.status).toBe('missing');
+	// The program was ended, not only given up: it never gets to its last line.
+	await Bun.sleep(5000);
+	expect(await Bun.file(join(directory, 'late.txt')).exists()).toBe(false);
+	await provider('claude', ['claude 9.9.9']);
+	expect((await cliStatuses()).find((entry) => entry.provider === 'claude')?.status).toBe(
+		'available',
+	);
+}, 30_000);
 
 test('version details are capped at 160 characters', async () => {
 	await provider('kilo', ['7'.repeat(300)]);
