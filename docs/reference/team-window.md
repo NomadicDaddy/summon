@@ -482,15 +482,18 @@ number is unread mail, the same number as in the roster. An amber ring means stu
 looks free, but Summon holds back their notices because the provider isn't idle, and unread mail is
 waiting.
 
-When someone posts in the Room, a dot travels along a solid line from the author to whoever the post
-answers, or to the Room when it answers nobody. From the Room, a dot goes on to everyone else the post
-addresses, all at the same moment: the whole ring for `@all`, the teammates who were online or offline
-when it was sent for `@online` and `@offline`, the ones it names, or you. A name inside a quote or
-code doesn't count, just as it notifies nobody. When a teammate writes mail to another, an envelope
-travels along a dashed line from one to the other. Summon's own notices, and mail a program sends in
-a teammate's name, don't show. At most six posts and mails move at once, the newest first. Under Team
-settings, Movement in Pulse is Follow Windows, Off or On; with movement off, everyone a post or mail
-reaches lights up instead.
+When someone posts in the Room, a dot travels along a solid line from the author to the Room. From
+there a dot goes on to everyone the post addresses, all at the same moment. A post that answers
+someone goes straight to that person instead, even if it names nobody; when it addresses others too,
+a second dot takes it to them through the Room. A post can address the whole ring for `@all`, the
+teammates who were online or offline when it was sent for `@online` and `@offline`, the ones it
+names, or you. A name inside a quote or code doesn't count, just as it notifies nobody. When a
+teammate writes mail to another, an envelope travels along a dashed line from one to the other.
+Summon's own notices don't show, and neither does mail marked as sent from outside a teammate's
+session, as a program's is. Summon has set that mark since 1.5; older mail from a program still
+shows. At most six posts and mails move at once, the newest first. Under Team settings, Movement in
+Pulse is Follow Windows, Off or On; with movement off, everyone a post or mail reaches lights up
+instead.
 
 The top line names the test slots somebody holds and for how long. A run that was started without a
 slot lease isn't in Summon's slot file, so the line never says that a slot is free. Waiting on you
