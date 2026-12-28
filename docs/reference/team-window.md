@@ -371,7 +371,8 @@ source, durable team records, runtime evidence and scratch work, and why runtime
 discarded as one cache.
 
 Each teammate has an independent terminal and saved conversation. Select a name to switch views;
-the All, Active, Online and Offline roster filters combine with the provider filter and remember your choice.
+the All, Active, Resting, Online and Offline roster filters combine with the provider filter and remember
+your choice. Resting shows the teammates marked Zzz.
 Each provider filter is enabled only when its CLI check says Found. While a check is pending,
 missing or failed, that filter is disabled and does not hide teammates. Its saved preference returns
 when the CLI is Found again. Maintenance's CLI Refresh updates these results; sign-in is not checked.

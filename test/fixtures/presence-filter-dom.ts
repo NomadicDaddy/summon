@@ -61,8 +61,11 @@ export function checkPresenceFilters(): number {
 	localStorage.setItem('summon.rosterPresence', 'active');
 	render();
 	const update = setupProviderFilters(roster);
-	assert(presence.textContent === 'AllActiveOnlineOffline', 'presence order');
+	assert(presence.textContent === 'AllActiveRestingOnlineOffline', 'presence order');
 	assert(visible() === 'working,ready,external', 'restored Active excludes Zzz and offline');
+	click('resting');
+	assert(visible() === 'resting', 'Resting shows only Zzz');
+	assert(localStorage.getItem('summon.rosterPresence') === 'resting', 'Resting saved');
 	click('online');
 	assert(visible() === 'working,ready,resting,external', 'Online retains Zzz');
 	click('offline');
@@ -105,10 +108,19 @@ export function checkPresenceFilters(): number {
 	render();
 	update();
 	assert(visible() === 'working,resting,external', 'rest ending appears on snapshot update');
+	click('resting');
+	assert(visible() === '', 'Resting is empty when nobody rests');
 	resting.restConfirmation = 'new-rest-id';
 	render();
 	update();
+	assert(visible() === 'resting', 'new rest appears under Resting on snapshot update');
+	click('active');
 	assert(visible() === 'working,external', 'new rest hides on snapshot update');
+	presence.replaceChildren();
+	providers.replaceChildren();
+	localStorage.setItem('summon.rosterPresence', 'resting');
+	setupProviderFilters(roster);
+	assert(visible() === 'resting', 'Resting is restored after a reload');
 	assert(
 		roster.querySelector('[aria-current="true"]')?.getAttribute('data-slug') === 'resting',
 		'filter does not change selected session',

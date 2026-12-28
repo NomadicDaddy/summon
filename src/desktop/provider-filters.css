@@ -67,7 +67,12 @@
 	font-size: 11px;
 	min-height: 24px;
 }
+/* Five words need the room: each gets the same space around it, and a narrow sidebar wraps them. */
+#presence-filters {
+	flex-wrap: wrap;
+}
 #presence-filters button {
+	flex-basis: auto;
 	min-width: max-content;
 	padding-inline: 1px;
 }

@@ -3,6 +3,15 @@ import type { CliStatus } from './cli-status.ts';
 const providers = ['claude', 'codex', 'grok', 'kilo'] as const;
 const storageKey = 'summon.hiddenProviders';
 
+/** The presence filters in the order they are shown, each with its tooltip. */
+const presenceTitles = {
+	all: 'Show all session states',
+	active: 'Show online teammates who are not resting',
+	resting: 'Show teammates who are ready to rest (Zzz)',
+	online: 'Show teammates running here or elsewhere',
+	offline: 'Show stopped and hibernated teammates',
+};
+
 /** Unavailable filters must not strand teammates behind a saved hidden preference. */
 export function providerFilterState(hidden: boolean, status: CliStatus['status'] | undefined) {
 	const disabled = status !== 'available';
@@ -20,8 +29,7 @@ export function setupProviderFilters(roster: HTMLElement): (statuses?: CliStatus
 	let mode = 'all';
 	try {
 		const savedMode = localStorage.getItem('summon.rosterPresence');
-		if (savedMode === 'active' || savedMode === 'online' || savedMode === 'offline')
-			mode = savedMode;
+		if (savedMode && Object.hasOwn(presenceTitles, savedMode)) mode = savedMode;
 		const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
 		if (Array.isArray(saved))
 			for (const provider of providers) if (saved.includes(provider)) hidden.add(provider);
@@ -40,9 +48,11 @@ export function setupProviderFilters(roster: HTMLElement): (statuses?: CliStatus
 				member.classList.contains('running') || member.classList.contains('elsewhere');
 			// A held lock nobody could verify is neither online nor offline: it shows under All only.
 			const unverified = member.classList.contains('unknown');
+			const resting = member.closest('.rest-row') !== null;
 			member.hidden =
 				state(member.dataset.provider ?? '').hidden ||
-				(mode === 'active' && (!online || member.closest('.rest-row') !== null)) ||
+				(mode === 'active' && (!online || resting)) ||
+				(mode === 'resting' && !resting) ||
 				(mode === 'online' && !online) ||
 				(mode === 'offline' && (online || unverified));
 		}
@@ -78,20 +88,13 @@ export function setupProviderFilters(roster: HTMLElement): (statuses?: CliStatus
 		});
 		container.append(button);
 	}
-	for (const value of ['all', 'active', 'online', 'offline']) {
+	for (const [value, title] of Object.entries(presenceTitles)) {
 		const button = document.createElement('button');
 		button.type = 'button';
 		button.dataset.presence = value;
 		button.textContent = value.slice(0, 1).toUpperCase() + value.slice(1);
 		button.setAttribute('aria-controls', 'roster');
-		button.title =
-			value === 'offline'
-				? 'Show stopped and hibernated teammates'
-				: value === 'online'
-					? 'Show teammates running here or elsewhere'
-					: value === 'active'
-						? 'Show online teammates who are not resting'
-						: 'Show all session states';
+		button.title = title;
 		button.addEventListener('click', () => {
 			mode = value;
 			update();

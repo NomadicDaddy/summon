@@ -19,6 +19,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   project manager and you can do that. The card then says who took it back and why, without buttons,
   and Pulse no longer lists it under "Waiting on you". An answer that comes too late isn't saved.
   Restart the Team Window first: one started before this update still saves such an answer.
+- The filters above the list of teammates have "Resting" between "Active" and "Online". It shows only
+  the teammates marked Zzz.
 
 ### Changed
 
