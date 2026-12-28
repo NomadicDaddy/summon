@@ -24,7 +24,7 @@ async function alarm(options: {
 	provider?: 'claude' | 'codex';
 	quietMinutes?: number;
 	reports?: 'busy' | 'idle';
-	turn?: TeamAgent['providerTurn'];
+	turn?: 'none' | TeamAgent['providerTurn'];
 }): Promise<{ faults: string[]; messages: string[] }> {
 	const fixture = await mailHarness();
 	const previous = { SUMMON_HOME: process.env.SUMMON_HOME, CODEX_HOME: process.env.CODEX_HOME };
@@ -68,7 +68,15 @@ async function alarm(options: {
 		}
 		const shown: TeamEvent[] = [];
 		await createRoomWakeAlarm(team, (event) => shown.push(event))(
-			() => Promise.resolve([{ ...seat.agent, providerTurn: options.turn ?? 'unknown' }]),
+			() =>
+				Promise.resolve([
+					{
+						...seat.agent,
+						...(options.turn === 'none'
+							? {}
+							: { providerTurn: options.turn ?? 'unknown' }),
+					},
+				]),
 			now,
 		);
 		expect(inputs).toEqual([]);
@@ -111,6 +119,8 @@ test('a long turn that is still writing, or a known busy turn, raises no alarm',
 		messages: [],
 	});
 	expect(await alarm({ turn: 'busy' })).toEqual({ faults: [], messages: [] });
+	// A row from just before the turn began can still say idle.
+	expect(await alarm({ lines: open, turn: 'none' })).toEqual({ faults: [], messages: [] });
 	// The file's time lags behind on Windows; the entry itself says that Codex just wrote.
 	const recent = (at: string) => [
 		...open(at),

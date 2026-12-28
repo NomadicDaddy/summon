@@ -1,7 +1,7 @@
 import { dirname } from 'node:path';
 
 import { codexBinding, type OwnedCodexLaunch } from './codex-binding.ts';
-import { codexTurnFinished } from './codex-turn-log.ts';
+import { codexTurnFinishedAt } from './codex-turn-log.ts';
 import { type CodexTurnPhase, readCodexThreadStatuses } from './codex-turn-rpc.ts';
 import { runtimePath } from './mail-session.ts';
 
@@ -25,7 +25,7 @@ async function threadPhases(
 	await Promise.all(
 		bound.map(async ({ launch, thread }) => {
 			if ((phases.get(thread) ?? 'unknown') !== 'unknown') return;
-			if (await codexTurnFinished(launch, thread).catch(() => false))
+			if ((await codexTurnFinishedAt(launch, thread).catch(() => undefined)) !== undefined)
 				phases.set(thread, 'idle');
 		}),
 	);
@@ -54,6 +54,19 @@ export async function codexTurns(
 
 export async function codexTurn(name: string, nonce: string): Promise<CodexTurnPhase> {
 	return (await codexTurns([{ name, nonce }])).get(name) ?? 'unknown';
+}
+
+/**
+ * Idle evidence that differs after every turn the log shows, so that a short turn between two looks
+ * is noticed. Undefined unless the turn is over.
+ */
+export async function codexIdleEvidence(name: string, nonce: string): Promise<string | undefined> {
+	if ((await codexTurn(name, nonce)) !== 'idle') return;
+	const thread = await codexBinding({ name, nonce });
+	const at = thread
+		? await codexTurnFinishedAt({ name, nonce }, thread).catch(() => undefined)
+		: undefined;
+	return `idle:${String(at ?? '')}`;
 }
 
 /** Roster observations expire after 15 s; Stop and rest use the uncached readers above. */

@@ -1,7 +1,7 @@
 import type { Provider } from './store.ts';
 
 import { claudeTurn } from './claude-turn-state.ts';
-import { codexTurn } from './codex-turn.ts';
+import { codexIdleEvidence, codexTurn } from './codex-turn.ts';
 import { grokTurn } from './grok-turn-state.ts';
 import { kiloTurn } from './kilo-turn-state.ts';
 
@@ -11,9 +11,9 @@ function storedTurn(provider: Exclude<Provider, 'codex'>, slug: string, nonce: s
 	return grokTurn(slug, nonce);
 }
 
-/** Codex reports phase only. Claude, Grok and Kilo also expose a generation across scans. */
+/** Codex names its last finished turn. Claude, Grok and Kilo expose a generation across scans. */
 export async function idleTurnEvidence(provider: Provider, slug: string, nonce: string) {
-	if (provider === 'codex') return (await codexTurn(slug, nonce)) === 'idle' ? 'idle' : undefined;
+	if (provider === 'codex') return codexIdleEvidence(slug, nonce);
 	const state = await storedTurn(provider, slug, nonce);
 	if (state?.phase !== 'idle') return;
 	if ('attached' in state && (!state.attached || state.compactions > 0)) return;

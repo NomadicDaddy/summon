@@ -82,20 +82,20 @@ export function codexTurnLog(text: string, since: number, lastWriteAt: number): 
 const LAST_LINE_LIMIT = 256 * 1024;
 
 /**
- * Whether the log's very last line says that a turn has finished, since this launch was bound to the
- * thread. Codex writes nothing after it until the next turn. Anything else, a half-written line
+ * When the last turn finished, if the log's very last line says so and this launch was already bound
+ * to the thread. Codex writes nothing after it until the next turn. Anything else, a half-written line
  * included, proves nothing. Read fresh each time, because a stop may rest on it.
  */
-export async function codexTurnFinished(
+export async function codexTurnFinishedAt(
 	launch: OwnedCodexLaunch,
 	thread: string,
-): Promise<boolean> {
+): Promise<number | undefined> {
 	const path = await codexSessionPath(homedir(), thread);
-	if (!path) return false;
+	if (!path) return;
 	const { text } = await transcriptTail(path, LAST_LINE_LIMIT);
-	if (!text.endsWith('\n')) return false;
+	if (!text.endsWith('\n')) return;
 	const last = turnEvent(text.slice(text.lastIndexOf('\n', text.length - 2) + 1));
-	return last?.completed === true && last.at >= (await codexBoundAt(launch));
+	return last?.completed && last.at >= (await codexBoundAt(launch)) ? last.at : undefined;
 }
 
 /** When the newest whole entry was written. On Windows the file's own time can be an hour behind it. */

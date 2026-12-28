@@ -15,8 +15,9 @@ interface WakeTurnContext {
 
 /**
  * Whether a seat's turn lets the Room wake alarm consider it, or undefined while it may be working.
- * When the turn is unknown, a seat that reports itself busy is believed, paused or not, and a Codex
- * turn that is open in its session log and wrote within `quietMs` is still working.
+ * When the turn is unknown, a seat that reports itself busy is believed, paused or not. A Codex turn
+ * that is open in its session log and wrote within `quietMs` is still working, also while the row,
+ * which can be 15 seconds old, still shows the idle time before it.
  */
 export async function wakeTurn(
 	agent: TeamAgent,
@@ -30,7 +31,7 @@ export async function wakeTurn(
 		provider === 'codex'
 			? await currentCodexTurnLog(slug, launch.nonce, launch.since).catch(() => undefined)
 			: undefined;
-	if (unknown && log && !log.ended && now - log.lastWriteAt < quietMs) return undefined;
+	if (log && !log.ended && now - log.lastWriteAt < quietMs) return undefined;
 	// A seat stopped by its limit mid-task still reports the status it last set.
 	const limited = log?.ended === true && log.limit !== undefined;
 	if (limited) return 'usage-limit';

@@ -22,6 +22,7 @@ await mock.module('../src/codex-turn-rpc.ts', () => ({
 }));
 const { codexTurn } = await import('../src/codex-turn.ts');
 const { codexNoticeGate } = await import('../src/codex-notice-gate.ts');
+const { idleTurnEvidence } = await import('../src/provider-turn.ts');
 const { teamSnapshot } = await import('../src/desktop/team-snapshot.ts');
 
 const NONCE = 'test-launch';
@@ -111,7 +112,20 @@ test('an answer from the daemon comes before the log', async () => {
 	expect(await codexTurn('alpha', NONCE)).toBe('idle');
 });
 
-async function row(): Promise<TeamAgent> {
+test('idle evidence changes with every finished turn, so a short one restarts an idle clock', async () => {
+	await log([started(1), finished(2)]);
+	const first = await idleTurnEvidence('codex', 'alpha', NONCE);
+	expect(first).toBeDefined();
+	expect(await idleTurnEvidence('codex', 'alpha', NONCE)).toBe(first);
+	await log([started(1), finished(2), started(3)]);
+	expect(await idleTurnEvidence('codex', 'alpha', NONCE)).toBeUndefined();
+	await log([started(1), finished(2), started(3), finished(4)]);
+	const second = await idleTurnEvidence('codex', 'alpha', NONCE);
+	expect(second).toBeDefined();
+	expect(second).not.toBe(first);
+});
+
+async function row(expected: TeamAgent['providerTurn']): Promise<TeamAgent> {
 	const agent: TeamAgent = {
 		slug: 'alpha',
 		name: 'Alpha',
@@ -127,11 +141,12 @@ async function row(): Promise<TeamAgent> {
 		selected: 'alpha',
 	};
 	// The first look starts the reading, which the roster never waits for.
-	await teamSnapshot(context);
-	await Bun.sleep(150);
-	const found = (await teamSnapshot(context)).agents.find(({ slug }) => slug === 'alpha');
-	if (!found) throw new Error('No row.');
-	return found;
+	for (let look = 0; look < 200; look++) {
+		const found = (await teamSnapshot(context)).agents.find(({ slug }) => slug === 'alpha');
+		if (found && found.providerTurn === expected) return found;
+		await Bun.sleep(25);
+	}
+	throw new Error(`The row never read ${String(expected)}.`);
 }
 async function ready(): Promise<string> {
 	expect((await fixture.run(['--rest', 'ready'], 'alpha')).code).toBe(0);
@@ -143,7 +158,7 @@ async function ready(): Promise<string> {
 test('a Codex teammate at rest reads Resting, offers Zzz, and can be stopped', async () => {
 	const id = await ready();
 	await log([started(1), finished(2)]);
-	const agent = await row();
+	const agent = await row(undefined);
 	expect(memberStateLabel(agent)).toBe('Resting');
 	expect(offersRestStop(agent)).toBe(true);
 	let stops = 0;
@@ -166,7 +181,7 @@ test('a Codex teammate at rest reads Resting, offers Zzz, and can be stopped', a
 test('a confirmed rest whose turn still runs does not read Resting', async () => {
 	await ready();
 	await log([started(1)]);
-	const agent = await row();
+	const agent = await row('unknown');
 	expect(memberStateLabel(agent)).not.toBe('Resting');
 	expect(offersRestStop(agent)).toBe(false);
 });
