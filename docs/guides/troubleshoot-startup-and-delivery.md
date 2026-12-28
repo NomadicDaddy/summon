@@ -18,10 +18,12 @@ the CLI showed itself. Summon startup ends after the model confirms this launch'
 and sets its first explicit status. A working window or provider terminal alone does not prove
 either step occurred.
 
-**A teammate that reads Needs you with "Hasn't started. Look at its pane."** stands at a question of its
-provider. Open its pane and answer there. Codex asks whether to trust Summon's hook the first time, and
-again when an update has changed the hook's command. Claude asks you to confirm when you have switched
-to another account. The start goes on after your answer; no restart is needed.
+**A teammate that reads Needs you with "Hasn't started. Look at its pane."** has begun no work since
+its start. It may be waiting for your input. Open its pane, and if its provider is asking something,
+answer there. Codex asks whether to trust Summon's hook the first time, and again when an update has
+changed the hook's command. Claude asks you to confirm when you have switched to another account.
+The start goes on after your answer; no restart is needed. If the pane asks nothing, keep what it
+shows and go on below.
 
 From the intended team, `summon --launch-status` reads public owned startup phases without
 starting anyone. Check `current` and its reason: stale, missing or unverifiable evidence does

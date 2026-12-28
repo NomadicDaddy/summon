@@ -35,7 +35,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   the file in its first and last line. A count that's interrupted leaves what it had. With a protected
   list, it also says how many of the listed messages it found and why they stay.
 - A teammate that has begun no work two minutes after its start reads "Needs you" in the list, the
-  header and Pulse, with "Hasn't started. Look at its pane." Its provider may be asking something there.
+  header and Pulse. The list and the header add "Hasn't started. Look at its pane.", because its provider
+  may be asking something there.
   Before, it only looked like a slow start.
 
 ### Changed
