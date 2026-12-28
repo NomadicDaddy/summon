@@ -141,7 +141,7 @@ export function drawRing(ring: HTMLElement, seats: readonly PulseSeat[], waiting
 	for (const gone of old.values()) gone.remove();
 }
 
-/** What travels, with its word. Always shown, since there may be nothing on its way to compare with. */
+/** What travels, with its word. */
 function wayItem(way: string, word: string): HTMLElement {
 	const item = activityNode('li', '');
 	const mark = activityNode('span', `pulse-way is-${way}`);
@@ -151,20 +151,25 @@ function wayItem(way: string, word: string): HTMLElement {
 	return item;
 }
 
-/** Every glyph and ring on screen, and both signs that travel, each with its word. */
-export function drawLegend(legend: HTMLElement, seats: readonly PulseSeat[]): void {
-	const entries: [string, string, string][] = Object.entries(PULSE_GLYPHS)
-		.filter(([tone]) => seats.some((seat) => seat.tone === tone))
-		.map(([tone, { glyph, word }]) => [`pulse-dot is-${tone}`, glyph, word]);
-	if (seats.some((seat) => seat.headDown))
-		entries.push(['pulse-key is-head-down', '', 'head-down']);
-	if (seats.some((seat) => seat.stuck)) entries.push(['pulse-key is-stuck', '', 'stuck']);
-	if (seats.some((seat) => seat.unread > 0)) entries.push(['pulse-unread', '3', 'unread mail']);
-	const drawn = JSON.stringify(entries);
-	if (legend.dataset['drawn'] === drawn) return;
-	legend.dataset['drawn'] = drawn;
-	legend.replaceChildren(
-		...entries.map(([className, glyph, word]) => {
+/**
+ * Every sign Pulse can show, each with its word. It stays the same whatever is on screen: entries
+ * that came and went with the states drew the eye for nothing (Phillip #124267).
+ */
+export function pulseLegend(): HTMLElement {
+	const signs: [string, string, string][] = [
+		...Object.entries(PULSE_GLYPHS).map(([tone, { glyph, word }]): [string, string, string] => [
+			`pulse-dot is-${tone}`,
+			glyph,
+			word,
+		]),
+		['pulse-key is-head-down', '', 'head-down'],
+		['pulse-key is-stuck', '', 'stuck'],
+		['pulse-unread', '3', 'unread mail'],
+	];
+	const legend = activityNode('ul', 'pulse-legend');
+	legend.setAttribute('aria-label', 'What the signs mean');
+	legend.append(
+		...signs.map(([className, glyph, word]) => {
 			const item = activityNode('li', '');
 			const mark = activityNode('span', className, glyph);
 			mark.setAttribute('aria-hidden', 'true');
@@ -175,4 +180,5 @@ export function drawLegend(legend: HTMLElement, seats: readonly PulseSeat[]): vo
 		wayItem('mail', 'mail'),
 		beatKey(),
 	);
+	return legend;
 }

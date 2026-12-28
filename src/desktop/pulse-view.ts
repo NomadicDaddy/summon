@@ -12,7 +12,7 @@ import { drawCard } from './pulse-card.ts';
 import { pulseSeat, pulseWaiting } from './pulse-data.ts';
 import { playMoves } from './pulse-lines.ts';
 import { pulseCover } from './pulse-place.ts';
-import { drawLegend, drawRing, seatNode } from './pulse-ring.ts';
+import { drawRing, pulseLegend, seatNode } from './pulse-ring.ts';
 import { pulseSince } from './pulse-since.ts';
 import { pulseTop } from './pulse-top.ts';
 import { element } from './required-element.ts';
@@ -70,8 +70,6 @@ export function setupPulse(
 ): (value: TeamSnapshot) => void {
 	const panel = element('pulse');
 	const ring = buildRing();
-	const legend = activityNode('ul', 'pulse-legend');
-	legend.setAttribute('aria-label', 'What the signs mean');
 	const problem = activityNode('p', 'pulse-problem');
 	problem.setAttribute('role', 'alert');
 	problem.hidden = true;
@@ -167,7 +165,6 @@ export function setupPulse(
 		top.draw(reading, waiting, { nameOf, now });
 		drawRing(ring, seats, waiting.length);
 		beat.draw(reading, now);
-		drawLegend(legend, seats);
 		drawSeatCard(now);
 	}
 	const load = async (): Promise<void> => {
@@ -227,7 +224,7 @@ export function setupPulse(
 		clock = window.setInterval(() => top.tick(Date.now()), 1000);
 	});
 
-	panel.append(top.root, problem, stage, beat.root, legend);
+	panel.append(top.root, problem, stage, beat.root, pulseLegend());
 	ring.addEventListener('click', ({ target }) => {
 		const seat = target instanceof Element ? target.closest<HTMLElement>('.pulse-seat') : null;
 		if (seat?.dataset['slug'] !== undefined) openCard(seat.dataset['slug']);

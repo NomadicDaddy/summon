@@ -511,7 +511,8 @@ first. Before the first teammate exists, the panel shows its own message instead
 teammate who isn't running has their own page, with the button that starts them.
 
 Each seat shows a sign and the roster's own word for the state, and the PM has the same mark beside
-the name as in the roster. The line at the bottom explains the signs on screen. Red is only for a
+the name as in the roster. The line at the bottom explains every sign
+Pulse can show, whether or not it is on screen. Red is only for a
 session that ended by itself with an error or without an exit code. A blue ring is head-down. The
 number is unread mail, the same number as in the roster. An amber ring means stuck: the teammate
 looks free, but Summon holds back their notices because the provider isn't idle, and unread mail is

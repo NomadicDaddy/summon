@@ -41,6 +41,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Changed
 
+- The line under Pulse that explains its signs always names all of them. Before, entries came and went
+  with what was on screen.
 - The list of teammates is more compact, so more of them fit without scrolling. The provider (`cc`,
   `cx`) stands under the row's number instead of under the picture, and the task stands beside the state
   instead of below it. A busy teammate who hasn't named a task no longer shows "Ready" as well.

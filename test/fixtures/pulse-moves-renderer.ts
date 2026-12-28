@@ -95,9 +95,11 @@ async function measure(): Promise<void> {
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		flashes = count('.pulse-flash');
 	}
-	const legend = [...document.querySelectorAll('.pulse-legend li')]
-		.slice(-3)
-		.map((item) => item.textContent);
+	const legend = [...document.querySelectorAll('.pulse-legend li')].map((item) =>
+		item.querySelector('.pulse-dot, .pulse-unread')
+			? item.lastChild?.textContent
+			: item.textContent,
+	);
 	document.title = `PULSE_MOVES ${JSON.stringify({ flashes, height: innerHeight, history, legend, many, oneMail, replyToMore, toAll, toNobody, still: count('.pulse-line'), width: innerWidth, shown: !element('pulse').hidden })}`;
 }
 void measure();
