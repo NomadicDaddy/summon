@@ -24,6 +24,8 @@ export interface SeatReport {
 export interface RetentionReport {
 	mode: 'count' | 'delete';
 	protectedList: 'present' | 'absent';
+	/** Where the messages on the protected list are. The three add up to the list. */
+	listed?: { protected: number; earlierReason: number; notArchived: number };
 	/** Why the whole pass ended early, unless the window closed or the operator stopped it. */
 	problem?: string;
 	seats: Record<string, SeatReport>;
@@ -38,7 +40,7 @@ export async function runRetention(
 	pace: RetentionPace,
 	now = Date.now(),
 	/** Called as each seat ends, because a pass over a large store takes many minutes. */
-	seatDone?: (owner: string, seat: SeatReport) => void,
+	seatDone?: (owner: string, seat: SeatReport) => Promise<void> | void,
 ): Promise<RetentionReport | undefined> {
 	operatorOnly();
 	const apply = mode === 'delete';
@@ -48,6 +50,7 @@ export async function runRetention(
 	const references = await mailReferences();
 	const needs = await mailNeeds();
 	const report: RetentionReport = { mode, protectedList, seats: {} };
+	const listed = new Map<string, boolean>();
 	for (const owner of await listAgentSlugs()) {
 		const mail = retentionTally(pace, allowed);
 		const wake = retentionTally(pace, allowed);
@@ -66,16 +69,25 @@ export async function runRetention(
 				references,
 				needs,
 				protectedIds,
+				listed,
 				wakeMail,
 			});
 		} catch (error: unknown) {
 			seat.problem = plainProblem(error);
-			seatDone?.(owner, seat);
+			await seatDone?.(owner, seat);
 			continue;
 		}
 		const failed = failures(mail.count) + failures(wake.count);
 		if (failed) seat.problem = `${failed} files could not be checked or deleted.`;
-		seatDone?.(owner, seat);
+		await seatDone?.(owner, seat);
+	}
+	if (!apply && protectedList === 'present') {
+		const byList = [...listed.values()].filter(Boolean).length;
+		report.listed = {
+			protected: byList,
+			earlierReason: listed.size - byList,
+			notArchived: protectedIds.size - listed.size,
+		};
 	}
 	const ended = permission.problem();
 	return ended ? { ...report, problem: ended } : report;

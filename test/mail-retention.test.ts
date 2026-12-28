@@ -182,6 +182,7 @@ test("a card written before a later seat is reached keeps that seat's mail", asy
 		references,
 		needs: await mailNeeds(),
 		protectedIds: new Set(),
+		listed: new Map(),
 		wakeMail: new Set(),
 	});
 	expect(tally.count).toEqual({ remove: 0, keep: { 'still referenced': 1 } });

@@ -21,6 +21,7 @@ async function changedAfterChoice(change: () => void): Promise<Record<string, nu
 		now: LATER,
 		apply: true,
 		protectedIds: new Set(),
+		listed: new Map(),
 		wakeMail: new Set(),
 		needs: await mailNeeds(),
 		references: {

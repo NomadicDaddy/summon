@@ -2,6 +2,7 @@ import type { RetentionCount } from './retention-tally.ts';
 
 import { operatorOnly } from './mail-identity.ts';
 import { releaseRetention, stopRetention } from './retention-release.ts';
+import { retentionProgressPath, retentionResult, retentionResultPath } from './retention-result.ts';
 import { type RetentionReport, runRetention, type SeatReport } from './retention-run.ts';
 
 const USAGE = 'Usage: summon --retention count | release --protected-list required|none | stop';
@@ -24,6 +25,11 @@ function seatText(name: string, { mail, wake, problem }: SeatReport): string {
 	].join('\n');
 }
 
+function listedText(listed: NonNullable<RetentionReport['listed']>): string {
+	const { protected: byList, earlierReason, notArchived } = listed;
+	return `Of ${byList + earlierReason + notArchived} listed messages, ${byList} stay because they are listed, ${earlierReason} stay for an earlier reason, and ${notArchived} are in no archive that could be counted.`;
+}
+
 function totalText(report: RetentionReport): string {
 	const seats = Object.values(report.seats);
 	const total = (family: 'mail' | 'wake'): number =>
@@ -31,7 +37,34 @@ function totalText(report: RetentionReport): string {
 	return [
 		`All teammates: ${total('mail')} messages and ${total('wake')} wake records would go.`,
 		`Protected list: ${report.protectedList}. Nothing was changed.`,
+		...(report.listed ? [listedText(report.listed)] : []),
 	].join('\n');
+}
+
+async function count(): Promise<void> {
+	const began = new Date();
+	console.log(
+		`The result is saved to ${retentionResultPath()}. Until the count has finished, what it has so far is in ${retentionProgressPath()}.\nCounting handled mail and finished wake records older than 7 days. This changes no mail and no record.\nA large store takes many minutes. Each teammate appears as soon as they are counted.`,
+	);
+	const result = await retentionResult(began);
+	const report = await runRetention(
+		'count',
+		{ stopped: () => false, pauseMs: 0 },
+		began.getTime(),
+		async (name, seat) => {
+			const text = seatText(name, seat);
+			console.log(text);
+			await result.add(text);
+		},
+	);
+	if (!report) return;
+	const totals = totalText(report);
+	console.log(totals);
+	console.log(
+		(await result.finish(totals))
+			? `Saved to ${retentionResultPath()}.`
+			: `Not saved: ${retentionResultPath()} could not be written.`,
+	);
 }
 
 /** Route before store initialization, so counting never rewrites startup instructions. */
@@ -40,18 +73,7 @@ export async function retentionRouted(args: string[]): Promise<boolean> {
 	operatorOnly();
 	const [, action, option, value] = args;
 	if (action === 'count' && args.length === 2) {
-		console.log(
-			'Counting handled mail and finished wake records older than 7 days. This changes nothing.\nA large store takes many minutes. Each teammate appears as soon as they are counted.',
-		);
-		const report = await runRetention(
-			'count',
-			{ stopped: () => false, pauseMs: 0 },
-			Date.now(),
-			(name, seat) => {
-				console.log(seatText(name, seat));
-			},
-		);
-		if (report) console.log(totalText(report));
+		await count();
 	} else if (
 		action === 'release' &&
 		option === '--protected-list' &&

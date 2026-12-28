@@ -20,6 +20,7 @@ import {
 } from './retired-mail.ts';
 
 const LIST_AGE_MS = 90 * 24 * 60 * 60 * 1000;
+const PROTECTED = 'protected';
 const MARKERS = ['read', 'confirmed', 'offset'];
 
 export interface MailRetentionOptions {
@@ -28,6 +29,8 @@ export interface MailRetentionOptions {
 	references: MailReferences;
 	needs: MailNeeds;
 	protectedIds: ReadonlySet<string>;
+	/** Filled with every listed message in this archive: true when the list is why it stays. */
+	listed: Map<string, boolean>;
 	/** Messages named by wake records that are staying. */
 	wakeMail: ReadonlySet<string>;
 }
@@ -41,7 +44,7 @@ export async function retainMail(
 	tally: RetentionTally,
 	options: MailRetentionOptions,
 ): Promise<void> {
-	const { now, apply, references, needs, protectedIds, wakeMail } = options;
+	const { now, apply, references, needs, protectedIds, listed, wakeMail } = options;
 	const root = mailboxPath(owner);
 	const names = (await plainNames(join(root, 'archive'))).filter((name) =>
 		messageFile.test(name),
@@ -53,6 +56,7 @@ export async function retainMail(
 	const retired = await retiredMail(root);
 	if (!retired) {
 		tally.keep('damaged list', names.length);
+		for (const name of names) noteListed(name.slice(0, -3), 'damaged list');
 		return;
 	}
 	const refresh = async (): Promise<void> => {
@@ -72,7 +76,7 @@ export async function retainMail(
 		if (!read || !Number.isFinite(Date.parse(read))) return 'no read marker';
 		if (await entryAt(join(root, 'delivery', 'pending-read', `${id}.json`)))
 			return 'read status pending';
-		if (protectedIds.has(id)) return 'protected';
+		if (protectedIds.has(id)) return PROTECTED;
 		if (needs.held.has(id)) return 'hold';
 		if (needs.context.has(id)) return 'reply chain';
 		if (wakeMail.has(id)) return 'wake record';
@@ -137,6 +141,7 @@ export async function retainMail(
 			reason = (await tally.allowed()) ? await remove(id).catch(() => UNDELETED) : 'stopped';
 		if (reason) {
 			tally.keep(reason);
+			noteListed(id, reason);
 			continue;
 		}
 		tally.remove();
@@ -149,6 +154,10 @@ export async function retainMail(
 			root,
 			({ at, id }) => now - Date.parse(at) <= LIST_AGE_MS || references.names(id),
 		);
+
+	function noteListed(id: string, reason: string): void {
+		if (protectedIds.has(id)) listed.set(id, reason === PROTECTED || listed.get(id) === true);
+	}
 
 	/** Finish messages whose file went before a stop. One still present is judged afresh above. */
 	async function finishEarlierRun(): Promise<void> {
