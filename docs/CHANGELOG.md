@@ -31,6 +31,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Fixed
 
+- After Telegram was turned off, a failure from before no longer stays in every teammate's wake
+  problems until the Team Window restarts.
 - A `.env` file in the folder where you run `summon` no longer reaches Summon or the programs started
   with `summon --slot run` and `summon --unowned`. Before, its values won over the program's own
   files, and a `SUMMON_HOME` in it chose another store. Variables set in your shell work as before,
