@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 
 import type { Provider } from './store.ts';
 
+import { bunScript } from './bun-launch.ts';
 import { executableCommand, requireExecutable, resolveExecutable } from './executable.ts';
 import { sessionStorageArguments } from './storage-launch.ts';
 import { storageRoot } from './store.ts';
@@ -18,7 +19,13 @@ export function terminalCommand(
 	claudeMailChannel = false,
 	newWindow = false,
 ): string[] | undefined {
-	const runner = [process.execPath, cliPath, '__session', slug, ...sessionStorageArguments()];
+	const runner = [
+		process.execPath,
+		...bunScript(cliPath),
+		'__session',
+		slug,
+		...sessionStorageArguments(),
+	];
 	if (claudeMailChannel) runner.push('--claude-mail-channel');
 	if (platform() === 'win32') {
 		const terminal = resolveExecutable('wt.exe');
@@ -59,6 +66,8 @@ export async function openTerminal(command: string[]): Promise<void> {
 	await assertNonElevated();
 	const child = Bun.spawn({
 		cmd: executableCommand(command),
+		// Without this, Bun hands on what it read from .env files, removed names included.
+		env: process.env,
 		stdin: 'ignore',
 		stdout: 'ignore',
 		stderr: 'ignore',

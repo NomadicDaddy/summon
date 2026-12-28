@@ -67,7 +67,7 @@ function harness() {
 			if (event.type === 'error') errors.push({ message: event.message, slug: event.slug });
 		},
 		(_file, args) => {
-			launches.push(args[2] ?? '');
+			launches.push(args[args.indexOf('__session') + 1] ?? '');
 			return pty;
 		},
 	);

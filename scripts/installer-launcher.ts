@@ -32,7 +32,7 @@ export function installerLauncher(build: string): string {
 		'if not defined SUMMON_BUN if exist "%LOCALAPPDATA%\\Microsoft\\WinGet\\Links\\bun.exe" set "SUMMON_BUN=%LOCALAPPDATA%\\Microsoft\\WinGet\\Links\\bun.exe"',
 		'if not defined SUMMON_BUN goto missing_bun',
 		'set "PATH=%~dp0;%PATH%"',
-		'"%SUMMON_BUN%" "%SUMMON_INSTALL_ROOT%\\app\\scripts\\installed-launch.ts" %*',
+		'"%SUMMON_BUN%" --no-env-file "%SUMMON_INSTALL_ROOT%\\app\\scripts\\installed-launch.ts" %*',
 		'set "SUMMON_EXIT=%errorlevel%"',
 		'if not "%SUMMON_EXIT%"=="0" goto launch_failed',
 		'exit /b 0',

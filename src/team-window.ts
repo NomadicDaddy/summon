@@ -67,6 +67,8 @@ export async function openTeam(): Promise<void> {
 				selectedTeamsBase() ?? standaloneBaseArgument,
 				receipt,
 			],
+			// Without this, Bun hands on what it read from .env files, removed names included.
+			env: process.env,
 			stdin: 'ignore',
 			detached: true,
 			stdout: output,

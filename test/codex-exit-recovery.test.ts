@@ -288,9 +288,9 @@ test('requested stop does not recover and concurrent unexpected exits retain sep
 		launches[2]?.exit(17);
 		await waitFor(() => launches.length === 5);
 		await waitFor(async () => (await pendingMessages('jeb')).length === 2);
-		expect(new Set(launches.slice(3).map((launch) => launch.args[2]))).toEqual(
-			new Set(['alpha', 'beta']),
-		);
+		expect(
+			new Set(launches.slice(3).map(({ args }) => args[args.indexOf('__session') + 1])),
+		).toEqual(new Set(['alpha', 'beta']));
 	} finally {
 		await team.shutdown();
 	}

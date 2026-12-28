@@ -6,6 +6,7 @@ import type { AgentRecord } from './store.ts';
 import { recordEnded, tidyActivityHistory } from './activity-history.ts';
 import { initializeActivity } from './agent-activity.ts';
 import { recordSeatBoardCapability } from './board-capability.ts';
+import { bunScript } from './bun-launch.ts';
 import { claudeEnvironment } from './claude-config.ts';
 import {
 	CLAUDE_CHANNEL_NOTICE,
@@ -83,7 +84,7 @@ function liveArgsFor(
 						mcpServers: {
 							'summon-mail': {
 								command: process.execPath,
-								args: [resolve(sourceDirectory, 'claude-mail-channel.ts')],
+								args: bunScript(resolve(sourceDirectory, 'claude-mail-channel.ts')),
 								env: {
 									SUMMON_HOME: resolve(storageRoot()),
 									SUMMON_TEAMS_HOME: process.env.SUMMON_TEAMS_HOME,

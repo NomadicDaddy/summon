@@ -43,7 +43,7 @@ function harness() {
 			}
 		},
 		(_file, args) => {
-			const slug = args[2] ?? '';
+			const slug = args[args.indexOf('__session') + 1] ?? '';
 			if (slug === 'alpha') throw new Error('Fixture launch failed');
 			launches.push(slug);
 			return {

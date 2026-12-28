@@ -12,6 +12,7 @@ import type { SessionStop, StopOutcome, StopReason, StopRoot } from './owned-ses
 import type { TeamAgent, TeamEvent, TeamSnapshot } from './types.ts';
 
 import { readActivity } from '../agent-activity.ts';
+import { bunScript } from '../bun-launch.ts';
 import { claudeConfigDirectory } from '../claude-config.ts';
 import { claudeDelivery } from '../claude-delivery.ts';
 import { isHibernated, setHibernation } from '../hibernation.ts';
@@ -232,7 +233,7 @@ export class Team {
 			const env = sessionStorageEnvironment(childEnvironment());
 			const launch = { nonce: randomUUID(), since: new Date().toISOString() };
 			const args = [
-				this.cli,
+				...bunScript(this.cli),
 				'__session',
 				slug,
 				...sessionStorageArguments(),

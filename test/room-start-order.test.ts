@@ -49,7 +49,7 @@ function harness(fail?: string) {
 			if (event.type === 'snapshot') snapshots.push(event);
 		},
 		(_file, args) => {
-			const slug = args[2] ?? '';
+			const slug = args[args.indexOf('__session') + 1] ?? '';
 			if (slug === fail) throw new Error('Fixture launch failed');
 			launches.push(slug);
 			return pty;

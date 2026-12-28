@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { readActivity } from './agent-activity.ts';
+import { noEnvFile } from './bun-launch.ts';
 import { observeLaunch, providerUp } from './launch-phase.ts';
 import { atomicWrite, errorCode, locked, optionalText } from './mail-files.ts';
 import { currentAgent } from './mail-identity.ts';
@@ -67,8 +68,8 @@ function shellSingleQuote(value: string): string {
 
 export function codexHookOverride(): string {
 	const cli = cliEntrypoint;
-	const command = `${shellSingleQuote(process.execPath)} ${shellSingleQuote(cli)} __mail-bind`;
-	const windowsScript = `& '${process.execPath.replaceAll("'", "''")}' '${cli.replaceAll("'", "''")}' __mail-bind; exit $LASTEXITCODE`;
+	const command = `${shellSingleQuote(process.execPath)} ${noEnvFile} ${shellSingleQuote(cli)} __mail-bind`;
+	const windowsScript = `& '${process.execPath.replaceAll("'", "''")}' ${noEnvFile} '${cli.replaceAll("'", "''")}' __mail-bind; exit $LASTEXITCODE`;
 	const commandWindows = `pwsh -NoProfile -NonInteractive -EncodedCommand ${Buffer.from(windowsScript, 'utf16le').toString('base64')}`;
 	const hook = `[{matcher="startup|resume|clear",hooks=[{type="command",command=${tomlBasic(command)},command_windows=${tomlBasic(commandWindows)}}]}]`;
 	return `hooks.SessionStart=${hook}`;

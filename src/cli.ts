@@ -1,4 +1,6 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S bun --no-env-file
+
+import './env-file-values.ts';
 
 import { resolve } from 'node:path';
 

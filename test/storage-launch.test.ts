@@ -77,7 +77,8 @@ for (const provider of ['claude', 'codex', 'grok', 'kilo'] as const) {
 					?.hooks[0];
 				expect(hook?.env.SUMMON_TEAMS_HOME).toBeUndefined();
 			}
-			expect(first?.args.slice(0, 7)).toEqual([
+			expect(first?.args.slice(0, 8)).toEqual([
+				'--no-env-file',
 				'cli.ts',
 				'__session',
 				'alpha',
@@ -92,7 +93,7 @@ for (const provider of ['claude', 'codex', 'grok', 'kilo'] as const) {
 			await team.start('alpha');
 			const second = captures[1];
 			expect(second?.options.env?.SUMMON_TEAMS_HOME).toBe(base);
-			expect(second?.args[6]).toBe(base);
+			expect(second?.args[second.args.indexOf('--teams-base') + 1]).toBe(base);
 			expect(second?.options.env?.SUMMON_HOME).toBe(fixture.records);
 			if (provider === 'grok') {
 				const hook = grokTurnHooks('alpha', 'launch', 'native').hooks.Notification[0]

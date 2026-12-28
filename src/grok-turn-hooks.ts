@@ -1,6 +1,7 @@
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { noEnvFile } from './bun-launch.ts';
 import { publishGrokHook } from './grok-hook-lease.ts';
 import { initializeGrokTurn } from './grok-turn-state.ts';
 import { sourceDirectory } from './runtime-paths.ts';
@@ -9,11 +10,11 @@ import { sessionStorageEnvironment } from './storage-launch.ts';
 export function grokTurnHooks(name: string, nonce: string, thread: string) {
 	const script = resolve(sourceDirectory, 'grok-turn-hook.ts');
 	const single = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
-	const windows = `& '${process.execPath.replaceAll("'", "''")}' '${script.replaceAll("'", "''")}'; exit $LASTEXITCODE`;
+	const windows = `& '${process.execPath.replaceAll("'", "''")}' ${noEnvFile} '${script.replaceAll("'", "''")}'; exit $LASTEXITCODE`;
 	const command =
 		process.platform === 'win32'
 			? `pwsh -NoProfile -NonInteractive -EncodedCommand ${Buffer.from(windows, 'utf16le').toString('base64')}`
-			: `${single(process.execPath)} ${single(script)}`;
+			: `${single(process.execPath)} ${noEnvFile} ${single(script)}`;
 	const env: Record<string, string> = {
 		...sessionStorageEnvironment({}),
 		SUMMON_AGENT: name,
