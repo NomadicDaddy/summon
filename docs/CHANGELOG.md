@@ -18,7 +18,7 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 ### Changed
 
 - The Team Window works less on the disk while the team is quiet: to ask whether a notice may go to a
-  teammate now, it no longer locks a file, unless that teammate rests or is just confirming rest.
+  teammate now, it usually no longer locks a file.
 
 ### Fixed
 
