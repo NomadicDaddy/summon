@@ -212,17 +212,21 @@ test('a session whose first turn runs or has ended is not stuck', async () => {
 	expect(ended?.stuckStart).toBeUndefined();
 });
 
-test('a status the teammate set itself wins over a stuck start', async () => {
-	const h = await started('claude');
-	h.ago(600);
-	const set = await fixture.run(['--status', 'busy', 'Reading'], 'alpha', {
-		SUMMON_NONCE: h.launch.nonce,
-	});
-	expect(set.code).toBe(0);
-	const row = await member(h.team);
-	expect(row).toMatchObject({ activity: 'busy', workingOn: 'Reading' });
-	expect(row?.stuckStart).toBeUndefined();
-});
+test.each(['busy', 'idle'])(
+	'a status of %s set by the teammate wins over a stuck start',
+	async (state) => {
+		const h = await started('claude');
+		h.ago(600);
+		expect((await member(h.team))?.stuckStart).toBe(true);
+		const set = await fixture.run(['--status', state, 'Reading'], 'alpha', {
+			SUMMON_NONCE: h.launch.nonce,
+		});
+		expect(set.code).toBe(0);
+		const row = await member(h.team);
+		expect(row).toMatchObject({ activity: state, workingOn: 'Reading' });
+		expect(row?.stuckStart).toBeUndefined();
+	},
+);
 
 test('unexpected exit retains the actual phase in the row and runtime fault journal', async () => {
 	const h = harness();
