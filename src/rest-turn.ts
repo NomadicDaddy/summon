@@ -21,5 +21,6 @@ export async function assertRestStopTurn(
 			`${slug}: rest stop refused; ${provider} turn is ${turn === 'busy' ? 'busy' : 'unknown or unreadable'}.`,
 		);
 	// Other providers' missing records retain the explicit-rest/activity checks. Codex
-	// permits this path only after the bound daemon thread explicitly reports loaded idle.
+	// permits this path only once its daemon reports the bound thread idle or that thread's own
+	// log ends with a finished turn of this launch.
 }

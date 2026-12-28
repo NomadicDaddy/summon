@@ -22,7 +22,8 @@ export async function idleTurnEvidence(provider: Provider, slug: string, nonce: 
 
 /**
  * Current-launch provider evidence, distinct from the teammate's self-reported activity.
- * Codex reads its bound thread's live daemon status, failing closed when unavailable.
+ * Codex reads its bound thread's live daemon status, or else a finished turn in that thread's log,
+ * and fails closed without either.
  * Other providers' missing records retain their existing policy unless the caller asks for
  * missing evidence to count as unknown; old launches never count.
  */

@@ -38,7 +38,7 @@ export async function nudgeRest(team: Team, name: string, now = Date.now()): Pro
 		if ((await optionalText(path)) === episode) return;
 		// A provider turn still running (a long tool call) means the agent isn't idle. Busy,
 		// unreadable or missing evidence is unknown, never idle by absence; for Codex that includes
-		// an unavailable daemon. The Codex read is a live daemon call and the rest tick runs every
+		// a log that doesn't end with a finished turn. The Codex read is a live daemon call and the rest tick runs every
 		// 2 s, so after busy or unknown the same episode isn't read again for a while.
 		const held = heldEvidence.get(name);
 		if (held?.episode === episode && now < held.until) return;

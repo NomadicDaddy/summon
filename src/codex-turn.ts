@@ -1,16 +1,9 @@
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 
-import { readActivity } from './agent-activity.ts';
+import { codexBinding, type OwnedCodexLaunch } from './codex-binding.ts';
+import { codexTurnFinished } from './codex-turn-log.ts';
 import { type CodexTurnPhase, readCodexThreadStatuses } from './codex-turn-rpc.ts';
-import { optionalText } from './mail-files.ts';
-import { ownMailbox } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
-import { sessionIdPattern } from './store.ts';
-
-interface OwnedCodexLaunch {
-	name: string;
-	nonce: string;
-}
 
 const rosterTtl = 15_000;
 const rosterCache = new Map<string, { phase: CodexTurnPhase; at: number }>();
@@ -20,18 +13,23 @@ function cacheKey(launch: OwnedCodexLaunch, thread: string): string {
 	return `${runtimePath(launch.name)}\0${launch.nonce}\0${thread}`;
 }
 
-/** The thread this exact launch is bound to, if it is still the current one. */
-export async function codexBinding(launch: OwnedCodexLaunch): Promise<string | undefined> {
-	ownMailbox(launch.name);
-	if (!/^[a-z0-9-]+$/i.test(launch.nonce)) return;
-	const activity = await readActivity(launch.name);
-	if (
-		activity?.nonce !== launch.nonce ||
-		(activity.launch && activity.launch.provider !== 'codex')
-	)
-		return;
-	const thread = await optionalText(join(runtimePath(launch.name), `${launch.nonce}.binding`));
-	return thread && sessionIdPattern.test(thread) ? thread : undefined;
+/**
+ * The daemon's word for each thread. Where it has none, the thread's own log can still show that the
+ * last turn has finished. It never makes a turn busy: one that broke off would hold notices for good.
+ */
+async function threadPhases(
+	launches: readonly { launch: OwnedCodexLaunch; thread: string | undefined }[],
+): Promise<Map<string, CodexTurnPhase>> {
+	const bound = launches.flatMap(({ launch, thread }) => (thread ? [{ launch, thread }] : []));
+	const phases = await readCodexThreadStatuses([...new Set(bound.map(({ thread }) => thread))]);
+	await Promise.all(
+		bound.map(async ({ launch, thread }) => {
+			if ((phases.get(thread) ?? 'unknown') !== 'unknown') return;
+			if (await codexTurnFinished(launch, thread).catch(() => false))
+				phases.set(thread, 'idle');
+		}),
+	);
+	return phases;
 }
 
 /** Batch only owned, current launch bindings; no title, transcript or other thread is selected. */
@@ -45,8 +43,7 @@ export async function codexTurns(
 			thread: await codexBinding(launch).catch(() => undefined),
 		})),
 	);
-	const threads = [...new Set(bound.flatMap(({ thread }) => (thread ? [thread] : [])))];
-	const observed = await readCodexThreadStatuses(threads);
+	const observed = await threadPhases(bound);
 	for (const { launch, thread } of bound) {
 		// A clear, relaunch or rebind during the read cannot lend its idle to the earlier launch.
 		if (thread && (await codexBinding(launch).catch(() => undefined)) === thread)
@@ -86,10 +83,7 @@ export async function codexRosterTurns(
 	rosterRefreshes.add(store);
 	// Do not await the daemon from the 2 s roster poll, including the first observation.
 	void (async () => {
-		const threads = [...new Set(stale.flatMap(({ thread }) => (thread ? [thread] : [])))];
-		const observed = await readCodexThreadStatuses(threads).catch(
-			() => new Map<string, CodexTurnPhase>(),
-		);
+		const observed = await threadPhases(stale).catch(() => new Map<string, CodexTurnPhase>());
 		for (const { launch, thread, key } of stale) {
 			if (
 				thread &&

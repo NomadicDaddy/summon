@@ -111,6 +111,15 @@ test('a long turn that is still writing, or a known busy turn, raises no alarm',
 		messages: [],
 	});
 	expect(await alarm({ turn: 'busy' })).toEqual({ faults: [], messages: [] });
+	// The file's time lags behind on Windows; the entry itself says that Codex just wrote.
+	const recent = (at: string) => [
+		...open(at),
+		JSON.stringify({
+			timestamp: new Date(Date.parse(at) + 10 * minute).toISOString(),
+			type: 'response_item',
+		}),
+	];
+	expect(await alarm({ lines: recent, quietMinutes: 90 })).toEqual({ faults: [], messages: [] });
 });
 
 test('a seat that says it is busy raises no alarm while its turn state is unknown', async () => {

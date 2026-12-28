@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 
-import { codexBinding } from './codex-turn.ts';
+import { codexBinding, codexBoundAt, type OwnedCodexLaunch } from './codex-binding.ts';
 import { codexSessionPath, transcriptTail } from './provider-model-info.ts';
 import { modelRecord } from './provider-model-snapshots.ts';
 
@@ -78,6 +78,39 @@ export function codexTurnLog(text: string, since: number, lastWriteAt: number): 
 	};
 }
 
+/** Enough for the last line; the log itself can be hundreds of megabytes. */
+const LAST_LINE_LIMIT = 256 * 1024;
+
+/**
+ * Whether the log's very last line says that a turn has finished, since this launch was bound to the
+ * thread. Codex writes nothing after it until the next turn. Anything else, a half-written line
+ * included, proves nothing. Read fresh each time, because a stop may rest on it.
+ */
+export async function codexTurnFinished(
+	launch: OwnedCodexLaunch,
+	thread: string,
+): Promise<boolean> {
+	const path = await codexSessionPath(homedir(), thread);
+	if (!path) return false;
+	const { text } = await transcriptTail(path, LAST_LINE_LIMIT);
+	if (!text.endsWith('\n')) return false;
+	const last = turnEvent(text.slice(text.lastIndexOf('\n', text.length - 2) + 1));
+	return last?.completed === true && last.at >= (await codexBoundAt(launch));
+}
+
+/** When the newest whole entry was written. On Windows the file's own time can be an hour behind it. */
+function lastEntryAt(text: string): number {
+	for (const line of text.split('\n').reverse()) {
+		try {
+			const at = Date.parse(String(modelRecord(JSON.parse(line) as unknown).timestamp));
+			if (Number.isFinite(at)) return at;
+		} catch {
+			// A partial last write is not an entry.
+		}
+	}
+	return 0;
+}
+
 const cache = new Map<string, { at: number; value: CodexTurnLog | undefined }>();
 
 /** The current launch's bound Codex session, with a short cache for the two-second roster poll. */
@@ -97,7 +130,7 @@ export async function currentCodexTurnLog(
 	let value: CodexTurnLog | undefined;
 	if (path) {
 		const { text, observedAt } = await transcriptTail(path);
-		value = codexTurnLog(text, started, Date.parse(observedAt));
+		value = codexTurnLog(text, started, Math.max(Date.parse(observedAt), lastEntryAt(text)));
 	}
 	if (cache.size > 64) cache.clear();
 	cache.set(key, { at: Date.now(), value });
