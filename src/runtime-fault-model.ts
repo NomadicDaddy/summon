@@ -35,17 +35,19 @@ export type RuntimeFaultRecord = z.infer<typeof runtimeFaultRecord>;
 const embeddedJson = /[{[]\s*\\*["'{[].*$/;
 /*
  * A credential's name with what is assigned to it. The name may be the end of a longer one, as in
- * botToken or client_secret. A quoted value ends at the same quote, or with the line if it was cut.
+ * botToken or client_secret. A quoted value ends at the same quote, or with the line if it was cut;
+ * any other value ends at the first space, comma or semicolon.
  */
 const assignedCredential =
-	/([\w-]{0,40}(?:password|passwd|secret|token|api[-_ ]?key|(?:access|private|secret)[-_ ]?key|authorization|cookie|credential))\\{0,31}["']?\s*[:=]\s*(?:(\\{0,31}["']).*?(?:(?<!\\)\2|$)|[^\s,;]+)/gi;
+	/([\w-]{0,40}(?:password|passwd|secret|token|api[-_ ]?key|(?:access|private|secret)[-_ ]?key|authorization|cookie|credential))\\{0,31}["']?\s*(?:=>|[:=]=?)\s*(?:(\\{0,31}["']).*?(?:(?<!\\)\2|$)|[^\s,;]+)/gi;
 /** Credentials recognizable without a name, with the shortest length each rule removes. */
 const bareCredentials = [
-	/\b(?:sk|gh[pousr]|github_pat)[-_][A-Za-z0-9_-]{8,}\b/g, // OpenAI and GitHub: 8 after the prefix.
+	/\b(?:sk|xai|gh[pousr]|github_pat)[-_][A-Za-z0-9_-]{8,}\b/g, // OpenAI, xAI, GitHub: 8 after the prefix.
 	/\b[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, // JWT: 10 in each part.
 	/(?<![A-Za-z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])/g, // AWS access-key ID: exactly 20.
 	/(?<![A-Za-z0-9])AIza[A-Za-z0-9_-]{30,}/g, // Google API key: 34; a whole one has 39.
 	/(?<!\d)\d{6,}(?::|%3A)[A-Za-z0-9_-]{30,}/gi, // Telegram bot token: 6 digits and 30 characters.
+	/(?<!\d)\d{6,}(?::|%3A)[A-Za-z0-9_-]{10,}$/gi, // The same, cut off at the end of the reason: 10.
 ];
 
 /** Diagnostics are reasons, not an error stack, input payload or credential store. */
@@ -67,6 +69,8 @@ export function runtimeFaultText(value: string): string {
 		.replace(/\b(?:Bearer|Basic)\s+\S+/gi, '[authorization omitted]')
 		.replace(assignedCredential, '$1=[redacted]')
 		.replace(/https?:\/\/[^\s"'<>]+/gi, '[URL omitted]')
+		// Any other address only if it names a user, as in postgres://user:password@host.
+		.replace(/[a-z][a-z0-9+.-]{0,30}:\/\/[^\s"'<>/]*@[^\s"'<>]+/gi, '[URL omitted]')
 		.replace(/"[^"\r\n]*"|'[^'\r\n]*'/g, '[quoted detail omitted]')
 		.trim();
 	for (const credential of bareCredentials) text = text.replace(credential, '[token omitted]');

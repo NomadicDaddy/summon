@@ -15,6 +15,7 @@ const bare = {
 	google: ['AIza', body(35)].join(''),
 	telegram: ['1234567890', body(35)].join(':'),
 	openai: ['sk', body(24)].join('-'),
+	xai: ['xai', body(24)].join('-'),
 	github: ['ghp', body(24)].join('_'),
 	jwt: [body(12), body(12), body(12)].join('.'),
 };
@@ -46,6 +47,14 @@ const leaking: Record<string, string> = {
 			[`${name}: in quotes`, `Setup failed: ${name}: "one ${SECRET} two", retrying.`],
 		]),
 	),
+	...Object.fromEntries(
+		['==', ':=', '=>'].map((sign) => [
+			`a value after ${sign}`,
+			`Setup failed: botToken ${sign} ${SECRET}, retrying.`,
+		]),
+	),
+	'a database address': `Unable to reach postgres://user:${SECRET}@db.invalid/main now.`,
+	'a Telegram token cut off with the reason': `Unable to reach /bot${bare.telegram.slice(0, -10)}`,
 	'an escaped quote in the value': `Setup failed: token="a\\"${SECRET}" retrying.`,
 	'a value whose quote was cut off': `Setup failed: botToken='one ${SECRET} two`,
 	'an object as code writes it': `Setup failed for { chatId: '456', botToken: '${SECRET}' }`,
@@ -60,7 +69,7 @@ const leaking: Record<string, string> = {
 	'encoded JSON that was cut off': `Setup failed for ${JSON.stringify(nested(1)).slice(0, -12)}`,
 	'an encoded list': `Setup failed for ${JSON.stringify(JSON.stringify(['a', SECRET]))}`,
 };
-const secrets = [SECRET, ...Object.values(bare).map((value) => value.slice(-10))];
+const secrets = [SECRET, ...Object.values(bare).map((value) => value.slice(-10)), body(20)];
 
 for (const [name, text] of Object.entries(leaking))
 	test(`a credential never stays in a reason: ${name}`, () => {
@@ -101,6 +110,7 @@ test('ordinary reasons stay as they are', () => {
 		'Lock busy after 5 attempts: poll.lock [EBUSY]',
 		'Commit e9b996f6999535ce0d546cd7c76c84e552728bf8 is not on main.',
 		'Slot C, run 123456:789 at 10:18:30 {pid 4711}',
+		'Loading file:///D:/work/index.html took 3 s, see mail to a@b.invalid.',
 		'AKIA and AIza are the first letters of two kinds of keys.',
 		'EPERM: operation not permitted, rename D:\\work\\a.json',
 		'Session 0190f3a2-7b1c-7def-8123-456789abcdef ended (code 1).',
