@@ -295,7 +295,7 @@ team's slot procedure. This version neither issues grants through `--slot` nor r
 for the existing grant workflow.
 
 Steward writes down whose turn comes after the present run with
-`summon --slot next <A|B|C> <name> [<name>...]`. A new order replaces the slot's old one, and no names
+`summon --slot next <A|B|C> [<name>...]`. A new order replaces the slot's old one, and no names
 clear it. It is a note for Pulse alone: it grants nothing, notifies nobody, and the other slot commands
 don't look at it. A name drops out once that teammate has taken the slot after the order was written; a
 teammate with two turns is named twice. After six hours Pulse no longer shows an order.
@@ -510,8 +510,8 @@ waiting.
 
 Beside Busy, Ready, Resting and Needs you stands how long that state has lasted, such as Busy 42 min.
 A new task doesn't start the time again, and the first minute shows none. The time comes from the Team
-activity history, read once when Pulse opens; when the history doesn't have the present state, no time
-shows until the state changes.
+activity history, read when Pulse opens and again when you come back to a hidden window; when the
+history doesn't have the present state, no time shows until the state changes.
 
 When someone posts in the Room, a dot travels along a solid line from the author to the Room. From
 there a dot goes on to everyone the post addresses, all at the same moment. A post that answers

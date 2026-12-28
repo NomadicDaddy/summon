@@ -27,7 +27,7 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - Pulse shows how long each teammate has been busy, ready, resting or waiting for you, such as "Busy 42
   min".
 - Pulse shows who comes next for a test slot, once Steward has written it down with
-  `summon --slot next <A|B|C> <name>...`, and the next scheduled job that runs once a day or less, with
+  `summon --slot next <A|B|C> [<name>...]`, and the next scheduled job that runs once a day or less, with
   its time.
 - Pulse has a line of the last hour at the bottom: how many posts and mails there were in each minute.
   Point at it for a minute's time and numbers.

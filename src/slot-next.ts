@@ -60,7 +60,7 @@ function waiting(order: z.infer<typeof orderSchema>, slot: LeaseState['slots'][S
 	const seats = [...order.seats];
 	const runs = [...(slot?.settlements ?? []).map(({ lease }) => lease), slot?.active];
 	for (const run of runs) {
-		if (!run || run.acquiredAt < order.at) continue;
+		if (!run || run.acquiredAt <= order.at) continue;
 		const turn = seats.indexOf(run.owner.seat);
 		if (turn >= 0) seats.splice(turn, 1);
 	}
