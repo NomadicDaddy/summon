@@ -146,6 +146,30 @@ export async function locked<T>(
 	}
 }
 
+/**
+ * What `read` finds while nobody holds the lock at `path`, so that a caller with nothing to do need
+ * not take it: one lock costs about a hundred file operations in a full folder. Undefined when it is
+ * held before or after the read, or when the read fails; the caller then goes on under the lock as
+ * if it had not looked. Never write on the strength of a look: take the lock and look again.
+ */
+export async function lookUnlocked<T>(
+	path: string,
+	read: () => Promise<T>,
+): Promise<{ value: T } | undefined> {
+	const held = async (): Promise<boolean> =>
+		lstat(path).then(
+			() => true,
+			(error: unknown) => !missing(error),
+		);
+	if (await held()) return undefined;
+	try {
+		const value = await read();
+		return (await held()) ? undefined : { value };
+	} catch {
+		return undefined;
+	}
+}
+
 async function recoverLock(path: string): Promise<void> {
 	const text = await lockFileOperation(() => optionalText(path));
 	if (text === undefined) return;

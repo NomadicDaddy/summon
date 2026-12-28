@@ -7,7 +7,7 @@ import type { WakeSend } from './wake-part.ts';
 import { readActivity } from './agent-activity.ts';
 import { headDownView, readHeadDown } from './head-down-model.ts';
 import { isHibernated } from './hibernation.ts';
-import { atomicWrite, locked, missing, optionalText } from './mail-files.ts';
+import { atomicWrite, locked, lookUnlocked, missing, optionalText } from './mail-files.ts';
 import { runtimePath } from './mail-session.ts';
 import { assertNotificationOpen, NotificationNotSentError } from './notification-delivery.ts';
 import { operatorViewing } from './operator-view.ts';
@@ -50,6 +50,12 @@ export async function deliverHeadDownResponse(
 ): Promise<boolean> {
 	if (!/^[a-z0-9-]+$/i.test(nonce)) throw new Error('Invalid launch nonce.');
 	const path = join(runtimePath(name), `${nonce}.head-down-response`);
+	// No answer is owed to most seats, most of the time.
+	const owed = await lookUnlocked(`${path}.lock`, async () => {
+		const state = await decision(name, nonce);
+		return !!state && (await optionalText(path)) !== `${state.id}:${state.phase}`;
+	});
+	if (owed?.value === false) return false;
 	return locked(`${path}.lock`, async () => {
 		const state = await decision(name, nonce);
 		if (!state) return false;

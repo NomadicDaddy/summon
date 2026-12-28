@@ -67,19 +67,37 @@ export async function latestWakeDecision(name: string, nonce: string) {
 	return value?.nonce === nonce ? value.records.at(-1) : undefined;
 }
 
-/** Consecutive identical decisions share one row; the last check time is still persisted. */
-export async function saveWakeDecision(name: string, nonce: string, check: WakeDecision) {
+/** How old the saved time of an unchanged decision may get before it is renewed. */
+const RENEW_MS = 60_000;
+/** Identical checks since the last save, by file, so that the row's count stays right. */
+const unsaved = new Map<string, number>();
+
+/**
+ * Consecutive identical decisions share one row. Its time and count are saved at most once a minute,
+ * because a receiver decides the same thing again at every change around its seat.
+ */
+export async function saveWakeDecision(
+	name: string,
+	nonce: string,
+	check: WakeDecision,
+	now = Date.now(),
+) {
+	const path = file(name);
 	try {
 		const normalized = decision.parse(check);
 		const previous = await read(name);
 		const records = previous?.nonce === nonce ? previous.records : [];
 		const last = records.at(-1);
-		const now = Date.now();
 		if (last && JSON.stringify(last.check) === JSON.stringify(normalized)) {
+			const checks = (unsaved.get(path) ?? 0) + 1;
+			unsaved.set(path, checks);
+			// A clock set back must not keep the old time for good.
+			if (now >= last.lastAt && now - last.lastAt < RENEW_MS) return;
 			last.lastAt = now;
-			last.count++;
+			last.count += checks;
 		} else records.push({ check: normalized, firstAt: now, lastAt: now, count: 1 });
-		await atomicWrite(file(name), JSON.stringify({ nonce, records: records.slice(-32) }));
+		unsaved.delete(path);
+		await atomicWrite(path, JSON.stringify({ nonce, records: records.slice(-32) }));
 	} catch {
 		await retainWakeError(
 			name,

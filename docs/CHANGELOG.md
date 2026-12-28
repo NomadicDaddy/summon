@@ -56,8 +56,11 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - `summon --checkpoint`, `--current-requests` and `--work` are faster when most of the inbox has been read.
   They open only the unread messages; before, they opened every message each time. A damaged message that has already
   been read is reported only by `summon --mail receive --pending`.
-- The Team Window works less on the disk while the team is quiet: to ask whether a notice may go to a
-  teammate now, it usually no longer locks a file.
+- The Team Window works less on the disk. Each time something changes for a teammate, it checks what might
+  have to be delivered to them. For that it locked several files and wrote one, also when there was nothing
+  to do. Now it looks first, and locks a file only when there's something to send or to save, or when the
+  look can't settle it. The record of its latest decision is renewed at most once a minute while the decision
+  stays the same.
 
 ### Fixed
 

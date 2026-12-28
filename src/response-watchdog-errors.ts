@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 import { readActivity } from './agent-activity.ts';
-import { atomicWrite, locked, optionalText } from './mail-files.ts';
+import { atomicWrite, locked, lookUnlocked, optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
 
@@ -73,7 +73,13 @@ export async function retainResponseFailure(name: string): Promise<boolean> {
 /** Only a successful watchdog evaluation recovers the current diagnostic episode. */
 export async function recoverResponseFailure(name: string): Promise<void> {
 	ownMailbox(name);
-	await locked(`${indexPath(name)}.lock`, async () => {
+	const lock = `${indexPath(name)}.lock`;
+	const open = await lookUnlocked(lock, async () => {
+		const latest = await responseFailure(name);
+		return !!latest && !latest.recoveredAt;
+	});
+	if (open?.value === false) return;
+	await locked(lock, async () => {
 		const previous = await responseFailure(name);
 		if (!previous || previous.recoveredAt) return;
 		await atomicWrite(

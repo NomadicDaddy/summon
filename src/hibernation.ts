@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { recordHibernation } from './activity-history.ts';
 import { readActivity } from './agent-activity.ts';
-import { atomicWrite, locked, missing, optionalText } from './mail-files.ts';
+import { atomicWrite, locked, lookUnlocked, missing, optionalText } from './mail-files.ts';
 import { operatorOnly } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
 import { assertNotificationOpen, NotificationNotSentError } from './notification-delivery.ts';
@@ -110,6 +110,19 @@ async function restoreControl(path: string, previous: string | undefined): Promi
 		});
 }
 
+/** Whether the seat is hibernated, when its last control was settled; undefined while one is owed. */
+async function settledControl(
+	name: string,
+	path: string,
+	lastPath: string,
+): Promise<boolean | undefined> {
+	const state = (await loadAgent(name))?.hibernation;
+	if (!state) return false;
+	if ((await optionalText(path)) !== state.revision) return undefined;
+	const last = await optionalText(lastPath);
+	return last === 'active' || last === 'inactive' ? state.active : undefined;
+}
+
 /** Retain uncertain attempts; restore the prior marker only for definite pre-send failures. */
 export async function deliverHibernationControl(
 	name: string,
@@ -119,7 +132,10 @@ export async function deliverHibernationControl(
 	if (!/^[a-z0-9-]+$/i.test(nonce)) throw new Error('Invalid launch nonce.');
 	const path = join(runtimePath(name), `${nonce}.hibernation-control`);
 	const lastPath = join(runtimePath(name), 'hibernation-last-control');
-	return locked(join(runtimePath(name), 'hibernation-control.lock'), async () => {
+	const lock = join(runtimePath(name), 'hibernation-control.lock');
+	const settled = await lookUnlocked(lock, () => settledControl(name, path, lastPath));
+	if (settled?.value !== undefined) return settled.value;
+	return locked(lock, async () => {
 		const state = (await loadAgent(name))?.hibernation;
 		if (!state) return false;
 		const previous = await optionalText(path);

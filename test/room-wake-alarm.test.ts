@@ -192,12 +192,13 @@ test('the same Window episode updates as covering delivery and checkpoint eviden
 	const decision = { stage: 'delivery', result: 'no eligible input' };
 	await saveWakeDecision('alpha', nonce, decision);
 	await scan(load, overdue);
-	const lastDecision = await latestWakeDecision('alpha', nonce);
-	await Bun.sleep(5);
-	await saveWakeDecision('alpha', nonce, decision);
-	expect((await latestWakeDecision('alpha', nonce))?.lastAt).toBeGreaterThan(
-		lastDecision?.lastAt ?? 0,
-	);
+	// The same decision renews its time once a minute, and its count holds every check.
+	const saved = await latestWakeDecision('alpha', nonce);
+	const at = (seconds: number) => (saved?.lastAt ?? 0) + seconds * 1000;
+	for (const seconds of [1, 59]) await saveWakeDecision('alpha', nonce, decision, at(seconds));
+	expect(await latestWakeDecision('alpha', nonce)).toEqual(saved);
+	await saveWakeDecision('alpha', nonce, decision, at(60));
+	expect(await latestWakeDecision('alpha', nonce)).toMatchObject({ lastAt: at(60), count: 4 });
 	expect(shown.at(-1)).toContain('Check whether their window is responding.');
 	const mail = await sendMessage('beta', 'alpha', 'Unrelated mail.');
 	await submit(room(previous.id));

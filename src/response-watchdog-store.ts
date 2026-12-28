@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { WakeTarget } from './wake-part.ts';
 
 import { checkpointHash } from './checkpoint-package-model.ts';
-import { atomicWrite, locked, optionalText } from './mail-files.ts';
+import { atomicWrite, locked, lookUnlocked, optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
 import { createResponseClock } from './response-watchdog-clock.ts';
@@ -83,7 +83,11 @@ export async function updateResponseState(
 	}>,
 ): Promise<void> {
 	ownMailbox(name);
-	await locked(`${path(name)}.lock`, async () => {
+	// One update has one time: the clock notices a jump only once, so asking it again under the lock
+	// would lose a reset that the look has seen. Another writer's newer state asks anew.
+	let timed: { since: number | undefined; now: number; reset: boolean } | undefined;
+	/** The state to save, or undefined when nothing but the time has changed. */
+	const assess = async (): Promise<string | undefined> => {
 		let saved: ResponseState | undefined;
 		let invalid = false;
 		try {
@@ -100,7 +104,9 @@ export async function updateResponseState(
 			if (clocks.size >= 256) clocks.clear();
 			clocks.set(key, clock);
 		}
-		const time = clock(previous?.episode.updatedAt);
+		const since = previous?.episode.updatedAt;
+		if (!timed || timed.since !== since) timed = { since, ...clock(since) };
+		const time = timed;
 		const observation = await observe(previous);
 		const episode = reconcileResponseEpisode(previous?.episode, {
 			owner: name,
@@ -142,8 +148,15 @@ export async function updateResponseState(
 			checkpointHash({ ...saved, episode: { ...saved.episode, updatedAt: 0 } }) ===
 				checkpointHash({ ...value, episode: { ...episode, updatedAt: 0 } })
 		)
-			return;
-		await atomicWrite(path(name), raw);
+			return undefined;
+		return raw;
+	};
+	const lock = `${path(name)}.lock`;
+	const looked = await lookUnlocked(lock, assess);
+	if (looked && looked.value === undefined) return;
+	await locked(lock, async () => {
+		const raw = await assess();
+		if (raw !== undefined) await atomicWrite(path(name), raw);
 	});
 }
 

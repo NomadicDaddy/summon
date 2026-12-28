@@ -3,7 +3,7 @@ import type { WakeTarget } from './wake-part.ts';
 
 import { parseCheckpointState } from './checkpoint-package-model.ts';
 import { checkpointStatePath } from './checkpoint-package-store.ts';
-import { locked, optionalText } from './mail-files.ts';
+import { locked, lookUnlocked, optionalText } from './mail-files.ts';
 import { activeWakeReadBoundary } from './wake-read-boundary.ts';
 
 function contains(packet: CheckpointPackage, target: WakeTarget): boolean {
@@ -30,12 +30,15 @@ function contains(packet: CheckpointPackage, target: WakeTarget): boolean {
 }
 
 export async function responsePackageProgress(name: string) {
-	return locked(`${checkpointStatePath(name)}.lock`, async () => {
+	const lock = `${checkpointStatePath(name)}.lock`;
+	const read = async () => {
 		const packet = await activeWakeReadBoundary(name, 0);
 		const state = parseCheckpointState(await optionalText(checkpointStatePath(name)));
 		return (target: WakeTarget) =>
 			packet && state.current?.id === packet.id && contains(packet, target)
 				? { packageId: packet.id, page: state.current.page }
 				: undefined;
-	});
+	};
+	// The package and its position belong together, so a checkpoint in progress is waited for.
+	return (await lookUnlocked(lock, read))?.value ?? locked(lock, read);
 }

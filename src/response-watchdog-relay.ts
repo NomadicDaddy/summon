@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { claudeTurn } from './claude-turn-state.ts';
 import { communicationState } from './communication-state.ts';
 import { codexRoomRecovery } from './local-room-live.ts';
-import { atomicWrite, locked, optionalText } from './mail-files.ts';
+import { atomicWrite, locked, lookUnlocked, optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
 import { messageWasPublished, sendMessage, WATCHDOG_MAIL } from './mailbox.ts';
@@ -145,6 +145,11 @@ export async function relayResponseWatchdog(
 		runtimePath(name),
 		conflict ? 'response-watchdog-rest-conflict-relay.json' : 'response-watchdog-relay.json',
 	);
+	// No alert is out and none is due: nothing to send, settle or save.
+	if (!conflict && observed.phase !== 'attention') {
+		const relayed = await lookUnlocked(`${path}.lock`, () => optionalText(path));
+		if (relayed && (relayed.value === undefined || relayed.value === 'null')) return;
+	}
 	await locked(`${path}.lock`, async () => {
 		const current = await responseStatus(name, nonce);
 		if (!current || (current.suspended && !conflict) || legacyConflict(current) !== conflict)
