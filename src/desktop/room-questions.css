@@ -62,6 +62,14 @@
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
+/*
+ * A question that was taken back asks for nothing, so it has none of the gold: an ordinary post
+ * whose heading says what became of it (Jimmy #123545). An answered one keeps its gold ground.
+ */
+.room-question-closed h3 {
+	margin: 0 0 8px;
+	font-size: 14px;
+}
 .room-question.answered {
 	border-color: var(--sage-line);
 }

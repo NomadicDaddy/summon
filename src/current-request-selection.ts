@@ -3,7 +3,7 @@ import type { LocalEvent } from './local-room.ts';
 import type { RoomEvent } from './telegram-room.ts';
 
 import { addressableText } from './room-address.ts';
-import { answerRecipient } from './room-question.ts';
+import { answerRecipient, closedQuestions, withClosed } from './room-question.ts';
 import { addressedTo } from './room-wake.ts';
 
 function addressed(
@@ -39,6 +39,7 @@ export function currentRoomInputs(
 	);
 	const seen = new Set<number>();
 	const inputs: CheckpointInput[] = [];
+	const closed = closedQuestions(history);
 	for (const request of selected.toReversed()) {
 		let event: LocalEvent | undefined = request;
 		while (!seen.has(event.id)) {
@@ -48,7 +49,7 @@ export function currentRoomInputs(
 				id: String(event.id),
 				forMe: event.id === request.id,
 				presentation: 'exact',
-				value: event,
+				value: withClosed(event, closed),
 			});
 			if (event.replyTo === null) break;
 			event = history[event.replyTo - 1];

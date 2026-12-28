@@ -1,4 +1,5 @@
 import { cachedLocalEvents, type LocalEvent, localPage } from './local-room.ts';
+import { closedQuestions, withClosed } from './room-question.ts';
 
 const CATCH_UP_THRESHOLD = 100;
 const RECENT_EXACT = 20;
@@ -26,6 +27,7 @@ function protectedThreads(history: readonly LocalEvent[], name: string): Set<num
 			event.image ||
 			event.question ||
 			event.answer ||
+			event.closing ||
 			event.id > history.length - RECENT_EXACT ||
 			event.text.includes('@') ||
 			event.text.toLowerCase().includes(name.toLowerCase()) ||
@@ -49,8 +51,9 @@ export function checkpointRoomEvents(
 		throw new Error('Invalid catch-up cursor.');
 	const exact = protectedThreads(history, name);
 	const catchUp = history.length - after >= CATCH_UP_THRESHOLD;
+	const closed = closedQuestions(history);
 	return history.slice(after).map((original) => {
-		let event: CatchUpEvent = original;
+		let event: CatchUpEvent = withClosed(original, closed);
 		if (!exact.has(original.id)) {
 			if (original.sender.kind === 'agent' && original.sender.id === name)
 				event = { ...original, text: '', ownBodyOmitted: true };

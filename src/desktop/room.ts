@@ -14,6 +14,7 @@ import { setupRoomHistory } from './room-history-place.ts';
 import { renderRoomLinks, roomLinkOpeners } from './room-links.ts';
 import { roomMessageAppender } from './room-message.ts';
 import { roomFoldRecipients, roomNames } from './room-names.ts';
+import { markDecided } from './room-questions.ts';
 import { setupRoomReadPlace } from './room-read-place.ts';
 import { linkReferences, setupRoomReferences } from './room-references.ts';
 import { setupRoomReplyLists } from './room-reply-lists.ts';
@@ -100,9 +101,14 @@ export function setupRoom(): (snapshot: TeamSnapshot) => void {
 	let initialized = false;
 	let pending = false;
 	let replyTo: number | null = null;
-	const replyLists = setupRoomReplyLists(messages, report, () => {
-		if (!history.isBrowsing()) keepFollowing();
-	});
+	const replyLists = setupRoomReplyLists(
+		messages,
+		report,
+		() => {
+			if (!history.isBrowsing()) keepFollowing();
+		},
+		(item, decision) => markDecided(item, decision, renderText),
+	);
 	const selectReply = (id: number | null): void => {
 		replyTo = id;
 		get('room-reply').hidden = id === null;

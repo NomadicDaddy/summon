@@ -1,12 +1,16 @@
 import type { LocalEvent } from './local-room.ts';
 
 import { cachedLocalEvents } from './local-room.ts';
+import { decidedQuestion } from './room-question.ts';
 import { isRoomReaction } from './room-reaction-kind.ts';
 
-export type RoomReply = Pick<LocalEvent, 'id' | 'sender'>;
+export interface RoomReply extends Pick<LocalEvent, 'id' | 'sender'> {
+	/** The whole reply when it answers a question or takes it back: the question's card shows it. */
+	decision?: LocalEvent;
+}
 export type RoomReplies = Record<number, RoomReply[]>;
 
-/** The Room renders at most 300 parents. Return metadata only, in history order. */
+/** The Room renders at most 300 parents. Return metadata, and a question's decision, in history order. */
 export async function localRoomReplies(
 	value: unknown,
 	readEvents = cachedLocalEvents,
@@ -24,7 +28,11 @@ export async function localRoomReplies(
 	for (const event of await readEvents()) {
 		if (event.replyTo === null || !parents.has(event.replyTo) || isRoomReaction(event))
 			continue;
-		(replies[event.replyTo] ??= []).push({ id: event.id, sender: event.sender });
+		(replies[event.replyTo] ??= []).push({
+			id: event.id,
+			sender: event.sender,
+			...(decidedQuestion(event) === undefined ? {} : { decision: event }),
+		});
 	}
 	return replies;
 }

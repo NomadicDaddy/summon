@@ -2,11 +2,13 @@ import type { LocalEvent } from '../local-room.ts';
 
 import { faultText, reportFault } from './fault-report.ts';
 import { readableError } from './ipc-error.ts';
+import { type Decorate, markClosed } from './room-question-closed.ts';
 
-export function renderRoomQuestion(item: HTMLElement, event: LocalEvent): void {
-	if (event.answer) {
-		const card = document.getElementById(`room-message-${event.answer.questionId}`);
-		if (card) markAnswered(card, event);
+export function renderRoomQuestion(item: HTMLElement, event: LocalEvent, decorate: Decorate): void {
+	const decided = event.answer ?? event.closing;
+	if (decided) {
+		const card = document.getElementById(`room-message-${decided.questionId}`);
+		if (card) markDecided(card, event, decorate);
 	}
 	if (!event.question) return;
 	// Both are gold because both are ACTIONABLE, but they are not the same weight and the colour now
@@ -32,6 +34,12 @@ export function renderRoomQuestion(item: HTMLElement, event: LocalEvent): void {
 		try {
 			markAnswered(item, await window.team.roomAnswer(event.id, choice, text));
 		} catch (cause: unknown) {
+			// Taken back while the buttons still stood: say so, and never switch them on again.
+			const decision = await savedDecision(event.id).catch(() => undefined);
+			if (decision?.closing) {
+				markClosed(item, decision, decision.closing, decorate, true);
+				return;
+			}
 			status.textContent = readableError(cause);
 			reportFault({ level: 'error', source: 'room.answer', text: faultText(cause) });
 			controls.disabled = false;
@@ -69,19 +77,19 @@ export function renderRoomQuestion(item: HTMLElement, event: LocalEvent): void {
 	item.insertBefore(status, anchor);
 }
 
-/** The answer a question already has, for a card drawn outside the Room's own list. */
-export async function savedAnswer(questionId: number): Promise<LocalEvent | undefined> {
+/** What decided a question, for a card drawn outside the Room's own list. */
+export async function savedDecision(questionId: number): Promise<LocalEvent | undefined> {
 	const replies = (await window.team.roomReplies([questionId]))[questionId] ?? [];
-	for (const { id, sender } of replies) {
-		if (sender.kind !== 'user') continue;
-		const { events } = await window.team.roomRead(id - 1);
-		const answer = events.find((event) => event.answer?.questionId === questionId);
-		if (answer) return answer;
-	}
-	return undefined;
+	return replies.find(({ decision }) => decision)?.decision;
 }
 
-export function markAnswered(card: HTMLElement, answer: LocalEvent): void {
+/** Show on a question's card that it was answered or taken back. */
+export function markDecided(card: HTMLElement, decision: LocalEvent, decorate: Decorate): void {
+	if (decision.closing) markClosed(card, decision, decision.closing, decorate);
+	else markAnswered(card, decision);
+}
+
+function markAnswered(card: HTMLElement, answer: LocalEvent): void {
 	const controls = card.querySelector<HTMLFieldSetElement>('.room-question-controls');
 	if (controls) controls.disabled = true;
 	const status = card.querySelector('.room-question-status');

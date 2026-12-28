@@ -79,7 +79,7 @@ export function roomMessageAppender(controls: RoomMessageControls) {
 		markBookmark(item, event);
 		appendRoomActions(item, event, error, refresh);
 		if (event.image) appendRoomImage(item, event.image, keepFollowing);
-		renderRoomQuestion(item, event);
+		renderRoomQuestion(item, event, renderText);
 		foldIfForOthers(item, event, recipients);
 		drawn.set(item, event);
 		if (before) messages.insertBefore(item, before);

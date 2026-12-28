@@ -2,12 +2,18 @@ import { ackLocalRoom, localAgent, readLocalRoom, sendLocal } from './local-room
 import { messageBodyArgs } from './message-body-file.ts';
 import { roomCursor } from './room-cursor.ts';
 import { askRoom } from './room-question-access.ts';
+import { closeRoomQuestion } from './room-question-closing.ts';
 import { sendRoomReply, telegramCommand } from './telegram.ts';
 import { reconcileReadWakeOutcomes } from './wake-delivery-store.ts';
 
 const usage =
-	'Usage: summon --room read [cursor] | ack <cursor> | send [--to-user] <text> | reply [--to-user] <id> <text>';
+	'Usage: summon --room read [cursor] | ack <cursor> | send [--to-user] <text> | reply [--to-user] <id> <text> | withdraw|settled <question-id> <why> [--replaced-by <post-id>]';
 export async function localRoomCommand(args: string[]): Promise<void> {
+	// The operator may take a question back too, so these two come before the agent check.
+	if (args[0] === 'withdraw' || args[0] === 'settled') {
+		console.log(JSON.stringify(await closeRoomQuestion(args)));
+		return;
+	}
 	const name = await localAgent();
 	if (args[0] === 'send' || args[0] === 'reply')
 		args = await messageBodyArgs(

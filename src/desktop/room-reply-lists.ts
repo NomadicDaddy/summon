@@ -1,4 +1,5 @@
 import type { RoomReply } from '../local-room-replies.ts';
+import type { LocalEvent } from '../local-room.ts';
 import type { JumpRequest } from './room-history-place.ts';
 
 import { readableError } from './ipc-error.ts';
@@ -15,6 +16,7 @@ export function setupRoomReplyLists(
 	messages: HTMLElement,
 	report: (message: string) => void,
 	afterRender: () => void,
+	decided: (item: HTMLElement, decision: LocalEvent) => void,
 ): RoomReplyLists {
 	let team: string | undefined;
 	let generation = 0;
@@ -83,6 +85,8 @@ export function setupRoomReplyLists(
 		const signature = JSON.stringify(replies);
 		if (rendered.get(item) === signature) return false;
 		rendered.set(item, signature);
+		const decision = replies.find((reply) => reply.decision)?.decision;
+		if (decision) decided(item, decision);
 		const existing = item.querySelector<HTMLElement>(':scope > .room-reply-list');
 		if (replies.length === 0) {
 			existing?.remove();

@@ -11,7 +11,8 @@ type CommunicationOperation =
 	| 'save the Diary entry'
 	| 'send the mail message'
 	| 'send the Room post'
-	| 'send the Telegram message';
+	| 'send the Telegram message'
+	| 'withdraw the Room question';
 
 function refreshReason(error: unknown): string {
 	if (error instanceof TelegramRequestError) return error.reason;

@@ -1,12 +1,18 @@
 import { communicationSend } from './communication-gate.ts';
 import { communicationState, setCommunicationPause } from './communication-state.ts';
 import { humanHibernationCommand } from './hibernation.ts';
-import { appendLocalCommunication, appendLocalEvent, localPage } from './local-room.ts';
+import {
+	appendLocalCommunication,
+	appendLocalEvent,
+	cachedLocalEvents,
+	localPage,
+} from './local-room.ts';
 import { atomicWrite, locked, optionalText } from './mail-files.ts';
 import { currentAgent, operatorOnly } from './mail-identity.ts';
 import { compactLocalPage } from './room-catch-up.ts';
 import { localCursorPath, roomCursor } from './room-cursor.ts';
 import { roomImagePath } from './room-image.ts';
+import { closedQuestions, withClosed } from './room-question.ts';
 import { loadAgent } from './store.ts';
 import { readTeamStartup } from './team-startup.ts';
 
@@ -20,12 +26,13 @@ export async function readLocalRoom(after?: string, compact = false) {
 	const name = await localAgent();
 	const cursor = roomCursor(after ?? (await optionalText(localCursorPath(name))) ?? '0');
 	const page = compact ? await compactLocalPage(cursor, name) : await localPage(cursor);
+	const closed = closedQuestions(await cachedLocalEvents());
 	return {
 		lastTeamWindowStartedAt: await readTeamStartup(),
 		paused: (await communicationState()).paused,
 		...page,
 		events: page.events.map((event) => ({
-			...event,
+			...withClosed(event, closed),
 			...(event.image ? { imagePath: roomImagePath(event.image) } : {}),
 		})),
 	};

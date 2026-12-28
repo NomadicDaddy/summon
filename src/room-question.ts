@@ -11,6 +11,53 @@ export interface RoomAnswer {
 	questionId: number;
 	choice: number | null;
 }
+/** Takes a question back. The post that carries it is a reply to the question, and says why. */
+export interface RoomClosing {
+	questionId: number;
+	kind: 'withdrawn' | 'settled';
+	/** The post that stands in for the question now. */
+	replacedBy?: number;
+}
+
+/** The question an event answers or takes back. */
+export const decidedQuestion = (
+	event: Pick<Partial<LocalEvent>, 'answer' | 'closing'> | null | undefined,
+): number | undefined => event?.answer?.questionId ?? event?.closing?.questionId;
+
+/** What a reader of a question needs to see when it has been taken back. */
+export interface ClosedQuestion {
+	kind: RoomClosing['kind'];
+	by: string;
+	at: string;
+	post: number;
+	replacedBy?: number;
+}
+
+/** The questions taken back in these events, by the question's id. */
+export function closedQuestions(events: readonly LocalEvent[]): Map<number, ClosedQuestion> {
+	const closed = new Map<number, ClosedQuestion>();
+	for (const { at, closing, id, sender } of events) {
+		if (!closing) continue;
+		const { kind, questionId, replacedBy } = closing;
+		closed.set(questionId, {
+			kind,
+			by: sender.id,
+			at,
+			post: id,
+			...(replacedBy === undefined ? {} : { replacedBy }),
+		});
+	}
+	return closed;
+}
+
+/** The event as it is, or a question marked as taken back. */
+export function withClosed<T extends { id: number }>(
+	event: T,
+	closed: ReadonlyMap<number, ClosedQuestion>,
+): T & { closed?: ClosedQuestion } {
+	const found = closed.get(event.id);
+	return found ? { ...event, closed: found } : event;
+}
 
 /** The validated human answer addresses the author of the original question. */
 export function answerRecipient(
@@ -44,6 +91,24 @@ function validQuestion(value: unknown): value is RoomQuestion {
 	);
 }
 
+function validClosing(event: Partial<LocalEvent>, previous: readonly LocalEvent[]): boolean {
+	const closing = event.closing as Partial<RoomClosing> | null | undefined;
+	if (!closing || typeof closing !== 'object') return false;
+	const { kind, questionId, replacedBy } = closing;
+	return (
+		(kind === 'withdrawn' || kind === 'settled') &&
+		(event.sender?.kind === 'agent' || event.sender?.kind === 'user') &&
+		event.question === undefined &&
+		event.answer === undefined &&
+		Number.isSafeInteger(questionId) &&
+		questionId === event.replyTo &&
+		Boolean(event.text?.trim()) &&
+		(replacedBy === undefined ||
+			(Number.isSafeInteger(replacedBy) && replacedBy > 0 && replacedBy !== questionId)) &&
+		previous.some((item) => item.id === questionId && item.question !== undefined)
+	);
+}
+
 export function validQuestionEvent(
 	event: Partial<LocalEvent>,
 	previous: readonly LocalEvent[],
@@ -55,6 +120,7 @@ export function validQuestionEvent(
 			event.answer !== undefined)
 	)
 		return false;
+	if (event.closing !== undefined) return validClosing(event, previous);
 	if (event.answer === undefined) return true;
 	const a = event.answer as RoomAnswer | null;
 	if (

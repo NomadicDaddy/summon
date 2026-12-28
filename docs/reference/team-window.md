@@ -137,6 +137,15 @@ and a freeform answer. `--no-freeform` restricts questions to the supplied choic
 Human answers are persistent replies to the exact question; an answered card cannot be changed.
 These cards do not execute actions or automatically release held mail.
 
+A question that no longer needs an answer can be taken back with
+`summon --room withdraw <question-id> "<why>"`, or with `summon --room settled <question-id> "<how>"`
+when it was decided somewhere else. Its author, the project manager and you in your own terminal can
+do that. `--replaced-by <post-id>` names the post that takes its place, and `--body-file <path>` reads
+the reason from a file. The question's text stays; its card says who took it back, when and why, and
+loses its buttons. Pulse no longer lists it under **Waiting on you**. An answer that comes too late
+isn't saved, and an answered question can't be taken back. End a head-down request with
+`summon --head-down end` instead.
+
 An owned session shows **Connecting**, **Logging in**, then **Summon startup** while launching.
 Hover for the observation and phase start time. Logging in means the CLI has shown itself;
 Summon does not check sign-in. Claude uses MCP initialization, Codex its session-start hook,

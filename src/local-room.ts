@@ -13,7 +13,13 @@ import {
 	type RoomGroups,
 	validRoomGroups,
 } from './room-groups.ts';
-import { type RoomAnswer, type RoomQuestion, validQuestionEvent } from './room-question.ts';
+import {
+	decidedQuestion,
+	type RoomAnswer,
+	type RoomClosing,
+	type RoomQuestion,
+	validQuestionEvent,
+} from './room-question.ts';
 import { storageRoot } from './store.ts';
 
 export interface LocalEvent {
@@ -26,6 +32,7 @@ export interface LocalEvent {
 	image?: string;
 	question?: RoomQuestion;
 	answer?: RoomAnswer;
+	closing?: RoomClosing;
 	groups?: RoomGroups;
 }
 export const localRoomPath = (): string => join(storageRoot(), 'room', 'events.json');
@@ -78,8 +85,8 @@ function validateEvents(events: unknown): LocalEvent[] {
 	const noQuestion: LocalEvent[] = [];
 	for (let index = 0; index < history.length; index++) {
 		const event = history[index];
-		// Room ids are contiguous and each answer must refer to a validated earlier event.
-		const replyTo = event?.answer ? event.replyTo : null;
+		// Room ids are contiguous and each answer or withdrawal refers to a validated earlier event.
+		const replyTo = event?.answer || event?.closing ? event.replyTo : null;
 		const question = typeof replyTo === 'number' ? history[replyTo - 1] : undefined;
 		if (!validEvent(event, index + 1, question ? [question] : noQuestion))
 			throw new Error('Invalid local room history.');
@@ -103,7 +110,8 @@ async function scanSnapshot(
 ) {
 	const through = await snapshot.visit(async (item, id) => {
 		const event = item as Partial<LocalEvent> | null;
-		const question = event?.answer ? await snapshot.find(event.answer.questionId) : undefined;
+		const asked = decidedQuestion(event);
+		const question = asked === undefined ? undefined : await snapshot.find(asked);
 		if (!validEvent(item, id, question ? [question as LocalEvent] : []))
 			throw new Error('Invalid local room history.');
 		consume(item as LocalEvent);
@@ -114,6 +122,12 @@ async function scanSnapshot(
 /** One-shot lookups keep only their matches and publish them after the whole scan succeeds. */
 export async function scanLookupEvents(collect: (event: LocalEvent) => void) {
 	return scanSnapshot(await openLocalHistory(localRoomPath()), collect);
+}
+
+function alreadyDecided({ closing, id, sender, text }: LocalEvent): string {
+	return closing
+		? `This question has been ${closing.kind} by ${sender.id} in #${id}: ${text}`
+		: `This question has already been answered in #${id}.`;
 }
 
 /** The most UTF-16 code units one room message may hold. */
@@ -142,34 +156,33 @@ export async function appendLocalEvent(
 		`${localRoomPath()}.lock`,
 		async () => {
 			const { events, through, liveStart } = await history(localRoomPath(), true);
+			const asked = decidedQuestion(input);
 			let question: LocalEvent | undefined;
-			let answered: LocalEvent | undefined;
+			let decided: LocalEvent | undefined;
 			let existing: LocalEvent | undefined;
 			let hasReply = input.replyTo === null;
+			let hasReplacement = input.closing?.replacedBy === undefined;
 			for (const event of events) {
-				if (event.id === input.answer?.questionId) question = event;
-				if (
-					!answered &&
-					input.answer &&
-					event.answer?.questionId === input.answer.questionId
-				)
-					answered = event;
+				if (event.id === asked) question = event;
+				if (!decided && asked !== undefined && decidedQuestion(event) === asked)
+					decided = event;
+				if (event.id === input.closing?.replacedBy) hasReplacement = true;
 				if (!existing && input.source !== 'local' && event.source === input.source)
 					existing = event;
 				if (event.id === input.replyTo) hasReply = true;
 			}
 			if (!validQuestionEvent(input, question ? [question] : []))
 				throw new Error('Invalid room question or answer.');
-			if (input.answer) {
-				if (answered) {
-					if (
-						answered.text === input.text.trim() &&
-						answered.answer?.choice === input.answer.choice
-					)
-						return answered;
-					throw new Error('This question has already been answered.');
-				}
+			if (decided) {
+				if (
+					input.answer &&
+					decided.text === input.text.trim() &&
+					decided.answer?.choice === input.answer.choice
+				)
+					return decided;
+				throw new Error(alreadyDecided(decided));
 			}
+			if (!hasReplacement) throw new Error('The replacing post is not in the local room.');
 			if (existing) return existing;
 			if (!hasReply) throw new Error('Reply target is not in the local room.');
 			const event: LocalEvent = {

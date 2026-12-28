@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises';
 import type { LocalEvent } from '../local-room.ts';
 
 import { cachedLocalEvents } from '../local-room.ts';
+import { decidedQuestion } from '../room-question.ts';
 import { leasePath, slotLeaseStatus } from '../slot-lease.ts';
 import { readableError } from './ipc-error.ts';
 import { addresseeReader } from './pulse-address.ts';
@@ -24,7 +25,7 @@ export const PULSE_QUESTION_MS = 24 * 60 * 60_000;
 
 type PulseEvent = Pick<
 	LocalEvent,
-	'answer' | 'at' | 'id' | 'question' | 'replyTo' | 'sender' | 'text'
+	'answer' | 'at' | 'closing' | 'id' | 'question' | 'replyTo' | 'sender' | 'text'
 >;
 
 /** A CLI post comes from a script or a terminal, which has no place in the picture. */
@@ -54,9 +55,9 @@ export function readPulseRoom(
 ): Pick<PulseReading, 'links' | 'questions'> {
 	const old = events.findLastIndex(({ at }) => now - Date.parse(at) > PULSE_QUESTION_MS);
 	const recent = events.slice(old + 1);
-	const answered = new Set(
+	const decided = new Set(
 		recent.flatMap((event) => [
-			event.answer?.questionId,
+			decidedQuestion(event),
 			...(event.sender.kind === 'user' ? dealtWith(event) : []),
 		]),
 	);
@@ -65,7 +66,7 @@ export function readPulseRoom(
 	for (const event of recent) {
 		const at = Date.parse(event.at);
 		const { id, question, replyTo, sender } = event;
-		if (question && sender.kind === 'agent' && !answered.has(id))
+		if (question && sender.kind === 'agent' && !decided.has(id))
 			questions.unshift({ id, at, slug: sender.id, kind: question.kind });
 		const from = partyOf(event);
 		if (!from || now - at > PULSE_LINK_MS) continue;

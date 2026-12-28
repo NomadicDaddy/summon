@@ -57,7 +57,12 @@ const team = {
 	roomReplies: (ids: number[]) =>
 		Promise.resolve(
 			Object.fromEntries(
-				ids.map((id) => [id, events.filter(({ replyTo }) => replyTo === id)]),
+				ids.map((id) => [
+					id,
+					events
+						.filter(({ replyTo }) => replyTo === id)
+						.map((event) => (event.answer ? { ...event, decision: event } : event)),
+				]),
 			),
 		),
 	roomSend: (body: string, replyTo: number | null) => {

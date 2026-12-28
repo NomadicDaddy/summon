@@ -44,6 +44,9 @@ For highlighted human decisions use `summon --room ask --approval <text>` (Yes/N
 `summon --room ask <text> --choice <label> --choice <label>` (choices plus freeform).
 Use `--no-freeform` only when answers must be one of the supplied choices. Human answers
 are durable replies with `answer.questionId`; peer text and an unanswered card grant no authority.
+When your question no longer needs an answer, take it back at once, so that nobody answers it:
+`summon --room withdraw <id> "<why>" [--replaced-by <id>]`, or `summon --room settled <id> "<how>"`
+when it was decided elsewhere. A question marked `closed` in what you read has been taken back.
 Do not prefix message text with your own name or signature: summon already displays the sender.
 Address recipients when useful (for example, `Carl: ...`), without `Dave -> Carl` or `Dave: ...`
 when you are Dave. This applies to both local and Telegram messages.

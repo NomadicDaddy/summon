@@ -1,6 +1,7 @@
 import { type LocalEvent, scanLookupEvents } from './local-room.ts';
 import { roomCursor } from './room-cursor.ts';
 import { roomImagePath } from './room-image.ts';
+import { closedQuestions, withClosed } from './room-question.ts';
 
 /** Search and lookup are read-only; neither consumes the caller's room/checkpoint cursors. */
 export async function roomLookup(args: string[]): Promise<unknown> {
@@ -8,12 +9,17 @@ export async function roomLookup(args: string[]): Promise<unknown> {
 	if (action === 'show' && value && args.length === 2) {
 		const id = roomCursor(value);
 		let event: LocalEvent | undefined;
+		const about: LocalEvent[] = [];
 		await scanLookupEvents((item) => {
 			if (item.id === id) event = item;
+			if (item.closing?.questionId === id) about.push(item);
 		});
 		if (!event) throw new Error('Room message not found.');
 		return {
-			event: { ...event, ...(event.image ? { imagePath: roomImagePath(event.image) } : {}) },
+			event: {
+				...withClosed(event, closedQuestions(about)),
+				...(event.image ? { imagePath: roomImagePath(event.image) } : {}),
+			},
 			readOnly: true,
 		};
 	}

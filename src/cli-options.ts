@@ -42,6 +42,8 @@ Team window and local conversation:
                           Shared display/Diary identity only; writes are operator-only and grant no authority.
   summon --room ask --approval <text>
   summon --room ask <text> [--choice <label>] [--no-freeform]
+  summon --room withdraw|settled <question-id> <why> [--replaced-by <post-id>]
+                          Take back an open question; its author, the PM or the operator.
   summon --checkpoint [previous-receipt] [--format text]
   summon --checkpoint manifest [cursor] [--format text]
   summon --checkpoint catch-up [--keep-pages 1..3]

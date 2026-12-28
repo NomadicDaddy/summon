@@ -6,6 +6,7 @@ import type { LocalEvent } from './local-room.ts';
 
 import { openLocalHistory } from './local-room-segments.ts';
 import { missing, optionalText } from './mail-files.ts';
+import { decidedQuestion } from './room-question.ts';
 
 /**
  * One validated Room history for receivers and posts, extended rather than rebuilt (Summon v1.2
@@ -140,8 +141,8 @@ export function historyReader(validate: Validate) {
 			return;
 		}
 		if (id !== first + events.length) throw new Error('Invalid local room history.');
-		const answer = (item as Partial<LocalEvent> | null)?.answer;
-		const question = answer ? events[answer.questionId - first] : undefined;
+		const asked = decidedQuestion(item as Partial<LocalEvent> | null);
+		const question = asked === undefined ? undefined : events[asked - first];
 		if (!validate(item, id, question ? [question] : []))
 			throw new Error('Invalid local room history.');
 		// A frozen copy: the rebuild path's items belong to the segment reader's archive cache,

@@ -34,6 +34,19 @@ test('direct replies are listed oldest first without the operator thumbs-up', as
 	expect(await replies([])).toEqual({});
 });
 
+test('a reply that answers a question or takes it back comes whole, for the card to show', async () => {
+	const answer = { ...post(2, 1, operator, 'Yes'), answer: { questionId: 1, choice: 0 } };
+	const closing = {
+		...post(4, 3),
+		closing: { questionId: 3, kind: 'withdrawn' as const },
+	};
+	const read = () => Promise.resolve([post(1), answer, post(3), closing]);
+	expect(await localRoomReplies([1, 3], read)).toEqual({
+		1: [{ id: 2, sender: operator, decision: answer }],
+		3: [{ id: 4, sender: { kind: 'agent', id: 'alpha' }, decision: closing }],
+	});
+});
+
 test('an invalid parent list is refused', async () => {
 	for (const value of [null, '1', [0], [1.5], ['1'], Array.from({ length: 301 }, () => 1)])
 		expect(String(await replies(value).catch((error: unknown) => error))).toContain(
