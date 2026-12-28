@@ -42,30 +42,25 @@ const SPECIAL = /[.*+?^${}()|[\]\\]/g;
 
 /**
  * Every form in `text` replaced by `<private form N>`, longest first and ignoring case: the forms
- * are lowercased for the markup check, while stored paths keep their case (Morticia #92415).
+ * are lowercased for the markup check, while stored paths keep their case (Morticia #92415). JSON
+ * doubles a path's backslashes, once more for each level of nesting, so any run of them matches one.
  */
-function redactForms(text: string, forms: readonly string[]): string {
+export function redactText(text: string, forms: readonly string[]): string {
 	const ordered = forms
 		.map((form, index) => ({ form, index }))
 		.filter(({ form }) => form !== '')
 		.sort((a, b) => b.form.length - a.form.length);
 	let out = text;
-	for (const { form, index } of ordered)
-		out = out.replace(
-			new RegExp(form.replace(SPECIAL, String.raw`\$&`), 'gi'),
-			`<private form ${String(index + 1)}>`,
-		);
+	for (const { form, index } of ordered) {
+		const pattern = form.replace(SPECIAL, String.raw`\$&`).replaceAll('\\\\', String.raw`\\+`);
+		out = out.replace(new RegExp(pattern, 'gi'), `<private form ${String(index + 1)}>`);
+	}
 	return out;
 }
 
-/** A file's text without any private form, also where JSON has doubled a path's backslashes. */
-export function redactText(text: string, forms: readonly string[]): string {
-	return redactForms(text, [...forms, ...forms.map((form) => form.replaceAll('\\', '\\\\'))]);
-}
-
-/** A JSON value with every string in it passed through redactForms (results.json, plan r5.3). */
+/** A JSON value with every string in it passed through redactText (results.json, plan r5.3). */
 export function redactStrings(value: unknown, forms: readonly string[]): unknown {
-	if (typeof value === 'string') return redactForms(value, forms);
+	if (typeof value === 'string') return redactText(value, forms);
 	if (Array.isArray(value)) return value.map((item: unknown) => redactStrings(item, forms));
 	if (value === null || typeof value !== 'object') return value;
 	return Object.fromEntries(

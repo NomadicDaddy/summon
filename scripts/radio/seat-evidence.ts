@@ -76,8 +76,9 @@ async function keepFolder(
 	await mkdir(join(target.out, target.name), { recursive: true });
 	for (const name of (await readdir(source.folder)).sort()) {
 		const file = await lstat(join(source.folder, name)).catch(() => undefined);
-		if (!file || !KEPT.test(name)) continue;
+		if (!file) continue;
 		if (!file.isFile()) skip(name, 'not a plain file');
+		else if (!KEPT.test(name)) skip(name, 'not a kind that is kept');
 		else if (file.size > LIMIT_BYTES) skip(name, `larger than ${String(LIMIT_BYTES)} bytes`);
 		else {
 			const text = await readFile(join(source.folder, name), 'utf8');

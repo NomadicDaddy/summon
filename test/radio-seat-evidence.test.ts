@@ -40,7 +40,8 @@ test("keeps the failing seat's exit, phase, records and last words, and nothing 
 		end('dex', 'stopped', '2026-12-10T18:00:31.000Z', { reason: 'window-close' }),
 	];
 	await put(store('logs', 'session-history.json'), JSON.stringify({ version: 1, entries }));
-	const activity = { nonce: 'n', launch: { phase: 'connecting' }, cwd: store('dex') };
+	const activity = { nonce: 'n', launch: { phase: 'connecting' }, cwd: store('dex'), nested: '' };
+	activity.nested = JSON.stringify({ again: JSON.stringify({ path: store('dex') }) });
 	await put(store('runtime', 'dex', 'activity.json'), JSON.stringify(activity));
 	await put(store('runtime', 'dex', 'n.binding'), 'not a kind that is kept');
 	await put(store('runtime', 'mara', 'activity.json'), '{"launch":{"phase":"startup"}}');
@@ -54,7 +55,7 @@ test("keeps the failing seat's exit, phase, records and last words, and nothing 
 			endReason: 'unknown',
 			phase: 'connecting',
 			files: ['seats/dex/runtime/activity.json', 'seats/dex/stand-in/ended-7.txt'],
-			skipped: [],
+			skipped: ['n.binding: not a kind that is kept'],
 		},
 	]);
 	const kept = await Promise.all(
@@ -77,11 +78,13 @@ test('copies nothing through a link, nothing large, and refuses a name that is a
 	await mkdir(store('runtime'), { recursive: true });
 	await symlink(elsewhere, store('runtime', 'dex'), 'junction');
 	await put(join(runRoot, STAND_IN_FOLDER, 'dex', 'ended-1.txt'), 'x'.repeat(300 * 1024));
+	await symlink(elsewhere, join(runRoot, STAND_IN_FOLDER, 'dex', 'linked.json'), 'junction');
 	const [dex] = await keep(['dex']);
 	expect(dex?.files).toEqual([]);
 	expect(dex?.skipped).toEqual([
 		'seats/dex/runtime: not a folder of the run root',
 		'ended-1.txt: larger than 262144 bytes',
+		'linked.json: not a plain file',
 	]);
 	expect(await Bun.file(join(out, 'seats/dex/runtime/secret.json')).exists()).toBe(false);
 	const refused = await keep(['../mara']).catch(String);
