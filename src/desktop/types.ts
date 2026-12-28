@@ -50,6 +50,8 @@ export interface TeamAgent {
 	/** Exact-launch provider gate hold retained by the receiver while work waits. */
 	noticeHold?: DeliveryState['noticeHold'];
 	launch?: LaunchPhaseView;
+	/** No first turn long after the start: shown as Needs you, though the teammate never said so. */
+	stuckStart?: true;
 	launchEnded?: LaunchPhaseView;
 	claudeConfigDir?: string;
 	claudeConfigInherited?: boolean;

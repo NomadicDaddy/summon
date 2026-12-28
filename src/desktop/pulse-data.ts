@@ -151,7 +151,12 @@ export function pulseWaiting(
 	);
 	const hands = agents
 		.filter((agent) => pulseSeat(agent).tone === 'needs-you')
-		.map(({ name, slug }) => ({ key: `hand-${slug}`, slug, name, what: 'needs you' }));
+		.map(({ name, slug, stuckStart }) => ({
+			key: `hand-${slug}`,
+			slug,
+			name,
+			what: stuckStart ? "hasn't started" : 'needs you',
+		}));
 	const asked = questions.map(({ at, id, kind, slug }) => ({
 		key: `post-${id}`,
 		slug,

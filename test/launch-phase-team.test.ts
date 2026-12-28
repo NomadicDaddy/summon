@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { TeamEvent } from '../src/desktop/types.ts';
 
 import { initializeActivity, readActivity } from '../src/agent-activity.ts';
+import { claudeInputSubmitted, initializeClaudeTurn, pathFor } from '../src/claude-turn-state.ts';
 import { runtimeFaultDelivery } from '../src/desktop/runtime-fault-delivery.ts';
 import { Team, type TerminalProcess } from '../src/desktop/team.ts';
 import { stopTerminalReceivers, syncTerminalReceivers } from '../src/desktop/terminal-receivers.ts';
@@ -130,6 +131,98 @@ for (const provider of ['claude', 'codex', 'grok', 'kilo'] as const) {
 		else expect(faults).toEqual([]);
 	});
 }
+
+async function started(provider: 'claude' | 'codex' | 'grok' | 'kilo') {
+	await saveAgent('alpha', newRecord('alpha', fixture.root, provider));
+	const h = harness();
+	await h.team.start('alpha', false);
+	const launch = h.team.sessions.get('alpha')?.launch;
+	if (!launch) throw new Error('Missing launch.');
+	await initializeActivity('alpha', launch.nonce, provider);
+	return {
+		...h,
+		launch,
+		/** As if the session had begun this many seconds ago. */
+		ago: (seconds: number) => {
+			launch.since = new Date(Date.now() - seconds * 1000).toISOString();
+		},
+	};
+}
+
+for (const provider of ['claude', 'codex', 'grok', 'kilo'] as const)
+	test(`${provider} that has not begun to work after two minutes needs the operator`, async () => {
+		const h = await started(provider);
+		h.ago(115);
+		const waiting = await member(h.team);
+		expect(waiting).toMatchObject({ activity: 'idle', launch: { phase: 'connecting' } });
+		expect(waiting?.stuckStart).toBeUndefined();
+		h.ago(121);
+		for (let look = 0; look < 2; look++)
+			expect(await member(h.team)).toMatchObject({
+				activity: 'needs-user',
+				stuckStart: true,
+				workingOn: "Hasn't started. Look at its pane.",
+			});
+		// It's what the window shows, not something the teammate said, and nothing is typed.
+		expect((await readActivity('alpha'))?.state).toBe('idle');
+		expect(h.inputs).toEqual([]);
+		await h.fault.flush();
+		const faults = (await readRuntimeFaults({ limit: 10 })).entries;
+		expect(faults).toMatchObject([{ member: 'alpha', source: 'launch', count: 1 }]);
+		expect(faults[0]?.text).toStartWith('Has begun no work since its start at ');
+
+		await launchReady('alpha', h.launch.nonce);
+		const ready = await member(h.team);
+		expect(ready).toMatchObject({ activity: 'idle', launch: { phase: 'startup' } });
+		expect(ready?.stuckStart).toBeUndefined();
+	});
+
+test('a session stuck after the provider showed itself is marked, but a working Codex is not', async () => {
+	const claude = await started('claude');
+	await providerUp('alpha', claude.launch.nonce, 'claude', 'claude-mcp-initialized');
+	claude.ago(121);
+	expect(await member(claude.team)).toMatchObject({
+		stuckStart: true,
+		launch: { phase: 'logging-in' },
+	});
+	claude.exits[0]?.();
+	expect((await phaseEnded(claude.team)).stuckStart).toBeUndefined();
+	// Codex reports its session when the first turn begins. Without a daemon that turn is unknown.
+	const codex = await started('codex');
+	await providerUp('alpha', codex.launch.nonce, 'codex', 'codex-session-start');
+	codex.ago(600);
+	expect((await member(codex.team))?.stuckStart).toBeUndefined();
+});
+
+test('a session whose first turn runs or has ended is not stuck', async () => {
+	const h = await started('claude');
+	h.ago(600);
+	const { nonce } = h.launch;
+	await initializeClaudeTurn('alpha', nonce, 'own-thread', 'observer');
+	expect((await member(h.team))?.stuckStart).toBe(true);
+	await claudeInputSubmitted('alpha', nonce);
+	const running = await member(h.team);
+	expect(running).toMatchObject({ activity: 'idle', providerTurn: 'busy' });
+	expect(running?.stuckStart).toBeUndefined();
+	const path = pathFor('alpha', nonce);
+	const turn = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+	await writeFile(path, JSON.stringify({ ...turn, phase: 'idle', attached: true }));
+	const ended = await member(h.team);
+	expect(ended?.providerTurn).toBeUndefined();
+	expect(ended?.stuckStart).toBeUndefined();
+});
+
+test('a status the teammate set itself wins over a stuck start', async () => {
+	const h = await started('claude');
+	h.ago(600);
+	const set = await fixture.run(['--status', 'busy', 'Reading'], 'alpha', {
+		SUMMON_NONCE: h.launch.nonce,
+	});
+	expect(set.code).toBe(0);
+	const row = await member(h.team);
+	expect(row).toMatchObject({ activity: 'busy', workingOn: 'Reading' });
+	expect(row?.stuckStart).toBeUndefined();
+});
 
 test('unexpected exit retains the actual phase in the row and runtime fault journal', async () => {
 	const h = harness();

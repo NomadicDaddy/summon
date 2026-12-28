@@ -25,6 +25,7 @@ import { avatarFor } from './avatar.ts';
 import { heldStatus } from './external-presence.ts';
 import { ownedLaunchView } from './launch-phase-view.ts';
 import { unreadMailCount } from './mail-count.ts';
+import { STUCK_START_TEXT, stuckAtStart } from './stuck-start.ts';
 
 type SnapshotSession = { agent: TeamAgent; launch: OwnedLaunch };
 
@@ -138,6 +139,29 @@ async function observeOwnedRow(
 	return { current, launch, native, turn };
 }
 
+/** What a session that never began to work shows in place of a status, reported once per launch. */
+async function stuckStartView(
+	context: SnapshotContext,
+	slug: string,
+	session: SnapshotSession | undefined,
+	launch: TeamAgent['launch'],
+	turn: TeamAgent['providerTurn'],
+): Promise<Pick<TeamAgent, 'activity' | 'stuckStart' | 'workingOn'>> {
+	if (!session || !launch) return {};
+	if (!(await stuckAtStart(session.agent, session.launch, launch, turn))) return {};
+	const key = `stuck-start:${session.launch.nonce}`;
+	if (!context.reported.has(key)) {
+		context.reported.add(key);
+		context.emit({
+			type: 'error',
+			source: 'launch',
+			slug,
+			message: `Has begun no work since its start at ${session.launch.since} (${launch.phase}). Its pane may be asking something.`,
+		});
+	}
+	return { activity: 'needs-user', stuckStart: true, workingOn: STUCK_START_TEXT };
+}
+
 async function observeProviderLimit(
 	slug: string,
 	record: AgentRecord,
@@ -230,6 +254,9 @@ export async function projectTeamAgent(
 		domain: record.domain ?? '',
 		coveredBy: record.backup ?? '',
 		activity: current?.state ?? 'idle',
+		...((current?.state ?? 'idle') === 'idle'
+			? await stuckStartView(context, slug, session, launch, turn)
+			: {}),
 		unreadMail,
 		...(avatar ? { avatar } : {}),
 	};

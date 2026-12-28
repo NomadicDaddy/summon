@@ -20,6 +20,7 @@ import {
 } from './provider-working.ts';
 import { writeLabelMotion } from './state-label-motion.ts';
 import { STOP_UNVERIFIED, STOP_UNVERIFIED_TITLE } from './stop-unverified-view.ts';
+import { STUCK_START_TITLE } from './stuck-start.ts';
 
 function memberStatus(activity: string | undefined, fallback: string): string {
 	return activity === 'busy' ? 'Busy' : activity === 'needs-user' ? 'Needs you' : fallback;
@@ -82,6 +83,7 @@ function headerTitle(
 	if (agent?.stopUnverified) return STOP_UNVERIFIED_TITLE;
 	if (state.compacting) return COMPACTION_TITLE;
 	if (state.working) return PROVIDER_TURN_TITLE;
+	if (agent?.stuckStart) return STUCK_START_TITLE;
 	if (state.launching) return launchTooltip(state.launching);
 	if (state.unavailable) return UNAVAILABLE_NOTE;
 	if (agent && providerTurnUnknown(agent)) return PROVIDER_TURN_UNKNOWN_TITLE;
@@ -123,7 +125,7 @@ function statusText(value?: string): string {
  * idle session in another window keeps it. A launch phase empties the line: this launch did not say it.
  */
 export function memberWorkingText(agent: TeamAgent): string {
-	if (observationUnavailable(agent) || launchLabel(agent)) return '';
+	if (observationUnavailable(agent) || (launchLabel(agent) && !agent.stuckStart)) return '';
 	if (agent.providerLimit?.provider === 'codex') return 'Usage limit';
 	if (agent.providerLimit) return 'Provider limit observed';
 	const task = statusText(agent.workingOn);
@@ -151,6 +153,7 @@ export function rowStateTitle(agent: TeamAgent): string {
 	if (nativeCompacting(agent)) return COMPACTION_TITLE;
 	// Busy outranks a launch phase in the label, so the tooltip explains Busy, not the phase.
 	if (providerWorking(agent)) return PROVIDER_TURN_TITLE;
+	if (agent.stuckStart) return STUCK_START_TITLE;
 	if (launchLabel(agent) && agent.launch) return launchTooltip(agent.launch);
 	if (providerTurnUnknown(agent)) return PROVIDER_TURN_UNKNOWN_TITLE;
 	if (agent.status === 'unknown') return offlineTitle(agent);

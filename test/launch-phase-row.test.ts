@@ -11,13 +11,16 @@ import {
 	memberRowText,
 	memberStateLabel,
 	memberWorkingText,
+	rowStateTitle,
 } from '../src/desktop/member-identity.ts';
 import { activitySummary, observationUnavailable } from '../src/desktop/observation-unavailable.ts';
+import { pulseSeat, pulseWaiting } from '../src/desktop/pulse-data.ts';
 import {
 	LAUNCH_WALK_MS,
 	stateLabelMoves,
 	writeLabelMotion,
 } from '../src/desktop/state-label-motion.ts';
+import { STUCK_START_TEXT, STUCK_START_TITLE } from '../src/desktop/stuck-start.ts';
 
 /*
  * The roster's launch-phase rules (card 0674e3b6), covered here rather than in the Electron probe.
@@ -58,6 +61,24 @@ test('a phase replaces the idle fallback with its own wording', () => {
 test('Busy and Needs you are things the member said and outrank any phase', () => {
 	expect(memberStateLabel(agent({ activity: 'busy', launch: view() }))).toBe('Busy');
 	expect(memberStateLabel(agent({ activity: 'needs-user', launch: view() }))).toBe('Needs you');
+});
+
+test('a stuck start reads Needs you with what to do, in the row, the header and Pulse', () => {
+	const stuck = agent({
+		activity: 'needs-user',
+		launch: view(),
+		stuckStart: true,
+		workingOn: STUCK_START_TEXT,
+	});
+	expect(memberStateLabel(stuck)).toBe('Needs you');
+	expect(memberWorkingText(stuck)).toBe(STUCK_START_TEXT);
+	expect(rowStateTitle(stuck)).toBe(STUCK_START_TITLE);
+	expect(headerState(stuck, stuck.activity)).toMatchObject({
+		label: 'Needs you',
+		title: STUCK_START_TITLE,
+	});
+	expect(pulseSeat(stuck)).toMatchObject({ tone: 'needs-you', word: 'Needs you', moves: false });
+	expect(pulseWaiting([stuck], [])).toMatchObject([{ slug: 'probe', what: "hasn't started" }]);
 });
 
 test('a phase belongs to the owned running session only', () => {
