@@ -38,6 +38,19 @@ export interface PulseSlot {
 	since: number;
 }
 
+/** Whose turn comes after the present run in a slot, as Steward ordered it. */
+export interface PulseTurn {
+	slot: string;
+	slug: string;
+}
+
+/** A scheduled job by its title, never its instruction. */
+export interface PulseJob {
+	title: string;
+	slug: string;
+	at: number;
+}
+
 /** What the window reads for Pulse beyond the roster snapshot it already has. */
 export interface PulseReading {
 	/** The last hour's posts, oldest first. */
@@ -47,6 +60,11 @@ export interface PulseReading {
 	/** Newest first. */
 	questions: PulseQuestion[];
 	slots: PulseSlot[];
-	/** Why the slots could not be read; the rest of the picture stands. */
+	/** At most one for each slot, held or not. */
+	turns: PulseTurn[];
+	nextJob?: PulseJob;
+	/** Why the next job could not be read. */
+	jobProblem?: string;
+	/** Why the slots or their order could not be read; the rest of the picture stands. */
 	slotProblem?: string;
 }

@@ -36,6 +36,8 @@ export interface PulseSeat {
 	tone: PulseTone;
 	/** The word the roster shows for this state. */
 	word: string;
+	/** How long this state has lasted, "42 min"; absent while nobody knows. */
+	lasted?: string;
 	/** Whether the word's letters light in turn, as they do in the roster. */
 	moves: boolean;
 	headDown: boolean;
@@ -44,7 +46,7 @@ export interface PulseSeat {
 	heldSince?: number;
 	/** Mail waits for a teammate who looks free, and nothing is getting through. */
 	stuck: boolean;
-	/** "Name, PM, state, N unread mail, held: reason", for a screen reader. */
+	/** "Name, PM, state for how long, N unread mail, held: reason", for a screen reader. */
 	label: string;
 }
 
@@ -88,9 +90,16 @@ function toneOf(agent: TeamAgent, word: string): PulseTone {
 	}
 }
 
-export function pulseSeat(agent: TeamAgent): PulseSeat {
+export function pulseSeat(
+	agent: TeamAgent,
+	lastedOf: (slug: string, tone: PulseTone) => string | undefined = () => undefined,
+): PulseSeat {
 	const word = memberStateLabel(agent);
 	const tone = toneOf(agent, word);
+	const moves = stateLabelMoves(agent, word, launchLabel(agent));
+	// Compacting is busy too, but the time is how long they have been busy.
+	const known = lastedOf(agent.slug, tone);
+	const lasted = moves ? undefined : known;
 	const unread = agent.unreadMail ?? 0;
 	const heldSince = agent.noticeHold?.startedAt;
 	const held = heldSince !== undefined;
@@ -102,7 +111,8 @@ export function pulseSeat(agent: TeamAgent): PulseSeat {
 		pm,
 		tone,
 		word,
-		moves: stateLabelMoves(agent, word, launchLabel(agent)),
+		...(lasted === undefined ? {} : { lasted }),
+		moves,
 		headDown,
 		unread,
 		...(held ? { heldSince } : {}),
@@ -110,7 +120,7 @@ export function pulseSeat(agent: TeamAgent): PulseSeat {
 		label: [
 			agent.name,
 			pm ? 'PM' : '',
-			word,
+			lasted === undefined ? word : `${word} for ${lasted}`,
 			headDown ? 'head-down' : '',
 			unread ? `${unread} unread mail` : '',
 			held ? `held: ${HOLD_REASON}` : '',

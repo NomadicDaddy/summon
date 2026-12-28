@@ -78,7 +78,10 @@ function writeSeat(button: HTMLButtonElement, seat: PulseSeat): void {
 	const label = activityNode('span', 'pulse-label');
 	const name = activityNode('b', '', seat.name);
 	if (seat.pm) name.append(roleTag());
-	label.append(name, activityNode('span', 'pulse-word'));
+	const state = activityNode('span', '');
+	state.append(activityNode('span', 'pulse-word'));
+	if (seat.lasted !== undefined) state.append(` ${seat.lasted}`);
+	label.append(name, state);
 	button.replaceChildren(dot, label);
 }
 

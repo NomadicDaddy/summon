@@ -16,11 +16,12 @@ const agents = names.map((name): TeamAgent => ({
 	status: 'running',
 }));
 const everyone = agents.map(({ slug }) => seat(slug));
-const reading: PulseReading = { links: [], mails: [], questions: [], slots: [] };
+const reading: PulseReading = { links: [], mails: [], questions: [], slots: [], turns: [] };
 let pulseMotion: 'full' | 'reduced' = 'full';
 const team = {
 	pulse: () => Promise.resolve(structuredClone(reading)),
 	settings: () => Promise.resolve({ pulseMotion }),
+	teamActivity: () => Promise.resolve([]),
 };
 Object.defineProperty(window, 'team', { value: team });
 

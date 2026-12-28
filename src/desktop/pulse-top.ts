@@ -1,7 +1,8 @@
 import type { PulseWaiting } from './pulse-data.ts';
-import type { PulseReading } from './pulse-types.ts';
+import type { PulseJob, PulseReading } from './pulse-types.ts';
 
 import { ageText, clockText } from './pulse-data.ts';
+import { dueTime } from './pulse-next.ts';
 import { activityNode } from './team-activity-timeline.ts';
 
 interface PulseTop {
@@ -18,7 +19,25 @@ interface TopFacts {
 const waitingText = ({ at, what }: PulseWaiting, now: number): string =>
 	at === undefined ? what : `${what}, ${ageText(at, now)}`;
 
-/** The one row above the ring: the title, the held slots and what waits for the operator. */
+/** The title gives way, never the time. */
+function jobChip({ at, slug, title }: PulseJob, { nameOf, now }: TopFacts): HTMLElement {
+	const chip = activityNode('span', 'pulse-chip pulse-job');
+	chip.title = `${nameOf(slug)}: ${title}`;
+	chip.append(
+		activityNode('b', '', 'Next'),
+		activityNode('span', 'pulse-job-title', title),
+		activityNode('span', '', dueTime(at, now)),
+	);
+	return chip;
+}
+
+function problemChip(text: string, problem: string): HTMLElement {
+	const chip = activityNode('span', 'pulse-chip', text);
+	chip.title = problem;
+	return chip;
+}
+
+/** The one row above the ring: the title, the slots, the next job and what waits for the operator. */
 export function pulseTop(open: (item: PulseWaiting) => void): PulseTop {
 	const root = activityNode('div', 'pulse-top');
 	const title = activityNode('h2', '', 'Pulse');
@@ -58,21 +77,30 @@ export function pulseTop(open: (item: PulseWaiting) => void): PulseTop {
 		draw: (reading, waiting, { nameOf, now }) => {
 			items = waiting;
 			clocks = [];
-			slots.replaceChildren(
-				...reading.slots.map(({ since, slot, slug }) => {
-					const chip = activityNode('span', 'pulse-chip');
-					const text = activityNode('span', 'pulse-clock');
-					clocks.push({ since, text });
-					chip.append(activityNode('b', '', `Slot ${slot}`), ` ${nameOf(slug)} `, text);
-					return chip;
-				}),
-			);
-			tick(now);
-			if (reading.slotProblem) {
-				const chip = activityNode('span', 'pulse-chip', 'Slots unavailable');
-				chip.title = reading.slotProblem;
-				slots.append(chip);
+			const turns = new Map(reading.turns.map(({ slot, slug }) => [slot, nameOf(slug)]));
+			const chips = reading.slots.map(({ since, slot, slug }) => {
+				const chip = activityNode('span', 'pulse-chip');
+				const text = activityNode('span', 'pulse-clock');
+				clocks.push({ since, text });
+				chip.append(activityNode('b', '', `Slot ${slot}`), ` ${nameOf(slug)} `, text);
+				const turn = turns.get(slot);
+				turns.delete(slot);
+				if (turn) chip.append(activityNode('span', 'pulse-turn', `then ${turn}`));
+				return chip;
+			});
+			// Nobody holds these with a lease. A run without one may still be going on, so not "free".
+			for (const [slot, name] of turns) {
+				const chip = activityNode('span', 'pulse-chip is-turn');
+				chip.append(activityNode('b', '', `Slot ${slot}`), ` next ${name}`);
+				chips.push(chip);
 			}
+			if (reading.slotProblem)
+				chips.push(problemChip('Slots unavailable', reading.slotProblem));
+			if (reading.nextJob) chips.push(jobChip(reading.nextJob, { nameOf, now }));
+			if (reading.jobProblem)
+				chips.push(problemChip('Next job unavailable', reading.jobProblem));
+			slots.replaceChildren(...chips);
+			tick(now);
 			const [foremost, ...others] = waiting;
 			wait.hidden = foremost === undefined;
 			if (!foremost) return;

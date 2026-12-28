@@ -3,11 +3,15 @@ import { stat } from 'node:fs/promises';
 import type { LocalEvent } from '../local-room.ts';
 
 import { cachedLocalEvents } from '../local-room.ts';
+import { missing } from '../mail-files.ts';
 import { decidedQuestion } from '../room-question.ts';
+import { restSchedules } from '../schedules.ts';
 import { leasePath, slotLeaseStatus } from '../slot-lease.ts';
+import { SLOT_ORDER_MS, slotNextPath, slotTurns } from '../slot-next.ts';
 import { readableError } from './ipc-error.ts';
 import { addresseeReader } from './pulse-address.ts';
 import { mailReader } from './pulse-mail.ts';
+import { nextJob } from './pulse-next.ts';
 import { PULSE_LINK_MS } from './pulse-times.ts';
 import {
 	partyKey,
@@ -81,50 +85,85 @@ export function readPulseRoom(
 	return { links, questions };
 }
 
+/** The file's date and size, or nothing while there is no such file. */
+async function fileVersion(path: string): Promise<string | undefined> {
+	try {
+		const { mtimeMs, size } = await stat(path);
+		return `${mtimeMs}:${size}`;
+	} catch (error: unknown) {
+		if (missing(error)) return;
+		throw error;
+	}
+}
+
 /**
- * The held slots, read again only when the lease file has changed: it keeps every past run, so
- * reading it is far dearer than asking for its date (Roger #118836).
+ * Read again only when one of the files has changed: the lease file keeps every past run, so reading
+ * it is far dearer than asking for its date (Roger #118836). Without the first file there is nothing.
  */
-export function slotReader(
-	path: () => string = leasePath,
-	read: typeof slotLeaseStatus = slotLeaseStatus,
-): () => Promise<PulseSlot[]> {
+function changedOnly<T>(paths: () => string[], read: () => Promise<T[]>): () => Promise<T[]> {
 	let version: string | undefined;
-	let slots: PulseSlot[] = [];
+	let value: T[] = [];
 	return async () => {
-		const file = await stat(path()).catch((error: unknown) => {
-			if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null;
-			throw error;
-		});
-		if (!file) return [];
-		const found = `${file.mtimeMs}:${file.size}`;
+		const versions = await Promise.all(paths().map(fileVersion));
+		if (versions[0] === undefined) return [];
+		const found = versions.join(' ');
 		if (found !== version) {
-			slots = (await read()).flatMap(({ lease, slot }) =>
-				lease
-					? [{ slot, slug: lease.owner.seat, since: Date.parse(lease.acquiredAt) }]
-					: [],
-			);
+			value = await read();
 			version = found;
 		}
-		return slots;
+		return value;
 	};
 }
 
+/** The held slots. */
+export const slotReader = (
+	path: () => string = leasePath,
+	read: typeof slotLeaseStatus = slotLeaseStatus,
+): (() => Promise<PulseSlot[]>) =>
+	changedOnly(
+		() => [path()],
+		async () =>
+			(await read()).flatMap(({ lease, slot }) =>
+				lease
+					? [{ slot, slug: lease.owner.seat, since: Date.parse(lease.acquiredAt) }]
+					: [],
+			),
+	);
+
 const heldSlots = slotReader();
+const orderedTurns = changedOnly(() => [slotNextPath(), leasePath()], slotTurns);
 const addresseesOf = addresseeReader();
 const recentMail = mailReader();
+
+async function readSlots(
+	now: number,
+): Promise<Pick<PulseReading, 'slotProblem' | 'slots' | 'turns'>> {
+	try {
+		const [slots, turns] = await Promise.all([heldSlots(), orderedTurns()]);
+		const current = turns.filter(({ at }) => now - at <= SLOT_ORDER_MS);
+		return { slots, turns: current.map(({ slot, slug }) => ({ slot, slug })) };
+	} catch (error: unknown) {
+		return { slots: [], turns: [], slotProblem: readableError(error) };
+	}
+}
+
+async function readJob(now: number): Promise<Pick<PulseReading, 'jobProblem' | 'nextJob'>> {
+	try {
+		const next = nextJob(await restSchedules(), now);
+		return next ? { nextJob: next } : {};
+	} catch (error: unknown) {
+		return { jobProblem: readableError(error) };
+	}
+}
 
 export async function readPulse(now = Date.now()): Promise<PulseReading> {
 	const events = await cachedLocalEvents();
 	const old = events.findLastIndex(({ at }) => now - Date.parse(at) > PULSE_LINK_MS);
-	const [addressees, mails] = await Promise.all([
+	const [addressees, mails, slots, job] = await Promise.all([
 		addresseesOf(events.slice(old + 1)),
 		recentMail(now),
+		readSlots(now),
+		readJob(now),
 	]);
-	const read = { ...readPulseRoom(events, now, addressees), mails };
-	try {
-		return { ...read, slots: await heldSlots() };
-	} catch (error: unknown) {
-		return { ...read, slots: [], slotProblem: readableError(error) };
-	}
+	return { ...readPulseRoom(events, now, addressees), mails, ...slots, ...job };
 }

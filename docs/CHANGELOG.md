@@ -24,6 +24,11 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - A `summon --checkpoint` that takes more than ten seconds leaves behind which step it was in and how
   long the steps before it took, also when it's ended from outside. It writes that to
   `slow-checkpoints.json` in the teammate's runtime folder, without any text of a message.
+- Pulse shows how long each teammate has been busy, ready, resting or waiting for you, such as "Busy 42
+  min".
+- Pulse shows who comes next for a test slot, once Steward has written it down with
+  `summon --slot next <A|B|C> <name>...`, and the next scheduled job that runs once a day or less, with
+  its time.
 
 ### Changed
 

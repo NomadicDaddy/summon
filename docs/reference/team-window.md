@@ -294,6 +294,12 @@ stays held until settlement is recorded. Continue to get the grant from Steward 
 team's slot procedure. This version neither issues grants through `--slot` nor requires a lease
 for the existing grant workflow.
 
+Steward writes down whose turn comes after the present run with
+`summon --slot next <A|B|C> <name> [<name>...]`. A new order replaces the slot's old one, and no names
+clear it. It is a note for Pulse alone: it grants nothing, notifies nobody, and the other slot commands
+don't look at it. A name drops out once that teammate has taken the slot after the order was written; a
+teammate with two turns is named twice. After six hours Pulse no longer shows an order.
+
 On Windows, you can have Summon supervise a local `.exe` under the lease you acquired.
 
 ```sh
@@ -502,6 +508,11 @@ number is unread mail, the same number as in the roster. An amber ring means stu
 looks free, but Summon holds back their notices because the provider isn't idle, and unread mail is
 waiting.
 
+Beside Busy, Ready, Resting and Needs you stands how long that state has lasted, such as Busy 42 min.
+A new task doesn't start the time again, and the first minute shows none. The time comes from the Team
+activity history, read once when Pulse opens; when the history doesn't have the present state, no time
+shows until the state changes.
+
 When someone posts in the Room, a dot travels along a solid line from the author to the Room. From
 there a dot goes on to everyone the post addresses, all at the same moment. A post that answers
 someone goes straight to that person instead, even if it names nobody; when it addresses others too,
@@ -517,7 +528,11 @@ Pulse is Follow Windows, Off or On; with movement off, everyone a post or mail r
 instead.
 
 The top line names the test slots somebody holds and for how long. A run that was started without a
-slot lease isn't in Summon's slot file, so the line never says that a slot is free. Waiting on you
+slot lease isn't in Summon's slot file, so the line never says that a slot is free. When Steward has
+written down who comes next, the slot names them too: "then Alice" beside a held slot, "next Alice"
+for one nobody holds. Next is the scheduled job that comes up next, among those that run once a day or
+less; the hourly and shorter checks are left out, because one of them would nearly always be next.
+Hover it for its owner and full title. A narrow panel leaves out who comes next and the job. Waiting on you
 starts with raised hands, then lists the last day's questions and head-down requests you haven't
 answered or replied to, newest first; the button with the number opens the rest. One post can deal
 with several questions: name each by its number, such as 118856: yes. Choosing a question

@@ -38,9 +38,13 @@ main:has(> #pulse:not([hidden])) :is(#status, #status-elapsed) {
 	display: none;
 }
 
-/* The top row never wraps: only the first waiting item gives way, and it ends in an ellipsis. */
+/*
+ * The top row never wraps. The next job's title gives way first, then the first waiting item, and
+ * each ends in an ellipsis.
+ */
 .pulse-top {
 	display: flex;
+	container-type: inline-size;
 	align-items: center;
 	gap: 8px;
 	min-height: 44px;
@@ -52,14 +56,14 @@ main:has(> #pulse:not([hidden])) :is(#status, #status-elapsed) {
 	font-size: 14px;
 	font-weight: 600;
 }
-.pulse-slots,
-.pulse-waiting {
-	display: flex;
-	align-items: center;
-	gap: 6px;
+.pulse-slots {
+	display: contents;
 }
 .pulse-waiting {
-	flex: 1;
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: 6px;
 	min-width: 0;
 	justify-content: flex-end;
 }
@@ -76,6 +80,35 @@ main:has(> #pulse:not([hidden])) :is(#status, #status-elapsed) {
 }
 .pulse-clock {
 	font-variant-numeric: tabular-nums;
+}
+.pulse-turn {
+	margin-left: 8px;
+	padding-left: 8px;
+	border-left: 1px solid var(--line-strong);
+	color: var(--muted);
+}
+.pulse-slots > .pulse-chip {
+	flex: none;
+}
+.pulse-slots > .pulse-job {
+	display: flex;
+	flex: 0 100000 auto;
+	gap: 6px;
+	min-width: 0;
+	overflow: hidden;
+}
+@container (width < 900px) {
+	.pulse-turn,
+	.pulse-slots > .pulse-job,
+	.pulse-slots > .is-turn {
+		display: none;
+	}
+}
+.pulse-job-title {
+	min-width: 0;
+	max-width: 260px;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 .pulse-first {
 	min-width: 0;

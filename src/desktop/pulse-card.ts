@@ -59,7 +59,8 @@ export function drawCard(body: HTMLElement, facts: CardFacts): void {
 	const row = (term: string, value: string): void => {
 		list.append(activityNode('dt', '', term), activityNode('dd', '', value));
 	};
-	row('State', seat.headDown ? `${seat.word}, head-down` : seat.word);
+	const state = [seat.word, seat.lasted].filter(Boolean).join(' ');
+	row('State', seat.headDown ? `${state}, head-down` : state);
 	if (seat.heldSince !== undefined)
 		row('Held', `${ageText(seat.heldSince, now)}: ${HOLD_REASON}`);
 	row('Unread mail', String(seat.unread));

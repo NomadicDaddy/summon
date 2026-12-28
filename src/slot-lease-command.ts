@@ -2,6 +2,7 @@ import { freeEndedRuns } from './slot-free.ts';
 import { wyrdSlot } from './slot-grant.ts';
 import { runSupervisedSlot } from './slot-lease-run.ts';
 import { acquireSlotLease, settleSlotLease, slotLeaseStatus } from './slot-lease.ts';
+import { setSlotNext } from './slot-next.ts';
 
 /** An active run can hold tens of thousands of process identities; print their counts. */
 function printLease(value: unknown): void {
@@ -36,6 +37,10 @@ export async function slotLeaseCommand(args: string[]): Promise<void> {
 		process.exitCode = await runSupervisedSlot(wyrdSlot.parse(slot), id, args.slice(5));
 		return;
 	}
+	if (action === 'next' && slot) {
+		printLease(await setSlotNext(slot, args.slice(2)));
+		return;
+	}
 	if (action === 'status' && args.length === 1) {
 		await tryToFree(false);
 		printLease(await slotLeaseStatus());
@@ -57,6 +62,6 @@ export async function slotLeaseCommand(args: string[]): Promise<void> {
 		}
 	}
 	throw new Error(
-		'Usage: --slot status | acquire <A|B|C> <run-id> <source-pin> | run <A|B|C> <lease-id> --local-process-tree -- <executable> [args...] | release|override <A|B|C> <lease-id> <settlement-evidence>',
+		'Usage: --slot status | next <A|B|C> [<name>...] | acquire <A|B|C> <run-id> <source-pin> | run <A|B|C> <lease-id> --local-process-tree -- <executable> [args...] | release|override <A|B|C> <lease-id> <settlement-evidence>',
 	);
 }

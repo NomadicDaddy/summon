@@ -12,6 +12,7 @@ import { pulseSeat, pulseWaiting } from './pulse-data.ts';
 import { playMoves } from './pulse-lines.ts';
 import { pulseCover } from './pulse-place.ts';
 import { drawLegend, drawRing, seatNode } from './pulse-ring.ts';
+import { pulseSince } from './pulse-since.ts';
 import { pulseTop } from './pulse-top.ts';
 import { element } from './required-element.ts';
 import { activityNode } from './team-activity-timeline.ts';
@@ -79,11 +80,12 @@ export function setupPulse(
 
 	let snapshot: TeamSnapshot = { agents: [], selected: '' };
 	let seats: PulseSeat[] = [];
-	let reading: PulseReading = { links: [], mails: [], questions: [], slots: [] };
+	let reading: PulseReading = { links: [], mails: [], questions: [], slots: [], turns: [] };
 	let through: number | undefined;
 	let shownAt = 0;
 	/** The rows, or why there are none to show. */
 	let history: TeamActivityRow[] | string = READING;
+	const since = pulseSince();
 	let shownSeat: string | undefined;
 	let timer: number | undefined;
 	let clock: number | undefined;
@@ -122,22 +124,30 @@ export function setupPulse(
 			now,
 		});
 	};
+	const readHistory = (): Promise<string | TeamActivityRow[]> =>
+		window.team.teamActivity().catch((cause: unknown) => {
+			reportFault({ level: 'error', source: 'team.pulse', text: faultText(cause) });
+			return 'The history could not be read';
+		});
+	/** Without the history, the times start at the next change. */
+	const learnSince = async (): Promise<void> => {
+		since.clear();
+		draw();
+		const rows = await readHistory();
+		if (typeof rows === 'string') return;
+		since.learn(rows);
+		draw();
+	};
 	const openCard = (slug: string): void => {
 		shownSeat = slug;
 		history = READING;
 		card.root.hidden = false;
 		draw();
 		card.heading.focus();
-		void window.team
-			.teamActivity()
-			.catch((cause: unknown) => {
-				reportFault({ level: 'error', source: 'team.pulse', text: faultText(cause) });
-				return 'The history could not be read';
-			})
-			.then((rows) => {
-				history = rows;
-				if (shownSeat === slug) drawSeatCard(Date.now());
-			});
+		void readHistory().then((rows) => {
+			history = rows;
+			if (shownSeat === slug) drawSeatCard(Date.now());
+		});
 	};
 	const openWaiting = ({ post, slug }: PulseWaiting): void => {
 		if (post === undefined) openCard(slug);
@@ -148,7 +158,9 @@ export function setupPulse(
 	function draw(): void {
 		if (panel.hidden) return;
 		const now = Date.now();
-		seats = snapshot.agents.map(pulseSeat);
+		seats = snapshot.agents.map((agent) =>
+			pulseSeat(agent, (slug, tone) => since.lasted(slug, tone, now)),
+		);
 		const waiting = pulseWaiting(snapshot.agents, reading.questions);
 		top.draw(reading, waiting, { nameOf, now });
 		drawRing(ring, seats, waiting.length);
@@ -206,7 +218,7 @@ export function setupPulse(
 		}
 		through = undefined;
 		shownAt = Date.now();
-		draw();
+		void learnSince();
 		void load();
 		timer = window.setInterval(() => void load(), REFRESH_MS);
 		clock = window.setInterval(() => top.tick(Date.now()), 1000);
@@ -232,6 +244,10 @@ export function setupPulse(
 		else closeCard();
 	};
 	panel.addEventListener('keydown', onKey);
+	// Changes while the window was hidden were seen late, or not at all.
+	document.addEventListener('visibilitychange', () => {
+		if (!document.hidden && !panel.hidden) void learnSince();
+	});
 	// The button that opened the picture still has the keyboard, so Escape works from there too.
 	element('pulse-toggle').addEventListener('keydown', onKey);
 	new ResizeObserver(draw).observe(ring);
