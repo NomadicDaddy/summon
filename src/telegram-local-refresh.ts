@@ -7,12 +7,16 @@ import { TelegramConfigurationChanged, TelegramRequestError } from './telegram-a
 import { TELEGRAM_POLL_FRESH_MS, telegramPollStatus } from './telegram-poll-status.ts';
 import { telegramRoot } from './telegram-room.ts';
 import { syncTelegram, TELEGRAM_UNDRAINED, telegramBacklogKnown } from './telegram-sync.ts';
+import { withinTelegramWait } from './telegram-wait.ts';
 
 /** Why a refresh could not complete: another process held the poll lock, or the request failed. */
 export type TelegramUnavailable = 'refresh-busy' | 'request-failed';
 
 export const TELEGRAM_REFRESH_BUSY_REASON =
 	'Another Telegram refresh held the poll lock beyond the bounded wait; using recorded state.';
+
+const TELEGRAM_WAIT_REASON =
+	'Telegram has not answered in time or has just failed; using recorded state.';
 
 /** A remote outage cannot veto local work. Local state/configuration errors still propagate. */
 export async function refreshTelegramForLocal(
@@ -30,7 +34,17 @@ export async function refreshTelegramForLocal(
 		}
 	}
 	try {
-		await syncTelegram(config, drain, 0, true, undefined, deadline);
+		if (drain) await syncTelegram(config, true, 0, true, undefined, deadline);
+		else {
+			const wait = await withinTelegramWait(config, (limit) =>
+				syncTelegram(config, false, 0, true, undefined, undefined, limit),
+			);
+			if (wait !== 'checked')
+				onUnavailable(
+					TELEGRAM_WAIT_REASON,
+					wait === 'failure' ? 'request-failed' : 'refresh-busy',
+				);
+		}
 	} catch (error: unknown) {
 		if (drain && (await telegramBacklogKnown(config)))
 			throw new Error(TELEGRAM_UNDRAINED, { cause: error });

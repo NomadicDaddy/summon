@@ -139,6 +139,16 @@ attempt a refresh but may continue with the recorded halt/proceed state when the
 fails or polling is contended; they warn that unseen remote controls may be pending. Invalid local
 state or an undrained backlog still refuses the send, and an already recorded halt remains in force.
 
+Before it wakes a teammate, a receiver asks Telegram for new messages, and so does
+`summon --checkpoint catch-up`. Both wait at most two seconds for the locks and the answer together,
+then go on with what is stored; a catch-up then skips nothing from Telegram and says so. An answer
+that arrived in time is always stored completely. After a request that failed or ran into this limit,
+no wake and no catch-up asks for one minute, unless a request succeeds first. The background poll
+of the receivers keeps its own rhythm and its limit of 15 seconds, also during that minute, so a
+`halt` or `proceed` from the phone still arrives as soon as Telegram answers. A check that was cut
+short or left out never counts as a successful one, and only a request that really failed is
+reported.
+
 `summon --telegram status` distinguishes a queued notice from acknowledged room reading. Notices
 contain no message text and do not acknowledge or act on the conversation. An agent's own posts do
 not wake it again. A failed or ambiguous notice is not repeatedly resent for the same batch in that

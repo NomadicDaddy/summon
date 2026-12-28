@@ -37,7 +37,10 @@ export async function syncTelegram(
 	local = false,
 	onPollSuccess?: () => void,
 	deadline?: AbortSignal,
+	/** Ends only the wait for locks and for the answer; one that has arrived is always stored. */
+	answerLimit?: AbortSignal,
 ): Promise<number> {
+	const waiting = answerLimit ?? deadline;
 	if (!config.allowedUserIds.length)
 		throw new Error(
 			'Receiving Telegram requires allowedUserIds in telegram.json. Use Telegram user IDs, not agent names.',
@@ -57,7 +60,7 @@ export async function syncTelegram(
 			await withCurrentTelegram(
 				config,
 				() => atomicWrite(polledPath, String(Date.now())),
-				deadline,
+				waiting,
 			);
 			const offsetPath = join(telegramRoot(config), 'offset');
 			const backlogPath = join(telegramRoot(config), 'backlog');
@@ -75,16 +78,16 @@ export async function syncTelegram(
 						limit: 100,
 						allowed_updates: ['message'],
 					},
-					deadline,
+					waiting,
 				).catch(async (error: unknown) => {
-					if (error instanceof TelegramRequestError && !deadline?.aborted)
+					if (error instanceof TelegramRequestError && !waiting?.aborted)
 						await withCurrentTelegram(
 							config,
 							async () => {
 								await recordTelegramPollStatus(config, error.reason);
 								await recordTelegramHealth(config, error);
 							},
-							deadline,
+							waiting,
 						);
 					if (batch > 0) throw new Error(TELEGRAM_UNDRAINED, { cause: error });
 					throw error;
@@ -190,7 +193,7 @@ export async function syncTelegram(
 		// A local send needs its own fetch after a poll that began before the send. Reads keep the
 		// shorter cached-state fallback; direct Telegram sends retain their existing longer wait.
 		local ? (drain ? LOCAL_SEND_LOCK_ATTEMPTS : LOCAL_READ_LOCK_ATTEMPTS) : drain ? 800 : 1,
-		deadline,
+		waiting,
 	).catch((error: unknown) => {
 		// Another receiver owns the refresh. Reads can use the durable history meanwhile.
 		// Local consumers need an explicit busy diagnostic rather than implied freshness.

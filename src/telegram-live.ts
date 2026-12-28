@@ -28,6 +28,7 @@ import {
 } from './telegram-api.ts';
 import { type RoomEvent, roomEvents, roomRoot } from './telegram-room.ts';
 import { syncTelegram } from './telegram-sync.ts';
+import { withinTelegramWait } from './telegram-wait.ts';
 
 const cachedEvents = roomCache<RoomEvent[]>();
 const batches = new Map<string, RoomWakeBatch>();
@@ -101,6 +102,28 @@ export async function pollWakeTelegram(name: string, onPollSuccess?: () => void)
 			throw error;
 		});
 	return 0;
+}
+
+/**
+ * The same check for a wake, which waits for Telegram only so long. False when it was left out or
+ * given up, so that nothing is known about new messages.
+ */
+export async function refreshWakeTelegram(
+	name: string,
+	onPollSuccess?: () => void,
+): Promise<boolean> {
+	ownMailbox(name);
+	const config = await optionalTelegramConfig();
+	if (!config) return true;
+	try {
+		const wait = await withinTelegramWait(config, (limit) =>
+			syncTelegram(config, false, 2000, false, onPollSuccess, undefined, limit),
+		);
+		return wait === 'checked';
+	} catch (error: unknown) {
+		if (error instanceof TelegramConfigurationChanged) return true;
+		throw error;
+	}
 }
 
 export async function prepareTelegramNotice(

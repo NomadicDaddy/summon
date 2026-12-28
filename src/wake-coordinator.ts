@@ -26,7 +26,7 @@ import { trackResponseSafely } from './response-watchdog-safety.ts';
 import { evaluateResponseWatchdog } from './response-watchdog.ts';
 import { roomWakePolicy } from './room-wake-policy.ts';
 import { processSlotGrant } from './slot-grant-notice.ts';
-import { pollWakeTelegram, prepareTelegramNotice } from './telegram-live.ts';
+import { prepareTelegramNotice, refreshWakeTelegram } from './telegram-live.ts';
 import { saveWakeDecision } from './wake-decision.ts';
 import { reconcileWakeDelivery, wakeDeliveryRetained } from './wake-delivery-store.ts';
 import { deliverWakeParts } from './wake-delivery.ts';
@@ -150,8 +150,9 @@ export function createWakeCoordinator(
 		);
 		// Import authenticated remote halt/proceed even while ordinary notifications are paused.
 		let telegramFailed = false;
+		let telegramChecked = false;
 		try {
-			await pollWakeTelegram(name, () => {
+			telegramChecked = await refreshWakeTelegram(name, () => {
 				if (telegramPollState) telegramPollState.failed = false;
 			});
 		} catch (error: unknown) {
@@ -288,7 +289,7 @@ export function createWakeCoordinator(
 		// Recover a stage only when every collector for that stage succeeded, including readiness.
 		for (const stage of new Set(sources.map((source) => source.stage))) {
 			if (
-				!(stage === 'telegram inventory' && telegramFailed) &&
+				!(stage === 'telegram inventory' && (telegramFailed || !telegramChecked)) &&
 				!(stage === 'room inventory' && roomPolicyFailed) &&
 				results.every(
 					(result, index) =>
