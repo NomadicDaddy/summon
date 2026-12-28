@@ -212,7 +212,7 @@ nav {
 	padding: 0 12px;
 	flex: 1;
 }
-/* Room for four teammates, or for three with a line for their account. */
+/* Room for three teammates, also when each has a line for its account. */
 #roster {
 	min-height: 200px;
 }

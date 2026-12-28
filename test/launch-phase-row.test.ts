@@ -186,6 +186,7 @@ test('a session that is not running shows no Ready task line, and real task text
 	).toBe('Paused for the weekend');
 	// Running in another window, idle, Ready is true and stays.
 	expect(memberWorkingText(agent({ status: 'elsewhere', workingOn: 'Ready' }))).toBe('Ready');
+	expect(memberWorkingText(agent({ status: 'elsewhere', activity: 'busy' }))).toBe('');
 });
 
 test('an unreadable owned running record says so and claims no state, task or phase', () => {

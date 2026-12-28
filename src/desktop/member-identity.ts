@@ -119,16 +119,17 @@ function statusText(value?: string): string {
 
 /**
  * Omit a task repeating the state label beside it, and a Ready one: next to Busy or Needs you it
- * contradicts the label, and a session not running isn't ready (agent-activity clause 4). Only a
- * session in another window keeps it. A launch phase empties the line: this launch did not say it.
+ * contradicts the label, and a session not running isn't ready (agent-activity clause 4). Only an
+ * idle session in another window keeps it. A launch phase empties the line: this launch did not say it.
  */
 export function memberWorkingText(agent: TeamAgent): string {
 	if (observationUnavailable(agent) || launchLabel(agent)) return '';
 	if (agent.providerLimit?.provider === 'codex') return 'Usage limit';
 	if (agent.providerLimit) return 'Provider limit observed';
 	const task = statusText(agent.workingOn);
-	const readyAddsNothing = task === 'Ready' && agent.status !== 'elsewhere';
-	return readyAddsNothing || task === memberStateLabel(agent) ? '' : task;
+	const label = memberStateLabel(agent);
+	const readyAddsNothing = task === 'Ready' && label !== labels.elsewhere;
+	return readyAddsNothing || task === label ? '' : task;
 }
 
 /** A head-down goal gives way to a reached usage limit: it can't move until the limit resets. */
