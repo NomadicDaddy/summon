@@ -96,7 +96,7 @@ async function measure(): Promise<void> {
 		flashes = count('.pulse-flash');
 	}
 	const legend = [...document.querySelectorAll('.pulse-legend li')]
-		.slice(-2)
+		.slice(-3)
 		.map((item) => item.textContent);
 	document.title = `PULSE_MOVES ${JSON.stringify({ flashes, height: innerHeight, history, legend, many, oneMail, replyToMore, toAll, toNobody, still: count('.pulse-line'), width: innerWidth, shown: !element('pulse').hidden })}`;
 }

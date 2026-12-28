@@ -468,6 +468,45 @@ main:has(> #pulse:not([hidden])) :is(#status, #status-elapsed) {
 	gap: 8px;
 }
 
+/* The last hour, minute by minute. */
+.pulse-beat {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 0 16px 10px;
+	color: var(--muted);
+	font-size: 12px;
+	white-space: nowrap;
+}
+.pulse-beat svg {
+	flex: 1;
+	min-width: 0;
+	height: 30px;
+	border-bottom: 1px solid var(--line-strong);
+}
+.pulse-beat polyline,
+.pulse-beat-key polyline {
+	fill: none;
+	stroke: var(--accent);
+	stroke-width: 1.5;
+	stroke-linejoin: round;
+	vector-effect: non-scaling-stroke;
+}
+.pulse-beat polygon {
+	fill: var(--accent);
+	opacity: 0.12;
+}
+.pulse-beat rect {
+	fill: transparent;
+}
+.pulse-beat rect:hover {
+	fill: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.pulse-beat-key {
+	width: 34px;
+	height: 12px;
+}
+
 .pulse-legend {
 	display: flex;
 	flex-wrap: wrap;

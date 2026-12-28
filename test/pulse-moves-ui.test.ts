@@ -20,6 +20,6 @@ test('mail travels between two teammates, and a post goes on from the Room to ev
 		// Without movement: Carl, Dave, the Room, Mira and Hugo, each once.
 		flashes: 5,
 		still: 0,
-		legend: ['Room post', 'mail'],
+		legend: ['Room post', 'mail', 'posts and mail per minute'],
 	});
 }, 65000);

@@ -538,6 +538,10 @@ answered or replied to, newest first; the button with the number opens the rest.
 with several questions: name each by its number, such as 118856: yes. Choosing a question
 opens its message in the Room, and a raised hand opens the teammate's card.
 
+The line above the signs is the last hour, minute by minute: how many Room posts and mails between
+teammates there were. Point at it for a minute's time and its numbers. It counts the posts and mails
+Pulse has read anyway, so mail Pulse leaves out doesn't count here either.
+
 A message the Room isn't showing, such as an older question, opens in a window of its own. A question
 there has the same answer buttons as in the Room, or shows the answer you gave. A question you answered
 only by naming its number in a post still shows its buttons there. Reply closes the window and sets

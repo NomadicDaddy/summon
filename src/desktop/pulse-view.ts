@@ -7,6 +7,7 @@ import type { TeamSnapshot } from './types.ts';
 import { faultText, reportFault } from './fault-report.ts';
 import { readableError } from './ipc-error.ts';
 import { jumpToMessage } from './jump.ts';
+import { pulseBeat } from './pulse-beat.ts';
 import { drawCard } from './pulse-card.ts';
 import { pulseSeat, pulseWaiting } from './pulse-data.ts';
 import { playMoves } from './pulse-lines.ts';
@@ -154,6 +155,7 @@ export function setupPulse(
 		else void jumpToMessage(post);
 	};
 	const top = pulseTop(openWaiting);
+	const beat = pulseBeat(panel);
 
 	function draw(): void {
 		if (panel.hidden) return;
@@ -164,6 +166,7 @@ export function setupPulse(
 		const waiting = pulseWaiting(snapshot.agents, reading.questions);
 		top.draw(reading, waiting, { nameOf, now });
 		drawRing(ring, seats, waiting.length);
+		beat.draw(reading, now);
 		drawLegend(legend, seats);
 		drawSeatCard(now);
 	}
@@ -224,7 +227,7 @@ export function setupPulse(
 		clock = window.setInterval(() => top.tick(Date.now()), 1000);
 	});
 
-	panel.append(top.root, problem, stage, legend);
+	panel.append(top.root, problem, stage, beat.root, legend);
 	ring.addEventListener('click', ({ target }) => {
 		const seat = target instanceof Element ? target.closest<HTMLElement>('.pulse-seat') : null;
 		if (seat?.dataset['slug'] !== undefined) openCard(seat.dataset['slug']);

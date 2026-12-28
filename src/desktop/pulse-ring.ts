@@ -2,6 +2,7 @@ import type { PulseSeat } from './pulse-data.ts';
 
 import { setSweptLabel } from './letter-sweep.ts';
 import { roleTag } from './member-identity.ts';
+import { beatKey } from './pulse-beat.ts';
 import { PULSE_GLYPHS } from './pulse-data.ts';
 import { activityNode } from './team-activity-timeline.ts';
 
@@ -172,5 +173,6 @@ export function drawLegend(legend: HTMLElement, seats: readonly PulseSeat[]): vo
 		}),
 		wayItem('post', 'Room post'),
 		wayItem('mail', 'mail'),
+		beatKey(),
 	);
 }
