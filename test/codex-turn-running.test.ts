@@ -9,6 +9,7 @@ import { TURN_QUIET_MS } from '../src/codex-turn-log.ts';
 import { header, recordRead } from '../src/mail-read.ts';
 import { deliveryStatus, markReady, runtimePath, saveDelivery } from '../src/mail-session.ts';
 import { sendMessage } from '../src/mailbox.ts';
+import { MODEL_READ_LIMIT } from '../src/provider-model-snapshots.ts';
 import { turnLine } from './fixtures/codex-turn-lines.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
@@ -89,10 +90,15 @@ const log = (lines: string[], thread = 'own-thread'): Promise<void> =>
 const allowed = (): Promise<boolean> => codexNoticeGate('alpha', NONCE).noticeAllowed();
 
 const long = 'x'.repeat(300 * 1024);
+const endless = 'x'.repeat(MODEL_READ_LIMIT);
 const quiet = TURN_QUIET_MS / 1000;
 const logs: [string, () => string[], boolean][] = [
 	['a running turn', () => [started(90), finished(60), started(30), work(5)], false],
-	['a turn that wrote more than is read', () => [started(60), work(20, long), work(5)], false],
+	['a turn whose newest entry is long', () => [started(60), work(5, long)], false],
+	['a turn whose start is out of reach', () => [started(60), work(20, endless), work(5)], true],
+	['a turn whose newest entry is out of reach', () => [started(60), work(5, endless)], true],
+	['long entries after a finished turn', () => [started(60), finished(30), work(5, long)], true],
+	['endless ones after it', () => [started(60), finished(30), work(20, endless), work(5)], true],
 	['a turn almost quiet for too long', () => [started(900), work(quiet - 30)], false],
 	['a turn that has been quiet for too long', () => [started(900), work(quiet + 1)], true],
 	['a finished turn', () => [started(30), finished(5)], true],
