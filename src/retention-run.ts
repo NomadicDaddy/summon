@@ -10,6 +10,7 @@ import {
 	type RetentionPace,
 	retentionTally,
 } from './retention-tally.ts';
+import { retainScheduledRuns } from './schedule-retention.ts';
 import { listAgentSlugs } from './store.ts';
 import { retainWakeRecords } from './wake-retention.ts';
 
@@ -26,6 +27,8 @@ export interface RetentionReport {
 	protectedList: 'present' | 'absent';
 	/** Where the messages on the protected list are. The three add up to the list. */
 	listed?: { protected: number; earlierReason: number; notArchived: number };
+	/** Finished scheduled runs of the whole team, which lie in one file. */
+	schedules: { runs: RetentionCount; problem?: string };
 	/** Why the whole pass ended early, unless the window closed or the operator stopped it. */
 	problem?: string;
 	seats: Record<string, SeatReport>;
@@ -47,9 +50,19 @@ export async function runRetention(
 	const permission = await retentionPermission(apply, pace.stopped, pace.recheckMs);
 	if (!permission) return undefined;
 	const { allowed, protectedIds, protectedList } = permission;
+	const runs = retentionTally(pace, allowed);
+	const schedules: RetentionReport['schedules'] = { runs: runs.count };
+	try {
+		// Before the mail: a message stays while a run that stays names it.
+		await retainScheduledRuns(runs, { now, apply });
+	} catch (error: unknown) {
+		// Nothing is known to have gone.
+		schedules.runs = { remove: 0, keep: {} };
+		schedules.problem = plainProblem(error);
+	}
 	const references = await mailReferences();
 	const needs = await mailNeeds();
-	const report: RetentionReport = { mode, protectedList, seats: {} };
+	const report: RetentionReport = { mode, protectedList, schedules, seats: {} };
 	const listed = new Map<string, boolean>();
 	for (const owner of await listAgentSlugs()) {
 		const mail = retentionTally(pace, allowed);

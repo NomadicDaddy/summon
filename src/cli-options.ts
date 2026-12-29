@@ -123,8 +123,9 @@ Options:
 Mailbox (does not launch a session):
   summon --cleanup <path>        Remove a verified empty Windows directory owned by the current seat.
   summon --retention count | release --protected-list required|none | stop
-                          Operator only: count, allow or stop the 7-day clean-up of handled mail
-                          and finished wake records. Counting changes nothing.
+                          Operator only: count, allow or stop the clean-up of handled mail
+                          and finished wake records (7 days) and finished scheduled runs
+                          (30 days). Counting changes nothing.
   summon --store-retention preview [--cursor <token>]
   summon --store-retention rehearse --copy <directory> --owner <slug>
                           Read-only scheduled-run IDs; all rows KEEP.

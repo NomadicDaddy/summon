@@ -1,0 +1,181 @@
+import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+
+import type { Schedule, ScheduledRun } from '../src/schedule-store.ts';
+
+import { runRetention } from '../src/retention-run.ts';
+import { RUN_MAX_AGE_MS } from '../src/schedule-retention.ts';
+import {
+	decodeScheduleState,
+	encodeScheduleState,
+	promptHash,
+	storeScheduleState,
+} from '../src/schedule-store.ts';
+import { finishScheduledRun, listSchedules } from '../src/schedules.ts';
+import { DAY, retentionStore } from './fixtures/retention-store.ts';
+
+const NOW = Date.now();
+const OLD = NOW - RUN_MAX_AGE_MS - 1;
+const pace = { stopped: () => false, pauseMs: 0, recheckMs: 0 };
+let store: Awaited<ReturnType<typeof retentionStore>>;
+beforeEach(async () => {
+	store = await retentionStore();
+});
+afterEach(() => store.dispose());
+
+const statePath = () => store.at('schedules', 'state.json');
+const deferralPath = () => store.at('schedules', 'run-deferrals.json');
+const schedule: Schedule = {
+	id: randomUUID(),
+	owner: 'alpha',
+	title: 'Daily look',
+	prompt: 'The present scope.',
+	everyMinutes: 1440,
+	enabled: true,
+	nextDueAt: NOW + DAY,
+};
+const run = (updatedAt: number, changes: Partial<ScheduledRun> = {}): ScheduledRun => ({
+	id: randomUUID(),
+	scheduleId: randomUUID(),
+	owner: 'alpha',
+	title: 'A run',
+	prompt: 'Shared scope.',
+	dueAt: 1,
+	updatedAt,
+	status: 'complete',
+	result: 'Evidence.',
+	...changes,
+});
+const seed = (runs: ScheduledRun[], schedules = [schedule], warnedStep?: number) =>
+	store.put(
+		statePath(),
+		encodeScheduleState(
+			storeScheduleState({
+				version: 2,
+				schedules,
+				runs,
+				...(warnedStep ? { warnedStep } : {}),
+			}),
+		),
+	);
+const release = async () => {
+	const released = await store.run(['--retention', 'release', '--protected-list', 'none']);
+	expect(released.code).toBe(0);
+};
+const state = async () => decodeScheduleState(await readFile(statePath(), 'utf8'));
+const ids = async () => (await state()).runs.map(({ id }) => id);
+
+test('finished runs older than 30 days go, and everything else stays as it was', async () => {
+	const kept = [
+		run(NOW - RUN_MAX_AGE_MS, { prompt: 'Exactly \ud800 thirty days. ' }),
+		run(NOW, { status: 'failed' }),
+		run(NOW + DAY),
+		run(OLD, { status: 'dispatching' }),
+		run(OLD, { status: 'delivered' }),
+		run(OLD, { status: 'uncertain' }),
+		run(OLD, { scheduleId: schedule.id }),
+	];
+	const gone = [
+		run(OLD),
+		run(OLD, { status: 'failed', prompt: 'Used by nobody else.' }),
+		run(OLD - 1, { scheduleId: schedule.id }),
+	];
+	await seed([...gone, ...kept], [schedule], 3);
+	const deferral = [{ by: 'operator', at: 1, until: 2 }];
+	const [first, , , , delivered] = kept;
+	await store.put(
+		deferralPath(),
+		JSON.stringify({ [gone[0]?.id ?? '']: deferral, [delivered?.id ?? '']: deferral }),
+	);
+	const before = await readFile(statePath(), 'utf8');
+
+	const expected = {
+		schedules: {
+			runs: {
+				remove: 3,
+				keep: {
+					recent: 2,
+					'time unknown': 1,
+					'not finished': 3,
+					'newest of its schedule': 1,
+				},
+			},
+		},
+	};
+	// Counting and a store without a release change nothing.
+	expect(await runRetention('count', pace, NOW)).toMatchObject(expected);
+	expect(await runRetention('delete', pace, NOW)).toBeUndefined();
+	expect(await readFile(statePath(), 'utf8')).toBe(before);
+
+	await release();
+	expect(await runRetention('delete', pace, NOW)).toMatchObject(expected);
+	const after = await state();
+	expect(after.runs).toEqual(kept);
+	expect(after.schedules).toEqual([schedule]);
+	expect(Object.keys(after.prompts).sort()).toEqual(
+		[promptHash(first?.prompt ?? ''), promptHash('Shared scope.')].sort(),
+	);
+	expect(after.warnedStep).toBeUndefined();
+	expect(JSON.parse(await readFile(deferralPath(), 'utf8'))).toEqual({
+		[delivered?.id ?? '']: deferral,
+	});
+
+	const second = await readFile(statePath(), 'utf8');
+	expect(await runRetention('delete', pace, NOW)).toMatchObject({
+		schedules: { runs: { remove: 0 } },
+	});
+	expect(await readFile(statePath(), 'utf8')).toBe(second);
+});
+
+test('a closing window deletes no run', async () => {
+	await seed([run(OLD)]);
+	await release();
+	const report = await runRetention('delete', { ...pace, stopped: () => true }, NOW);
+	expect(report?.schedules.runs).toEqual({ remove: 0, keep: { stopped: 1 } });
+	expect(await ids()).toHaveLength(1);
+});
+
+test('a damaged file stays as it is, is reported, and does not stop the mail', async () => {
+	await seed([run(OLD)]);
+	await release();
+	const good = await readFile(statePath(), 'utf8');
+	for (const [path, text] of [
+		[deferralPath(), '{"damaged'],
+		[statePath(), good.replace('"runs":', '"ruins":')],
+	] as const) {
+		await store.put(path, text);
+		const before = await readFile(statePath(), 'utf8');
+		const report = await runRetention('delete', pace, NOW);
+		expect(report?.schedules).toEqual({
+			runs: { remove: 0, keep: {} },
+			problem: 'A file could not be read or changed.',
+		});
+		expect(Object.keys(report?.seats ?? {})).toEqual(['alpha', 'beta']);
+		expect(await readFile(statePath(), 'utf8')).toBe(before);
+	}
+});
+
+test('a run that finishes meanwhile keeps its result', async () => {
+	const open = run(OLD, { status: 'delivered' });
+	delete open.result;
+	const old = Array.from({ length: 300 }, () => run(OLD));
+	await seed([...old, open]);
+	await release();
+	await Promise.all([
+		runRetention('delete', pace, NOW),
+		finishScheduledRun(open.id, 'complete', 'Done meanwhile.'),
+	]);
+	const left = (await listSchedules()).runs;
+	expect(left).toMatchObject([{ id: open.id, status: 'complete', result: 'Done meanwhile.' }]);
+});
+
+test('the count names the runs, and says when they could not be counted', async () => {
+	await seed([run(OLD), run(NOW)]);
+	const count = await store.run(['--retention', 'count']);
+	expect(count.out).toContain('Scheduled runs: 1 would go, 1 stay (recent 1).');
+	await store.put(statePath(), 'damaged');
+	const damaged = await store.run(['--retention', 'count']);
+	expect(damaged.code).toBe(0);
+	expect(damaged.out).toContain('Scheduled runs could not be counted: ');
+});

@@ -50,10 +50,10 @@ export async function folderStamp(directory: string): Promise<string> {
 type Age = 'old' | 'recent' | 'unknown';
 
 /** Strictly older than the limit by the latest of these times; a future or missing time is unknown. */
-export function ageOf(times: number[], now: number): Age {
+export function ageOf(times: number[], now: number, limit = RETENTION_AGE_MS): Age {
 	const latest = Math.max(...times);
 	if (!times.every(Number.isFinite) || latest > now) return 'unknown';
-	return now - latest > RETENTION_AGE_MS ? 'old' : 'recent';
+	return now - latest > limit ? 'old' : 'recent';
 }
 
 export function plainFile(info: Stats): boolean {

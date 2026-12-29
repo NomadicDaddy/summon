@@ -72,8 +72,8 @@ unread messages still take time. In `--work`, `validPending` takes a message wit
 valid without opening it. `summon --mail receive --pending` opens the read ones, too.
 
 **Old mail cleans itself up, once the operator allows it.** After `summon --retention release`, each
-Team Window start deletes two things that are older than seven days: handled mail with its delivery
-records, and finished wake records. It begins two minutes after the window is ready and works in small
+Team Window start deletes handled mail with its delivery records and finished wake records that are older
+than seven days, and finished scheduled runs that are older than 30 days. It begins two minutes after the window is ready and works in small
 batches. Closing the window stops it, and the next start carries on. Nothing else runs it.
 
 Handled means archived with a valid read marker. The seven days count from archiving. Mail in an
@@ -86,7 +86,12 @@ inbox is never deleted, even when it has been read. These also stay:
 - wake records that are unresolved, unread, failed or still referenced, and the mail they name
 - anything linked, unreadable, or with a missing or future time
 
-`summon --retention count` prints how many files would go or stay for each teammate, and why. It
+A scheduled run goes 30 days after it was completed or failed, together with its deferrals and its prompt
+when no other run uses that. The newest run of each schedule that still exists stays, so that the list can
+say when it last ran, and so does every run that isn't finished. The schedules themselves aren't touched.
+
+`summon --retention count` prints how many files would go or stay for each teammate, and why, and at
+the end the same for the team's scheduled runs. It
 changes no mail and no record. With a lot of old mail it takes many minutes, so each teammate appears as soon as
 they are counted, and the totals come last. The result is also saved to `logs/retention-count.txt`, so it
 is still there after the console is closed. Until the count has finished, what it has so far is in
@@ -101,13 +106,14 @@ on. The three commands are for the operator only. `release` needs `--protected-l
 that can't be checked or deleted stays, the rest goes on, and a runtime fault names the teammate. A
 redirected mailbox or an unreadable Board file stops the whole pass.
 
-Deleted mail can't be brought back. Each mailbox keeps a line per deleted message in
+Deleted mail can't be brought back, and neither can deleted runs. Each mailbox keeps a line per deleted message in
 `retired-mail.jsonl` for at least 90 days, with its ID, sender and two hashes, so an automatic notice
 that is sent again isn't delivered twice. Asking for the status of such a message answers
 `unknown` and says that it may have been cleaned up.
 
 `summon --store-retention preview [--cursor <token>]` lists scheduled runs, ten to a page. It only reads,
-and it marks every run as kept: nothing deletes them today.
+and it marks every run as kept: it doesn't know the clean-up's limit of 30 days. Use
+`summon --retention count` for that.
 
 An operator can run `summon --store-retention rehearse --copy <directory> --owner <slug>` on a
 detached snapshot with the owner's mailbox or runtime directory. On Windows, pass the snapshot's

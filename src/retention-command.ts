@@ -25,6 +25,12 @@ function seatText(name: string, { mail, wake, problem }: SeatReport): string {
 	].join('\n');
 }
 
+function runsText({ runs, problem }: RetentionReport['schedules']): string {
+	return problem
+		? `Scheduled runs could not be counted: ${problem}`
+		: `Scheduled runs: ${counted(runs)}.`;
+}
+
 function listedText(listed: NonNullable<RetentionReport['listed']>): string {
 	const { protected: byList, earlierReason, notArchived } = listed;
 	return `Of ${byList + earlierReason + notArchived} listed messages, ${byList} stay because they are listed, ${earlierReason} stay for an earlier reason, and ${notArchived} are in no archive that could be counted.`;
@@ -36,6 +42,7 @@ function totalText(report: RetentionReport): string {
 		seats.reduce((sum, seat) => sum + seat[family].remove, 0);
 	return [
 		`All teammates: ${total('mail')} messages and ${total('wake')} wake records would go.`,
+		runsText(report.schedules),
 		`Protected list: ${report.protectedList}. Nothing was changed.`,
 		...(report.listed ? [listedText(report.listed)] : []),
 	].join('\n');
@@ -44,7 +51,7 @@ function totalText(report: RetentionReport): string {
 async function count(): Promise<void> {
 	const began = new Date();
 	console.log(
-		`The result is saved to ${retentionResultPath()}. Until the count has finished, what it has so far is in ${retentionProgressPath()}.\nCounting handled mail and finished wake records older than 7 days. This changes no mail and no record.\nA large store takes many minutes. Each teammate appears as soon as they are counted.`,
+		`The result is saved to ${retentionResultPath()}. Until the count has finished, what it has so far is in ${retentionProgressPath()}.\nCounting handled mail and finished wake records older than 7 days, and finished scheduled runs older than 30 days. This changes no mail and no record.\nA large store takes many minutes. Each teammate appears as soon as they are counted.`,
 	);
 	const result = await retentionResult(began);
 	const report = await runRetention(
@@ -82,7 +89,7 @@ export async function retentionRouted(args: string[]): Promise<boolean> {
 	) {
 		await releaseRetention(value);
 		console.log(
-			'Released. Each Team Window start now deletes handled mail and finished wake records older than 7 days. Turn it off with summon --retention stop. Deleted mail cannot be brought back.',
+			'Released. Each Team Window start now deletes handled mail and finished wake records older than 7 days, and finished scheduled runs older than 30 days. Turn it off with summon --retention stop. Deleted mail cannot be brought back. Neither can deleted runs.',
 		);
 	} else if (action === 'stop' && args.length === 2) {
 		await stopRetention();

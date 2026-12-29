@@ -65,6 +65,10 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   names, with or without `@`, and the project manager. `@all` still reaches everyone. The others read it
   with the next post that is for them. A new post of yours still wakes everyone. Before, every answer
   started a turn for each teammate who wasn't resting.
+- The clean-up that `summon --retention release` turns on also deletes finished scheduled runs after 30 days.
+  If you have turned it on before, this begins with the next start of the Team Window. The newest run of
+  each schedule, every unfinished run and the schedules themselves stay. Before, every run was kept for
+  good, and the Team Window read them all again every two seconds. `summon --retention count` shows how many would go.
 
 ### Fixed
 

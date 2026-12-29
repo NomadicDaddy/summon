@@ -26,6 +26,7 @@ import {
 	decodeScheduleState,
 	emptyState,
 	encodeScheduleState,
+	promptHash,
 	runDeferral,
 	scheduleInput,
 	scheduleText,
@@ -127,7 +128,8 @@ const save = async (state: State): Promise<number> => {
 	await atomicWrite(path(), encoded);
 	return Buffer.byteLength(encoded);
 };
-const finished = (item: ScheduledRun): boolean => ['complete', 'failed'].includes(item.status);
+export const finishedRun = (item: ScheduledRun): boolean =>
+	['complete', 'failed'].includes(item.status);
 
 function visibleSchedules(state: PublicScheduleState): PublicScheduleState {
 	if (!process.env.SUMMON_AGENT) return state;
@@ -201,7 +203,7 @@ export async function deleteSchedule(id: string): Promise<void> {
 		if (!item) throw new Error('Unknown schedule.');
 		if (process.env.SUMMON_AGENT && currentAgent() !== item.owner)
 			throw new Error('Only the owner or operator may manage this schedule.');
-		const unfinished = state.runs.find((run) => run.scheduleId === id && !finished(run));
+		const unfinished = state.runs.find((run) => run.scheduleId === id && !finishedRun(run));
 		if (unfinished)
 			throw new Error(`Scheduled run ${unfinished.id} must be completed or failed first.`);
 		state.schedules.splice(index, 1);
@@ -265,7 +267,7 @@ export async function finishScheduledRun(
 		if (!item) throw new Error('Unknown scheduled run.');
 		if (process.env.SUMMON_AGENT && currentAgent() !== item.owner)
 			throw new Error('Only the owner or operator may resolve this run.');
-		if (finished(item)) {
+		if (finishedRun(item)) {
 			if (item.status === status && item.result === evidence) return;
 			throw new Error('Run already resolved; its evidence is immutable.');
 		}
@@ -273,6 +275,34 @@ export async function finishScheduledRun(
 		item.result = evidence;
 		item.updatedAt = Date.now();
 		await save(state);
+	});
+}
+
+/**
+ * The clean-up's one write, under the writers' lock: only the chosen runs stay, with the prompts and
+ * deferrals they use. Everything is read before anything is written, so a damaged file changes nothing.
+ */
+export async function keepScheduledRuns(
+	choose: (state: PublicScheduleState) => Pick<ReadonlySet<string>, 'has' | 'size'>,
+): Promise<void> {
+	operatorOnly();
+	await locked(`${path()}.lock`, async () => {
+		const state = await read();
+		const history = Object.entries((await readRunDeferrals()) ?? {});
+		const kept = choose(publicState(state));
+		if (kept.size < state.runs.length) {
+			state.runs = state.runs.filter(({ id }) => kept.has(id));
+			const used = new Set(state.runs.map(({ prompt }) => promptHash(prompt)));
+			state.prompts = Object.fromEntries(
+				Object.entries(state.prompts).filter(([key]) => used.has(key)),
+			);
+			// A smaller file starts its size warnings again.
+			delete state.warnedStep;
+			await save(state);
+		}
+		const deferrals = history.filter(([id]) => kept.has(id));
+		if (deferrals.length < history.length)
+			await atomicWrite(deferredRunsPath(), JSON.stringify(Object.fromEntries(deferrals)));
 	});
 }
 
@@ -428,7 +458,7 @@ export async function dispatchSchedules(
 		for (const item of state.schedules) {
 			if (!item.enabled || item.nextDueAt > now) continue;
 			let eligibility: ScheduleAvailability;
-			if (state.runs.some((run) => run.scheduleId === item.id && !finished(run)))
+			if (state.runs.some((run) => run.scheduleId === item.id && !finishedRun(run)))
 				eligibility = 'unfinished-run';
 			else if ((await communicationState()).paused) eligibility = 'communications-paused';
 			else if (await isHibernated(item.owner)) eligibility = 'hibernated';
