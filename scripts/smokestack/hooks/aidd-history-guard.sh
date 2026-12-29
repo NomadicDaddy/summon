@@ -36,9 +36,11 @@ note() { echo "  $*" >&2; }
 # Nothing can be published from a repository with no push remote, so there is nothing to guard at
 # push time. Its .aidd is still untracked like every other repository's (Phillip #21448), and the
 # pre-commit hooks refuse a commit that stages it.
-if ! git remote -v 2>/dev/null | grep -q '(push)'; then
-	exit 0
-fi
+remotes=$(git remote -v 2>/dev/null) || remotes=''
+case "$remotes" in
+*'(push)'*) ;;
+*) exit 0 ;;
+esac
 
 # --- Check 1: the blanket rule exists at all -------------------------------------------------
 # --no-index because a TRACKED file is never reported as ignored, which would make this pass
@@ -55,9 +57,9 @@ if [ -e "$top/.aidd" ] && ! git check-ignore -q --no-index .aidd/probe 2>/dev/nu
 fi
 
 # --- Check 2: nothing tracked ------------------------------------------------------------------
-tracked=$(git ls-files ':(icase).aidd' | head -5)
+tracked=$(git ls-files ':(icase).aidd')
 if [ -n "$tracked" ]; then
-	note "$(git ls-files ':(icase).aidd' | wc -l | tr -d ' ') tracked .aidd path(s); index-only removal required:"
+	note "$(printf '%s\n' "$tracked" | grep -c .) tracked .aidd path(s); index-only removal required:"
 	note "  git rm --cached -r ':(icase).aidd'"
 	problems=1
 fi
@@ -114,9 +116,11 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
 	if [ -n "$commits" ]; then
 		n=$(printf '%s\n' "$commits" | grep -c .)
 		note "$n commit(s) in this push touch .aidd — pushing publishes them irreversibly:"
-		printf '%s\n' "$commits" | head -3 | while read -r c; do
+		shown=0
+		while [ "$shown" -lt 3 ] && read -r c; do
 			note "  $(git log -1 --format='%h %s' "$c" 2>/dev/null || echo "$c")"
-		done
+			shown=$((shown + 1))
+		done < <(printf '%s\n' "$commits" 2>/dev/null)
 		[ "$n" -gt 3 ] && note "  ... and $((n - 3)) more"
 		note "  strip them first (safe while unpushed):"
 		note "    git filter-branch --index-filter 'git rm -r --cached --ignore-unmatch .aidd' \\"

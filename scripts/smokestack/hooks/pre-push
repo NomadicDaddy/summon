@@ -41,14 +41,23 @@ set -euo pipefail
 hooks_dir="$(dirname "$0")"
 refs="$(cat)"
 
+# Each guard reads the refs from a file. A guard may end without reading them, as the force-push
+# guard does outside an agent process; through a pipe, pipefail then refused the push for the
+# writer's broken pipe. Git's bash on Windows hangs on a here-string of just over 64 KiB, and a
+# process substitution would hide a failed write, so a guard would see no refs and pass. If this
+# file can't be written, set -e stops the hook and so the push.
+refs_file="$(mktemp)"
+trap 'rm -f "$refs_file"' EXIT
+printf '%s\n' "$refs" > "$refs_file"
+
 echo "pre-push: force-push guard"
-printf '%s\n' "$refs" | bash "$hooks_dir/force-push-guard.sh"
+bash "$hooks_dir/force-push-guard.sh" < "$refs_file"
 
 echo "pre-push: aidd history guard"
-printf '%s\n' "$refs" | bash "$hooks_dir/aidd-history-guard.sh" "${1:-origin}"
+bash "$hooks_dir/aidd-history-guard.sh" "${1:-origin}" < "$refs_file"
 
 echo "pre-push: screenshot guard"
-printf '%s\n' "$refs" | bash "$hooks_dir/screenshot-guard.sh"
+bash "$hooks_dir/screenshot-guard.sh" < "$refs_file"
 
 # The repository's own pre-push, kept in .githooks, runs after ours. git runs hooks from one
 # folder, and in a repository that takes this file that folder is scripts/smokestack/hooks, so
@@ -66,7 +75,7 @@ if [ -f "$own_hook" ] && grep -q 'smokestack owns this file' "$own_hook"; then
 	:
 elif [ "$own_mode" = '100755' ] && [ -f "$own_hook" ]; then
 	echo "pre-push: $own_hook"
-	printf '%s\n' "$refs" | "$own_hook" "$@"
+	"$own_hook" "$@" < "$refs_file"
 elif [ -n "$own_entry" ] || [ -e "$own_hook" ] || [ -L "$own_hook" ]; then
 	echo "pre-push: $own_hook is not executable, so it was not run" >&2
 	if [ "$own_mode" = '100755' ]; then

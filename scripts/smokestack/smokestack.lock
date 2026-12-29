@@ -1,5 +1,5 @@
 {
-	"commit": "e47bc3c86f909ca8b2753a8395db502d8b7a763d",
+	"commit": "86ca204737f6b0d0db556ad6a93798096ee12394",
 	"groups": {
 		"leak-guard-hooks": {
 			"files": {
@@ -85,7 +85,7 @@
 			"files": {
 				"scripts/smokestack/hooks/aidd-history-guard.sh": {
 					"mode": "100644",
-					"sha256": "c6f3013afdd5aaa47d17f9586c5dadcf373587afbfa63c091138b9547fac02ea"
+					"sha256": "e569de2f88eea019cd176c25f7b02b50ed82ac0df63e2e1d5ff00de23213c132"
 				},
 				"scripts/smokestack/hooks/force-push-guard.sh": {
 					"mode": "100644",
@@ -93,7 +93,7 @@
 				},
 				"scripts/smokestack/hooks/pre-push": {
 					"mode": "100755",
-					"sha256": "3a76e006254e16b5b3869a0240cfa47dcc73505b4fdc9d62020803d5cf0ed45a"
+					"sha256": "12ca5e3812a272b27518dc1c1ebe5229b7fa0bee725d7b5729fff6d9879a8d09"
 				},
 				"scripts/smokestack/hooks/screenshot-guard.sh": {
 					"mode": "100644",
@@ -532,5 +532,5 @@
 	},
 	"owner": "smokestack",
 	"self": "summon",
-	"version": "1.6.1"
+	"version": "1.6.2"
 }
