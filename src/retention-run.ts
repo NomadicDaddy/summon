@@ -56,8 +56,6 @@ export async function runRetention(
 		// Before the mail: a message stays while a run that stays names it.
 		await retainScheduledRuns(runs, { now, apply });
 	} catch (error: unknown) {
-		// Nothing is known to have gone.
-		schedules.runs = { remove: 0, keep: {} };
 		schedules.problem = plainProblem(error);
 	}
 	const references = await mailReferences();

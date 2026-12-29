@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 import type { Schedule, ScheduledRun } from '../src/schedule-store.ts';
 
+import { locked } from '../src/mail-files.ts';
 import { runRetention } from '../src/retention-run.ts';
 import { RUN_MAX_AGE_MS } from '../src/schedule-retention.ts';
 import {
@@ -136,24 +137,59 @@ test('a closing window deletes no run', async () => {
 	expect(await ids()).toHaveLength(1);
 });
 
-test('a damaged file stays as it is, is reported, and does not stop the mail', async () => {
+test('a stop that comes while the clean-up waits for the lock still counts', async () => {
 	await seed([run(OLD)]);
 	await release();
-	const good = await readFile(statePath(), 'utf8');
-	for (const [path, text] of [
-		[deferralPath(), '{"damaged'],
-		[statePath(), good.replace('"runs":', '"ruins":')],
-	] as const) {
-		await store.put(path, text);
-		const before = await readFile(statePath(), 'utf8');
-		const report = await runRetention('delete', pace, NOW);
-		expect(report?.schedules).toEqual({
-			runs: { remove: 0, keep: {} },
-			problem: 'A file could not be read or changed.',
-		});
-		expect(Object.keys(report?.seats ?? {})).toEqual(['alpha', 'beta']);
-		expect(await readFile(statePath(), 'utf8')).toBe(before);
-	}
+	const before = await readFile(statePath(), 'utf8');
+	let stopped = false;
+	const free = Promise.withResolvers<undefined>();
+	const held = Promise.withResolvers<undefined>();
+	const holder = locked(`${statePath()}.lock`, async () => {
+		held.resolve(undefined);
+		await free.promise;
+	});
+	await held.promise;
+	const pass = runRetention('delete', { ...pace, stopped: () => stopped }, NOW);
+	await Bun.sleep(100);
+	stopped = true;
+	free.resolve(undefined);
+	await holder;
+	expect((await pass)?.schedules.runs).toEqual({ remove: 0, keep: { stopped: 1 } });
+	expect(await readFile(statePath(), 'utf8')).toBe(before);
+});
+
+test('a damaged run file stays as it is, is reported, and does not stop the mail', async () => {
+	await seed([run(OLD)]);
+	await release();
+	const damaged = (await readFile(statePath(), 'utf8')).replace('"runs":', '"ruins":');
+	await store.put(statePath(), damaged);
+	const report = await runRetention('delete', pace, NOW);
+	expect(report?.schedules).toEqual({
+		runs: { remove: 0, keep: {} },
+		problem: 'A file could not be read or changed.',
+	});
+	expect(Object.keys(report?.seats ?? {})).toEqual(['alpha', 'beta']);
+	expect(await readFile(statePath(), 'utf8')).toBe(damaged);
+});
+
+test('deferrals that could not go are reported beside the deleted runs, and go later', async () => {
+	const [old, open] = [run(OLD), run(NOW, { status: 'delivered' })];
+	await seed([old, open]);
+	await release();
+	await store.put(deferralPath(), '{"damaged');
+	expect((await runRetention('delete', pace, NOW))?.schedules).toEqual({
+		runs: { remove: 1, keep: { 'not finished': 1 } },
+		problem: 'A file could not be read or changed.',
+	});
+	expect(await ids()).toEqual([open.id]);
+
+	const deferral = [{ by: 'operator', at: 1, until: 2 }];
+	await store.put(deferralPath(), JSON.stringify({ [old.id]: deferral, [open.id]: deferral }));
+	// No run is left to delete; what was left behind goes all the same.
+	expect((await runRetention('delete', pace, NOW))?.schedules).toEqual({
+		runs: { remove: 0, keep: { 'not finished': 1 } },
+	});
+	expect(JSON.parse(await readFile(deferralPath(), 'utf8'))).toEqual({ [open.id]: deferral });
 });
 
 test('a run that finishes meanwhile keeps its result', async () => {

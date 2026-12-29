@@ -279,30 +279,48 @@ export async function finishScheduledRun(
 }
 
 /**
- * The clean-up's one write, under the writers' lock: only the chosen runs stay, with the prompts and
- * deferrals they use. Everything is read before anything is written, so a damaged file changes nothing.
+ * The clean-up under the writers' lock: only the chosen runs stay, with the prompts they use. It asks
+ * for permission last, because the wait for the lock may have been long.
+ * @returns False when the operator or the closing window ended it before anything was deleted.
  */
 export async function keepScheduledRuns(
+	allowed: () => Promise<boolean>,
 	choose: (state: PublicScheduleState) => Pick<ReadonlySet<string>, 'has' | 'size'>,
-): Promise<void> {
+): Promise<boolean> {
 	operatorOnly();
-	await locked(`${path()}.lock`, async () => {
+	return locked(`${path()}.lock`, async () => {
 		const state = await read();
-		const history = Object.entries((await readRunDeferrals()) ?? {});
 		const kept = choose(publicState(state));
-		if (kept.size < state.runs.length) {
-			state.runs = state.runs.filter(({ id }) => kept.has(id));
-			const used = new Set(state.runs.map(({ prompt }) => promptHash(prompt)));
-			state.prompts = Object.fromEntries(
-				Object.entries(state.prompts).filter(([key]) => used.has(key)),
-			);
-			// A smaller file starts its size warnings again.
-			delete state.warnedStep;
-			await save(state);
-		}
-		const deferrals = history.filter(([id]) => kept.has(id));
-		if (deferrals.length < history.length)
-			await atomicWrite(deferredRunsPath(), JSON.stringify(Object.fromEntries(deferrals)));
+		if (kept.size === state.runs.length) return true;
+		if (!(await allowed())) return false;
+		state.runs = state.runs.filter(({ id }) => kept.has(id));
+		const used = new Set(state.runs.map(({ prompt }) => promptHash(prompt)));
+		state.prompts = Object.fromEntries(
+			Object.entries(state.prompts).filter(([key]) => used.has(key)),
+		);
+		// A smaller file starts its size warnings again.
+		delete state.warnedStep;
+		await save(state);
+		return true;
+	});
+}
+
+/** The deferrals of runs that still exist, or nothing when there are no others to delete. */
+async function deferralsInUse(): Promise<DeferralHistory | undefined> {
+	const history = Object.entries((await readRunDeferrals()) ?? {});
+	if (!history.length) return undefined;
+	const ids = new Set((await read()).runs.map(({ id }) => id));
+	const used = history.filter(([id]) => ids.has(id));
+	return used.length < history.length ? Object.fromEntries(used) : undefined;
+}
+
+/** Delete the deferrals of runs that are gone, also those an earlier clean-up had to leave. */
+export async function dropUnusedDeferrals(allowed: () => Promise<boolean>): Promise<void> {
+	operatorOnly();
+	if (!(await deferralsInUse())) return;
+	await locked(`${path()}.lock`, async () => {
+		const used = await deferralsInUse();
+		if (used && (await allowed())) await atomicWrite(deferredRunsPath(), JSON.stringify(used));
 	});
 }
 
