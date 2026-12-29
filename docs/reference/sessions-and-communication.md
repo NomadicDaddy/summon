@@ -111,6 +111,11 @@ that teammate. When one post starts several teammates, the PM starts first and t
 by side; one that is slow or can't start doesn't hold up the rest. Mail remains the place for
 private or detailed work; do not post private mailbox content into the shared room.
 
+A new post by a human notifies every running teammate. A human's reply to a teammate's post notifies
+the teammate it answers, those it names, with or without `@`, and the PM; `@all` and the groups below
+work in it as in any post. The other teammates read it with the next post that is for them. A reply to
+the human's own post counts as a new post.
+
 `@online` and `@offline` address teammates by verified presence, the same verdict `summon --presence`
 reports. The groups are resolved once, when the message is sent, and stored with it, so a delayed
 delivery or a replay addresses the same members even after presence changes. `@online` takes the

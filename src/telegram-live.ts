@@ -10,11 +10,11 @@ import { ownMailbox } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
 import { roomCache } from './room-cache.ts';
 import { currentRoomRequest } from './room-current-request.ts';
+import { roomWakesFor } from './room-wake-answers.ts';
 import { receivesRoutineRoom } from './room-wake-policy.ts';
 import {
 	operatorPost,
 	type RoomWakeBatch,
-	roomWakeCauses,
 	roomWakeDeadline,
 	roomWakeDue,
 	trackRoomWakeBatch,
@@ -176,12 +176,14 @@ export async function prepareTelegramNotice(
 		batches.delete(path);
 		return;
 	}
-	const ownIds = new Set(
-		history
-			.filter((event) => event.sender.kind === 'agent' && event.sender.id === name)
-			.map((event) => event.messageId),
+	const byTeammates = history.filter((event) => event.sender.kind === 'agent');
+	const ids = (events: typeof history) => new Set(events.map((event) => event.messageId));
+	const addressed = await roomWakesFor(
+		name,
+		unread,
+		ids(byTeammates.filter((event) => event.sender.id === name)),
+		ids(byTeammates),
 	);
-	const addressed = roomWakeCauses(name, unread, ownIds);
 	const causes = addressed.map((event) => event.sequence);
 	if (causes.length === 0 && !(await receivesRoutineRoom(name))) return;
 	const batch = trackRoomWakeBatch(

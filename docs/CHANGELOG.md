@@ -61,6 +61,10 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   to do. Now it looks first, and locks a file only when there's something to send or to save, or when the
   look can't settle it. The record of its latest decision is normally renewed once a minute while the decision
   stays the same.
+- Your reply to a teammate's post, by button or in writing, wakes only the teammate it answers, those it
+  names, with or without `@`, and the project manager. `@all` still reaches everyone. The others read it
+  with the next post that is for them. A new post of yours still wakes everyone. Before, every answer
+  started a turn for each teammate who wasn't resting.
 
 ### Fixed
 

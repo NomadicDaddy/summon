@@ -2,11 +2,8 @@ import type { LocalEvent } from './local-room.ts';
 
 const authorsByHistory = new WeakMap<readonly LocalEvent[], ReadonlyMap<number, string>>();
 
-/** The posts `name` wrote. One index serves every teammate until the history changes. */
-export function ownPosts(
-	history: readonly LocalEvent[],
-	name: string,
-): Pick<ReadonlySet<number>, 'has'> {
+/** Who wrote which post. One index serves every teammate until the history changes. */
+function postAuthors(history: readonly LocalEvent[]): ReadonlyMap<number, string> {
 	let authors = authorsByHistory.get(history);
 	if (!authors) {
 		const index = new Map<number, string>();
@@ -14,8 +11,21 @@ export function ownPosts(
 		authors = index;
 		authorsByHistory.set(history, authors);
 	}
-	const lookup = authors;
-	return { has: (id) => lookup.get(id) === name };
+	return authors;
+}
+
+/** The posts `name` wrote. */
+export function ownPosts(
+	history: readonly LocalEvent[],
+	name: string,
+): Pick<ReadonlySet<number>, 'has'> {
+	const authors = postAuthors(history);
+	return { has: (id) => authors.get(id) === name };
+}
+
+/** The posts any teammate wrote. */
+export function teammatePosts(history: readonly LocalEvent[]): Pick<ReadonlySet<number>, 'has'> {
+	return postAuthors(history);
 }
 
 /** Where the posts after `after` begin. A retained Room history may have gaps in its stable IDs. */

@@ -6,17 +6,17 @@ import type { WakePart } from './wake-part.ts';
 
 import { readActivity } from './agent-activity.ts';
 import { CHECKPOINT_NOTICE_INSTRUCTION } from './checkpoint-work.ts';
-import { ownPosts, unreadByOthers } from './local-room-unread.ts';
+import { ownPosts, teammatePosts, unreadByOthers } from './local-room-unread.ts';
 import { cachedLocalEvents } from './local-room.ts';
 import { optionalText } from './mail-files.ts';
 import { currentRoomRequest } from './room-current-request.ts';
 import { localCursorPath, roomCursor } from './room-cursor.ts';
 import { holdBound, localNotice, noticePath, updateNotice } from './room-notice-state.ts';
+import { roomWakesFor } from './room-wake-answers.ts';
 import { receivesRoutineRoom } from './room-wake-policy.ts';
 import {
 	operatorPost,
 	type RoomWakeBatch,
-	roomWakeCauses,
 	roomWakeDeadline,
 	roomWakeDue,
 	trackRoomWakeBatch,
@@ -54,7 +54,13 @@ async function roomWakeCandidates(name: string, after: number) {
 	const unread = unreadByOthers(history, name, after);
 	const through = unread.at(-1)?.id;
 	if (through === undefined) return;
-	return { through, causes: roomWakeCauses(name, unread, ownPosts(history, name)) };
+	const causes = await roomWakesFor(
+		name,
+		unread,
+		ownPosts(history, name),
+		teammatePosts(history),
+	);
+	return { through, causes };
 }
 
 /** Fresh watchdog evidence, including when it runs before the Room collector marks the wait. */

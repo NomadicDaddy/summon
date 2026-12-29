@@ -1,7 +1,7 @@
 import { addressableText } from './room-address.ts';
 import { groupRecipients, type RoomGroups } from './room-groups.ts';
 
-interface WakeEvent {
+export interface WakeEvent {
 	sender: { kind: string; id: string };
 	text: string;
 	replyTo: number | null;
@@ -55,6 +55,14 @@ export function startableNames(
 		{ ...event, text: addressableText(event.text) },
 		slugs,
 		event.sender.kind !== 'agent',
+	);
+}
+
+/** The name as a word of its own, with or without @. */
+export function directlyNamed(text: string, name: string): boolean {
+	const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	return new RegExp(`(?<![\\p{L}\\p{N}_-])${escaped}(?![\\p{L}\\p{N}_-])`, 'iu').test(
+		addressableText(text),
 	);
 }
 
