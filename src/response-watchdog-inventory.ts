@@ -1,13 +1,14 @@
 import type { WakeTarget } from './wake-part.ts';
 
 import { checkpointHash } from './checkpoint-package-model.ts';
-import { ownPosts, unreadByOthers } from './local-room-unread.ts';
+import { ownPosts, teammatePosts, unreadByOthers } from './local-room-unread.ts';
 import { cachedLocalEvents } from './local-room.ts';
 import { ownHolds } from './mail-attention.ts';
 import { optionalText } from './mail-files.ts';
 import { ownMailbox } from './mail-identity.ts';
 import { responseMailInventory } from './response-watchdog-mail.ts';
 import { localCursorPath, roomCursor } from './room-cursor.ts';
+import { repliesForOthers } from './room-wake-answers.ts';
 import { receivesRoutineRoom } from './room-wake-policy.ts';
 import { roomWorkAddresses } from './room-wake.ts';
 import { optionalTelegramConfig } from './telegram-api.ts';
@@ -59,9 +60,14 @@ export async function responseInventory(name: string, nonce: string, addressedOn
 		const events = await cachedLocalEvents();
 		const read = roomCursor((await optionalText(localCursorPath(name))) ?? '0');
 		const own = ownPosts(events, name);
+		const unread = unreadByOthers(events, name, read);
+		// No notice goes out for these, so none is awaited.
+		const others = await repliesForOthers(name, unread, own, teammatePosts(events));
 		// Each eligible bound keeps its own age when newer traffic arrives.
-		return unreadByOthers(events, name, read)
-			.filter((event) => routine || roomWorkAddresses(event, name, own))
+		return unread
+			.filter(
+				(event) => (routine && !others.has(event)) || roomWorkAddresses(event, name, own),
+			)
 			.map((event) => ({ source: 'room', key: 'local', through: event.id, ids: [] }));
 	});
 	await collect('telegram', async () => {
@@ -70,17 +76,18 @@ export async function responseInventory(name: string, nonce: string, addressedOn
 		const read = roomCursor((await optionalText(roomCursorPath(config, name))) ?? '0');
 		const key = checkpointHash([config.botToken.split(':')[0], config.chatId]);
 		const events = await roomEvents(config);
-		const own = new Set(
-			events
-				.filter((event) => event.sender.kind === 'agent' && event.sender.id === name)
-				.map((event) => event.messageId),
+		const byTeammates = events.filter((event) => event.sender.kind === 'agent');
+		const ids = (posts: typeof events) => new Set(posts.map((event) => event.messageId));
+		const own = ids(byTeammates.filter((event) => event.sender.id === name));
+		const unread = events.filter(
+			(event) =>
+				event.sequence > read &&
+				!(event.sender.kind === 'agent' && event.sender.id === name),
 		);
-		return events
+		const others = await repliesForOthers(name, unread, own, ids(byTeammates));
+		return unread
 			.filter(
-				(event) =>
-					event.sequence > read &&
-					!(event.sender.kind === 'agent' && event.sender.id === name) &&
-					(routine || roomWorkAddresses(event, name, own)),
+				(event) => (routine && !others.has(event)) || roomWorkAddresses(event, name, own),
 			)
 			.map((event) => ({ source: 'telegram', key, through: event.sequence, ids: [] }));
 	});

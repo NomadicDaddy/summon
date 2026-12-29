@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { prepareLocalRoomNotice } from '../src/local-room-live.ts';
 import { appendLocalEvent } from '../src/local-room.ts';
 import { atomicWrite } from '../src/mail-files.ts';
+import { responseInventory } from '../src/response-watchdog-inventory.ts';
 import { localCursorPath } from '../src/room-cursor.ts';
 import { roomWakesFor } from '../src/room-wake-answers.ts';
 import { saveRoomWakePolicy } from '../src/room-wake-policy.ts';
@@ -42,6 +43,15 @@ async function register(name: string, memberType: 'pm' | 'teammate'): Promise<vo
 const post = (kind: 'agent' | 'cli' | 'user', id: string, text: string, replyTo: number | null) =>
 	appendLocalEvent({ sender: { kind, id }, text, replyTo, source: 'local' });
 
+/** What the response watchdog waits for, as room or Telegram bounds. */
+async function awaited(member: string, source: 'room' | 'telegram'): Promise<number[]> {
+	process.env.SUMMON_AGENT = member;
+	const { targets, failures } = await responseInventory(member, 'answers-fixture');
+	Reflect.deleteProperty(process.env, 'SUMMON_AGENT');
+	expect(failures).toEqual([]);
+	return targets.filter((target) => target.source === source).map(({ through }) => through);
+}
+
 /** The posts a member's notice names as theirs, or none when there is no notice. */
 async function named(member: string): Promise<number[]> {
 	const part = await prepareLocalRoomNotice(member, 'answers-fixture');
@@ -72,9 +82,12 @@ test('someone who gets every post is not woken by a reply for another alone', as
 	await atomicWrite(localCursorPath('gamma'), String(question.id));
 	await post('user', 'operator', 'Yes', question.id);
 	expect(await prepareLocalRoomNotice('gamma', 'answers-fixture')).toBeUndefined();
+	expect(await awaited('gamma', 'room')).toEqual([]);
+	expect(await awaited('beta', 'room')).toHaveLength(1);
 	const routine = await post('agent', 'beta', 'Done.', null);
 	const part = await prepareLocalRoomNotice('gamma', 'answers-fixture');
 	expect(part?.target.through).toBe(routine.id);
+	expect(await awaited('gamma', 'room')).toEqual([routine.id]);
 	expect(part?.roomCauses).toBeUndefined();
 });
 
@@ -140,6 +153,7 @@ test('on Telegram the same people are woken', async () => {
 	await saveRoomWakePolicy(['gamma']);
 	await atomicWrite(roomCursorPath(config, 'gamma'), '1');
 	expect(await woken('gamma')).toBe(false);
+	expect(await awaited('gamma', 'telegram')).toEqual([]);
 	await recordRoomEvent(config, {
 		messageId: 3,
 		text: 'An ordinary post',

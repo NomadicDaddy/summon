@@ -17,6 +17,31 @@ async function followsDecisions(name: string): Promise<boolean> {
 	}
 }
 
+type PostIds = Pick<ReadonlySet<number>, 'has'>;
+
+/**
+ * Which of these events are the operator's replies for someone else. A reply to a teammate's post is
+ * for the one it answers, whoever it names (with or without @) and the PM (Phillip #124882); the
+ * others read it with their next post. A reply to anything else, such as the operator's own post,
+ * is for everybody.
+ */
+export async function repliesForOthers<T extends WakeEvent>(
+	name: string,
+	events: readonly T[],
+	ownIds: PostIds,
+	teammatePosts: PostIds,
+): Promise<ReadonlySet<T>> {
+	const replies = events.filter(
+		(event) =>
+			operatorPost(event) &&
+			event.replyTo !== null &&
+			teammatePosts.has(event.replyTo) &&
+			!roomWorkAddresses(event, name, ownIds) &&
+			!directlyNamed(event.text, name),
+	);
+	return new Set(replies.length && !(await followsDecisions(name)) ? replies : []);
+}
+
 interface RoomWakes<T> {
 	/** The events that wake this member. */
 	causes: T[];
@@ -24,27 +49,16 @@ interface RoomWakes<T> {
 	onlyForOthers: boolean;
 }
 
-/**
- * What in these unread events wakes this member. The operator's reply to a teammate's post is for
- * the one it answers, whoever it names (with or without @) and the PM (Phillip #124882); the others
- * read it with their next post. A reply to anything else, such as the operator's own post, wakes
- * everybody.
- */
+/** What in these unread events wakes this member. */
 export async function roomWakesFor<T extends WakeEvent>(
 	name: string,
 	events: readonly T[],
-	ownIds: Pick<ReadonlySet<number>, 'has'>,
-	teammatePosts: Pick<ReadonlySet<number>, 'has'>,
+	ownIds: PostIds,
+	teammatePosts: PostIds,
 ): Promise<RoomWakes<T>> {
-	const forSomeoneElse = (event: T): boolean =>
-		operatorPost(event) &&
-		event.replyTo !== null &&
-		teammatePosts.has(event.replyTo) &&
-		!roomWorkAddresses(event, name, ownIds) &&
-		!directlyNamed(event.text, name);
-	const causes = roomWakeCauses(name, events, ownIds);
-	const own = causes.filter((event) => !forSomeoneElse(event));
-	if (own.length === causes.length || (await followsDecisions(name)))
-		return { causes, onlyForOthers: false };
-	return { causes: own, onlyForOthers: events.every(forSomeoneElse) };
+	const others = await repliesForOthers(name, events, ownIds, teammatePosts);
+	return {
+		causes: roomWakeCauses(name, events, ownIds).filter((event) => !others.has(event)),
+		onlyForOthers: others.size === events.length,
+	};
 }
