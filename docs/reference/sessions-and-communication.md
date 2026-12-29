@@ -113,7 +113,8 @@ private or detailed work; do not post private mailbox content into the shared ro
 
 A new post by a human notifies every running teammate. A human's reply to a teammate's post notifies
 the teammate it answers, those it names, with or without `@`, and the PM; `@all` and the groups below
-work in it as in any post. The other teammates read it with the next post that is for them. A reply to
+work in it as in any post. A teammate whose session is stopped is started only by `@name` or a reply to
+its own post, not by its plain name. The other teammates read it with the next post that is for them. A reply to
 the human's own post counts as a new post.
 
 `@online` and `@offline` address teammates by verified presence, the same verdict `summon --presence`
