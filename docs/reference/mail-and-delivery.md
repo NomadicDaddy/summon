@@ -352,17 +352,19 @@ Live routing never guesses from working directories or rollout files. An idle di
 received a later room notification, read its test message, and acknowledged it. Delivery during a
 running tool still follows the provider's scheduling; no mid-tool interruption is promised.
 
-Ordinary Codex notices hold while a turn runs, because Codex would show them only after it, when their
-posts have often been read. Codex's app-server daemon says whether one runs. Where no daemon answers,
-the thread's own session log does: a turn that has started, hasn't finished and wrote within the last
-five minutes holds notices. Up to 256 KiB from the end of the log are read, and only the type, turn ID,
-error code and time of its entries are used. Once the turn is over, Summon looks again and sends what is
-still unread. If neither gives an answer, notices use the existing queue and coalescing rules so an
-unavailable reader cannot hold work indefinitely. Unknown is not verified idle and cannot establish busy-turn
-exclusion. Source, read coverage, receiver eligibility and exact binding are checked again before
-queue input; accepted input cannot be withdrawn. The Codex receiver runs in the per-seat process.
-An operator-controlled relaunch of the affected Codex seat loads updated receiver source; this
-change does not require a Team Window restart.
+Ordinary Codex notices hold while a turn runs, because Codex would show them only after it, when
+their posts have often been read. Codex's app-server daemon says whether one runs. Where no daemon
+answers, the thread's own session log does: a turn that has started, hasn't finished and wrote
+within the last five minutes holds notices. Up to 256 KiB from the end of the log are read, and only
+the type, turn ID, error code and time of its entries are used. Every half second, Summon checks
+whether the log's last complete line says that the turn has finished, and if so looks at the waiting
+work at once; otherwise its usual look every ten seconds finds it. It checks read coverage again and
+sends what is still unread. If neither gives an answer, notices use the existing queue and
+coalescing rules so an unavailable reader cannot hold work indefinitely. Unknown is not verified
+idle and cannot establish busy-turn exclusion. Source, read coverage, receiver eligibility and exact
+binding are checked again before queue input; accepted input cannot be withdrawn. The Codex receiver
+runs in the per-seat process. An operator-controlled relaunch of the affected Codex seat loads
+updated receiver source; this change does not require a Team Window restart.
 
 If a Codex process owned by the Team Window exits unexpectedly, the Window reports the exit.
 It can resume an eligible seat once on its verified thread. An ambiguous exit or a repeat exit
