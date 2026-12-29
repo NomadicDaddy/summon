@@ -278,50 +278,65 @@ export async function finishScheduledRun(
 	});
 }
 
+/** The state without these runs and without the prompts that only they used. */
+function withoutRuns(state: State, gone: ReadonlySet<string>): State {
+	const runs = state.runs.filter(({ id }) => !gone.has(id));
+	const used = new Set(runs.map(({ prompt }) => promptHash(prompt)));
+	const prompts = Object.entries(state.prompts).filter(([key]) => used.has(key));
+	const smaller = { ...state, runs, prompts: Object.fromEntries(prompts) };
+	// The size warnings start again.
+	delete smaller.warnedStep;
+	return smaller;
+}
+
 /**
- * The clean-up under the writers' lock: only the chosen runs stay, with the prompts they use. It asks
- * for permission last, because the wait for the lock may have been long.
+ * Delete the chosen runs under the writers' lock. It asks for permission last, because the wait for
+ * the lock may have been long.
  * @returns False when the operator or the closing window ended it before anything was deleted.
  */
-export async function keepScheduledRuns(
+export async function deleteScheduledRuns(
 	allowed: () => Promise<boolean>,
-	choose: (state: PublicScheduleState) => Pick<ReadonlySet<string>, 'has' | 'size'>,
+	choose: (state: PublicScheduleState) => ReadonlySet<string>,
 ): Promise<boolean> {
 	operatorOnly();
 	return locked(`${path()}.lock`, async () => {
 		const state = await read();
-		const kept = choose(publicState(state));
-		if (kept.size === state.runs.length) return true;
+		const gone = choose(publicState(state));
+		if (!gone.size) return true;
 		if (!(await allowed())) return false;
-		state.runs = state.runs.filter(({ id }) => kept.has(id));
-		const used = new Set(state.runs.map(({ prompt }) => promptHash(prompt)));
-		state.prompts = Object.fromEntries(
-			Object.entries(state.prompts).filter(([key]) => used.has(key)),
-		);
-		// A smaller file starts its size warnings again.
-		delete state.warnedStep;
-		await save(state);
+		await save(withoutRuns(state, gone));
 		return true;
 	});
 }
 
 /** The deferrals of runs that still exist, or nothing when there are no others to delete. */
-async function deferralsInUse(): Promise<DeferralHistory | undefined> {
+async function deferralsInUse(runs: readonly ScheduledRun[]): Promise<string | undefined> {
 	const history = Object.entries((await readRunDeferrals()) ?? {});
-	if (!history.length) return undefined;
-	const ids = new Set((await read()).runs.map(({ id }) => id));
+	const ids = new Set(runs.map(({ id }) => id));
 	const used = history.filter(([id]) => ids.has(id));
-	return used.length < history.length ? Object.fromEntries(used) : undefined;
+	return used.length < history.length ? JSON.stringify(Object.fromEntries(used)) : undefined;
 }
 
 /** Delete the deferrals of runs that are gone, also those an earlier clean-up had to leave. */
 export async function dropUnusedDeferrals(allowed: () => Promise<boolean>): Promise<void> {
 	operatorOnly();
-	if (!(await deferralsInUse())) return;
+	if (!(await deferralsInUse((await read()).runs))) return;
 	await locked(`${path()}.lock`, async () => {
-		const used = await deferralsInUse();
-		if (used && (await allowed())) await atomicWrite(deferredRunsPath(), JSON.stringify(used));
+		const used = await deferralsInUse((await read()).runs);
+		if (used && (await allowed())) await atomicWrite(deferredRunsPath(), used);
 	});
+}
+
+/** Both files as they would read without these runs, by path. A damaged file would stay as it is. */
+export async function scheduleFilesWithout(
+	gone: ReadonlySet<string>,
+): Promise<ReadonlyMap<string, string>> {
+	const files = new Map<string, string>();
+	const state = withoutRuns(await read(), gone);
+	if (gone.size) files.set(path(), encodeScheduleState(storeScheduleState(state)));
+	const deferrals = await deferralsInUse(state.runs).catch(() => undefined);
+	if (deferrals) files.set(deferredRunsPath(), deferrals);
+	return files;
 }
 
 function futureRunDeferral(date: string, now: number): number {

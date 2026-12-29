@@ -2,7 +2,7 @@ import type { RetentionTally } from './retention-tally.ts';
 import type { PublicScheduleState, ScheduledRun } from './schedule-store.ts';
 
 import { ageOf } from './retention-files.ts';
-import { finishedRun, keepScheduledRuns, listSchedules } from './schedules.ts';
+import { deleteScheduledRuns, finishedRun, listSchedules } from './schedules.ts';
 
 /** Finished runs older than this go (Phillip #124883). */
 export const RUN_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -25,17 +25,17 @@ function keepReason(run: ScheduledRun, newest: Set<string>, now: number): string
 }
 
 interface Choice {
-	/** Why each run that stays does, by its ID. */
-	kept: Map<string, string>;
+	/** Why the runs that stay do. */
+	kept: string[];
 	gone: Set<string>;
 }
 
 function choose(state: PublicScheduleState, now: number): Choice {
 	const newest = newestRuns(state);
-	const choice: Choice = { kept: new Map(), gone: new Set() };
+	const choice: Choice = { kept: [], gone: new Set() };
 	for (const run of state.runs) {
 		const reason = keepReason(run, newest, now);
-		if (reason) choice.kept.set(run.id, reason);
+		if (reason) choice.kept.push(reason);
 		else choice.gone.add(run.id);
 	}
 	return choice;
@@ -51,11 +51,11 @@ export async function retainScheduledRuns(
 ): Promise<ReadonlySet<string>> {
 	let choice = choose(await listSchedules(), now);
 	if (apply && choice.gone.size) {
-		const applied = await keepScheduledRuns(
+		const applied = await deleteScheduledRuns(
 			() => tally.allowed(true),
 			(state) => {
 				choice = choose(state, now);
-				return choice.kept;
+				return choice.gone;
 			},
 		);
 		if (!applied) {
@@ -63,7 +63,7 @@ export async function retainScheduledRuns(
 			choice.gone.clear();
 		}
 	}
-	for (const reason of choice.kept.values()) tally.keep(reason);
+	for (const reason of choice.kept) tally.keep(reason);
 	choice.gone.forEach(() => {
 		tally.remove();
 	});

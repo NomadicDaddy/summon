@@ -165,9 +165,9 @@ for (const [how, recheckMs] of [
 	});
 
 test('the notice of a run stays with it and goes with it, and the count says so', async () => {
-	const [old, recent] = [run(LATER - RUN_MAX_AGE_MS - 1), run(NOW)];
-	for (const { id } of [old, recent]) await store.handled(id);
-	await seed([old, recent]);
+	const [gone, recent] = [run(LATER - RUN_MAX_AGE_MS - 1), run(NOW)];
+	for (const { id } of [gone, recent]) await store.handled(id);
+	await seed([gone, recent]);
 	await release();
 	const expected = {
 		schedules: { runs: { remove: 1, keep: { recent: 1 } } },
@@ -176,22 +176,57 @@ test('the notice of a run stays with it and goes with it, and the count says so'
 	expect(await runRetention('count', pace, LATER)).toMatchObject(expected);
 	expect(await runRetention('delete', pace, LATER)).toMatchObject(expected);
 	const notice = (key: string) => Bun.file(store.box('alpha', 'archive', `${key}.md`)).exists();
-	expect(await notice(old.id)).toBe(false);
+	expect(await notice(gone.id)).toBe(false);
 	expect(await notice(recent.id)).toBe(true);
 });
 
-test('a card that names an old run keeps its notice', async () => {
-	const old = run(LATER - RUN_MAX_AGE_MS - 1);
-	await store.handled(old.id);
-	await seed([old]);
-	await store.put(store.at('board', 'cards', 'one.json'), JSON.stringify({ text: old.id }));
-	for (const mode of ['count', 'delete'] as const) {
-		if (mode === 'delete') await release();
+const old = () => run(LATER - RUN_MAX_AGE_MS - 1);
+const mentions: [string, (gone: ScheduledRun) => Promise<void>][] = [
+	[
+		'a card',
+		async (gone) => {
+			await seed([gone]);
+			await store.put(store.at('board', 'one.json'), JSON.stringify({ text: gone.id }));
+		},
+	],
+	['a schedule', (gone) => seed([gone], [{ ...schedule, prompt: `Go on from ${gone.id}.` }])],
+	['a run that stays', (gone) => seed([gone, run(NOW, { prompt: `After ${gone.id}.` })])],
+	[
+		"a deferral file that can't be read",
+		async (gone) => {
+			await seed([gone]);
+			await store.put(deferralPath(), `{"${gone.id}"`);
+		},
+	],
+];
+test.each(mentions)('the notice of a deleted run stays while %s names it', async (_, mention) => {
+	const gone = old();
+	await store.handled(gone.id);
+	await mention(gone);
+	await release();
+	for (const mode of ['count', 'delete'] as const)
 		expect(await runRetention(mode, pace, LATER)).toMatchObject({
 			schedules: { runs: { remove: 1 } },
 			seats: { alpha: { mail: { remove: 0, keep: { 'still referenced': 1 } } } },
 		});
-	}
+	expect(await ids()).not.toContain(gone.id);
+});
+
+test('a prompt or deferral that goes with the run does not keep its notice', async () => {
+	const [gone, other] = [old(), old()];
+	other.prompt = `After ${gone.id}.`;
+	await store.handled(gone.id);
+	await seed([gone, other]);
+	await store.put(
+		deferralPath(),
+		JSON.stringify({ [gone.id]: [{ by: 'operator', at: 1, until: 2 }] }),
+	);
+	await release();
+	for (const mode of ['count', 'delete'] as const)
+		expect(await runRetention(mode, pace, LATER)).toMatchObject({
+			schedules: { runs: { remove: 2 } },
+			seats: { alpha: { mail: { remove: 1 } } },
+		});
 });
 
 test('a damaged run file stays as it is, is reported, and does not stop the mail', async () => {

@@ -11,7 +11,7 @@ import {
 	retentionTally,
 } from './retention-tally.ts';
 import { retainScheduledRuns } from './schedule-retention.ts';
-import { dropUnusedDeferrals } from './schedules.ts';
+import { dropUnusedDeferrals, scheduleFilesWithout } from './schedules.ts';
 import { listAgentSlugs } from './store.ts';
 import { retainWakeRecords } from './wake-retention.ts';
 
@@ -53,15 +53,17 @@ export async function runRetention(
 	const { allowed, protectedIds, protectedList } = permission;
 	const runs = retentionTally(pace, allowed);
 	const schedules: RetentionReport['schedules'] = { runs: runs.count };
-	let goneRuns: ReadonlySet<string> | undefined;
+	/** For a count: the schedule files as the deletion would leave them. */
+	let projected: ReadonlyMap<string, string> | undefined;
 	try {
-		goneRuns = await retainScheduledRuns(runs, { now, apply });
-		// Runs before mail: a run's notice stays as long as the run.
+		const gone = await retainScheduledRuns(runs, { now, apply });
+		// Runs before mail: a run's notice stays as long as anything names the run.
 		if (apply) await dropUnusedDeferrals(allowed);
+		else projected = await scheduleFilesWithout(gone);
 	} catch (error: unknown) {
 		schedules.problem = plainProblem(error);
 	}
-	const references = await mailReferences(goneRuns);
+	const references = await mailReferences(projected);
 	const needs = await mailNeeds();
 	const report: RetentionReport = { mode, protectedList, schedules, seats: {} };
 	const listed = new Map<string, boolean>();
