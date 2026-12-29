@@ -178,14 +178,14 @@ export async function prepareTelegramNotice(
 	}
 	const byTeammates = history.filter((event) => event.sender.kind === 'agent');
 	const ids = (events: typeof history) => new Set(events.map((event) => event.messageId));
-	const addressed = await roomWakesFor(
+	const { causes: addressed, onlyForOthers } = await roomWakesFor(
 		name,
 		unread,
 		ids(byTeammates.filter((event) => event.sender.id === name)),
 		ids(byTeammates),
 	);
 	const causes = addressed.map((event) => event.sequence);
-	if (causes.length === 0 && !(await receivesRoutineRoom(name))) return;
+	if (causes.length === 0 && (onlyForOthers || !(await receivesRoutineRoom(name)))) return;
 	const batch = trackRoomWakeBatch(
 		batches,
 		path,

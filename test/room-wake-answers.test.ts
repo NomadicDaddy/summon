@@ -4,9 +4,11 @@ import { join } from 'node:path';
 import { prepareLocalRoomNotice } from '../src/local-room-live.ts';
 import { appendLocalEvent } from '../src/local-room.ts';
 import { atomicWrite } from '../src/mail-files.ts';
+import { localCursorPath } from '../src/room-cursor.ts';
 import { roomWakesFor } from '../src/room-wake-answers.ts';
+import { saveRoomWakePolicy } from '../src/room-wake-policy.ts';
 import { newRecord, recordPath } from '../src/store.ts';
-import { prepareTelegramNotice } from '../src/telegram-live.ts';
+import { prepareTelegramNotice, roomCursorPath } from '../src/telegram-live.ts';
 import { recordRoomEvent } from '../src/telegram-room.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
@@ -62,6 +64,20 @@ test("the operator's reply wakes the one it answers and the PM, a new post every
 	expect(await named('gamma')).toEqual([news.id, afterthought.id]);
 });
 
+test('someone who gets every post is not woken by a reply for another alone', async () => {
+	await register('beta', 'teammate');
+	await register('gamma', 'teammate');
+	await saveRoomWakePolicy(['gamma']);
+	const question = await post('agent', 'beta', 'May I?', null);
+	await atomicWrite(localCursorPath('gamma'), String(question.id));
+	await post('user', 'operator', 'Yes', question.id);
+	expect(await prepareLocalRoomNotice('gamma', 'answers-fixture')).toBeUndefined();
+	const routine = await post('agent', 'beta', 'Done.', null);
+	const part = await prepareLocalRoomNotice('gamma', 'answers-fixture');
+	expect(part?.target.through).toBe(routine.id);
+	expect(part?.roomCauses).toBeUndefined();
+});
+
 const reply = (text: string, replyTo: number | null = 5, groups?: Record<string, string[]>) => ({
 	sender: { kind: 'user', id: 'operator' },
 	text,
@@ -69,7 +85,7 @@ const reply = (text: string, replyTo: number | null = 5, groups?: Record<string,
 	...(groups ? { groups } : {}),
 });
 const wakes = async (event: Parameters<typeof roomWakesFor>[1][number]) =>
-	(await roomWakesFor('gamma', [event], new Set([7]), new Set([5, 7]))).length > 0;
+	(await roomWakesFor('gamma', [event], new Set([7]), new Set([5, 7]))).causes.length > 0;
 
 test('a name in the reply counts with or without @, but only as a word of its own', async () => {
 	await register('gamma', 'teammate');
@@ -89,7 +105,8 @@ test('a reply to no known teammate post, and a script, still reach everybody', a
 	expect(await wakes({ ...reply('a peer'), sender: { kind: 'agent', id: 'beta' } })).toBe(false);
 });
 
-test('with a damaged registration the reply is delivered rather than left out', async () => {
+test('with a damaged or missing registration the reply is delivered rather than left out', async () => {
+	expect(await wakes(reply('Yes'))).toBe(true);
 	await atomicWrite(recordPath('gamma'), '{');
 	expect(await wakes(reply('Yes'))).toBe(true);
 });
@@ -118,4 +135,16 @@ test('on Telegram the same people are woken', async () => {
 	};
 	expect(await woken('gamma')).toBe(false);
 	expect(await woken('beta')).toBe(true);
+
+	// Someone who gets every post, and has read the question.
+	await saveRoomWakePolicy(['gamma']);
+	await atomicWrite(roomCursorPath(config, 'gamma'), '1');
+	expect(await woken('gamma')).toBe(false);
+	await recordRoomEvent(config, {
+		messageId: 3,
+		text: 'An ordinary post',
+		sender: { kind: 'agent', id: 'beta' },
+		replyTo: null,
+	});
+	expect(await woken('gamma')).toBe(true);
 });

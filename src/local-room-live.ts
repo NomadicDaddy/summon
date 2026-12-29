@@ -54,13 +54,8 @@ async function roomWakeCandidates(name: string, after: number) {
 	const unread = unreadByOthers(history, name, after);
 	const through = unread.at(-1)?.id;
 	if (through === undefined) return;
-	const causes = await roomWakesFor(
-		name,
-		unread,
-		ownPosts(history, name),
-		teammatePosts(history),
-	);
-	return { through, causes };
+	const wakes = await roomWakesFor(name, unread, ownPosts(history, name), teammatePosts(history));
+	return { through, ...wakes };
 }
 
 /** Fresh watchdog evidence, including when it runs before the Room collector marks the wait. */
@@ -149,7 +144,7 @@ export async function prepareLocalRoomNotice(
 		batches.delete(path);
 		return;
 	}
-	const { through, causes } = candidates;
+	const { through, causes, onlyForOthers } = candidates;
 	if (held) {
 		const first = causes[0];
 		if (first)
@@ -171,7 +166,7 @@ export async function prepareLocalRoomNotice(
 		previous.state === 'queued' &&
 		holdBound(previous) < previous.through &&
 		read < previous.through;
-	if (causes.length === 0 && (unreadGap || !(await receivesRoutineRoom(name)))) {
+	if (causes.length === 0 && (unreadGap || onlyForOthers || !(await receivesRoutineRoom(name)))) {
 		explain('not-addressed');
 		return;
 	}
