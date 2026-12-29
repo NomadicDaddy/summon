@@ -70,7 +70,7 @@ async function manifest(payload: string) {
 	}
 	await writeFile(
 		join(payload, 'installer-build.json'),
-		JSON.stringify({ buildBun: '1.4.3', prerequisites: runtimePrerequisites, files }),
+		JSON.stringify({ buildBun: '1.4.5', prerequisites: runtimePrerequisites, files }),
 	);
 }
 

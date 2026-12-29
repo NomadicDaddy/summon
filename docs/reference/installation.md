@@ -3,7 +3,7 @@
 ### Windows installer
 
 The Windows 11 x64 installer installs for the current user without requesting administrator rights.
-Summon needs [Bun 1.4.3 or later](https://bun.com/docs/installation) and
+Summon needs [Bun 1.4.5 or later](https://bun.com/docs/installation) and
 [PowerShell 7.6 or later](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows).
 Windows PowerShell 5.1 does not qualify, and version checks require stable releases; Bun canary and
 PowerShell preview builds are not accepted.

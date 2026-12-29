@@ -4,7 +4,7 @@ Open named Claude Code, Codex, Grok Build, or Kilo sessions with saved conversat
 individual working folders and a shared Team Room. The optional Windows Team Window brings
 their terminals, work board, decisions and diary together.
 
-Windows is the tested platform. Install [Bun 1.4.3 or later](https://bun.com/docs/installation),
+Windows is the tested platform. Install [Bun 1.4.5 or later](https://bun.com/docs/installation),
 [PowerShell 7.6 or later](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows)
 and at least one supported provider CLI separately. Sign in through that CLI. Summon does not
 install providers or manage their credentials.
@@ -13,7 +13,7 @@ On Windows x64, install the
 [Microsoft Visual C++ v14 Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe)
 before running Setup or `bun install`. Setup does not check for this runtime.
 
-From a source checkout, which needs Bun 1.4.5 or later:
+From a source checkout:
 
 ```sh
 bun install --frozen-lockfile

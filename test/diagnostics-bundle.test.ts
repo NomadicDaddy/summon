@@ -169,7 +169,7 @@ test('every source is read, but planted token, home path and message body stay o
 					{
 						id: 'bun',
 						status: 'available',
-						detail: 'Bun 1.4.3 (requires 1.4.3 or later)',
+						detail: 'Bun 1.4.5 (requires 1.4.5 or later)',
 					},
 					{
 						id: 'pwsh',
@@ -285,7 +285,7 @@ test('every source is read, but planted token, home path and message body stay o
 		'build prerequisites providers launch presence mail work faults history'.split(' '),
 	);
 	const raw = JSON.stringify(bundle);
-	expect(raw).toContain('Bun 1.4.3 (requires 1.4.3 or later)');
+	expect(raw).toContain('Bun 1.4.5 (requires 1.4.5 or later)');
 	expect(raw).toContain('PowerShell 7.6.9 (requires 7.6.0 or later)');
 	for (const value of [token, homedir(), msysHome, msysRepo]) expect(raw).not.toContain(value);
 	for (const value of [telegramToken, accessKey, uncHost, body]) expect(raw).not.toContain(value);

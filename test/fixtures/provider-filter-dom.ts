@@ -166,7 +166,7 @@ async function check() {
 		);
 		runtimeAssert(
 			get('maint-cli-summary').textContent.includes(
-				state === 'available' ? 'versions found' : 'Bun 1.4.3+',
+				state === 'available' ? 'versions found' : 'Bun 1.4.5+',
 			),
 			`runtime ${state} CLI setup summary`,
 		);
@@ -180,7 +180,7 @@ async function check() {
 		);
 		runtimeAssert(
 			get('empty-cli').textContent.includes(
-				state === 'available' ? 'versions found' : 'Bun 1.4.3+',
+				state === 'available' ? 'versions found' : 'Bun 1.4.5+',
 			),
 			`runtime ${state} first-run summary`,
 		);

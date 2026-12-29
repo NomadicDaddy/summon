@@ -35,7 +35,7 @@ windows(
 		expect(await helperRun(where, 'install', { id: 'bun', winget: path })).toMatchObject({
 			outcome: 'installed',
 			route: 'winget',
-			version: '1.4.3',
+			version: '1.4.5',
 		});
 		const args = await readFile(join(where.base, 'winget-args.txt'), 'utf8');
 		for (const expected of [
@@ -55,7 +55,7 @@ windows('a no-package winget result lets Bun use the pinned official download', 
 		outcome: 'installed',
 		route: 'fallback',
 		code: '0x8A150014',
-		version: '1.4.3',
+		version: '1.4.5',
 	});
 	expect((await readFile(where.pathStore, 'utf8')).trim()).toBe(
 		join(where.profile, '.bun', 'bin'),
@@ -188,7 +188,7 @@ windows('the Bun fallback keeps an existing bun.exe beside the new one', async (
 	await mkdir(folder, { recursive: true });
 	await writeFile(join(folder, 'bun.exe'), 'previous copy');
 	const result = await helperRun(where, 'install', { id: 'bun' });
-	expect(result).toMatchObject({ outcome: 'installed', route: 'fallback', version: '1.4.3' });
+	expect(result).toMatchObject({ outcome: 'installed', route: 'fallback', version: '1.4.5' });
 	expect(result.detail).toContain('kept beside it');
 	const kept = (await readdir(folder)).filter((name) =>
 		name.startsWith('bun.exe.before-summon-'),

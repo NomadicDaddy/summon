@@ -21,7 +21,7 @@ test('prerequisites name minimum versions and distinguish unavailable, missing a
 });
 
 test('missing results and empty catalog never produce a success summary', () => {
-	expect(prerequisiteSummary(runtimeRequirements, [])).toContain('Bun 1.4.3+ (not checked;');
+	expect(prerequisiteSummary(runtimeRequirements, [])).toContain('Bun 1.4.5+ (not checked;');
 	expect(
 		prerequisiteSummary(runtimeRequirements, runtimeResults('available').slice(0, 1)),
 	).toContain('PowerShell 7.6.0+ (not checked;');

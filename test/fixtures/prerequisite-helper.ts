@@ -76,7 +76,7 @@ export async function helperRun(
 			'-SourcesPath',
 			where.sources,
 			'-BunMinimum',
-			options.bunMinimum ?? '1.4.3',
+			options.bunMinimum ?? '1.4.5',
 			'-PwshMinimum',
 			'7.6.0',
 			'-OutFile',
@@ -150,7 +150,7 @@ export async function createHarness() {
 		const pidfile = behaviour.pidfile ?? (behaviour.sleep ? join(folder, `${name}.pid`) : '');
 		if (behaviour.sleep) sleepers.push(pidfile);
 		const lines = [
-			behaviour.output ?? '1.4.3',
+			behaviour.output ?? '1.4.5',
 			...(behaviour.sleep ? [`sleep=${behaviour.sleep}`] : []),
 			...(behaviour.stderr ? [`stderr=${behaviour.stderr}`] : []),
 			...(pidfile ? [`pidfile=${pidfile}`] : []),
@@ -160,7 +160,7 @@ export async function createHarness() {
 	}
 
 	const executable = new Uint8Array(await readFile(fixtureExe));
-	// The installed Bun has no sidecar, so it prints the fixture's default, 1.4.3.
+	// The installed Bun has no sidecar, so it prints the fixture's default, 1.4.5.
 	archives.set('bun.zip', await zip(root, 'bun', { 'bun-windows-x64/bun.exe': executable }));
 	archives.set(
 		'pwsh.zip',
@@ -198,7 +198,7 @@ export async function createHarness() {
 					winget: 'Oven-sh.Bun',
 					wingetScope: 'user',
 					fallback: {
-						version: '1.4.3',
+						version: '1.4.5',
 						url: `${origin}/bun.zip`,
 						sha256: options.bunHash ?? hash('bun.zip'),
 						executable: 'bun-windows-x64/bun.exe',

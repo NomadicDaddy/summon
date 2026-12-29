@@ -29,13 +29,13 @@ test('prerequisite discovery checks only resolved Bun and pwsh and never treats 
 		'missing',
 	]);
 	expect(calls).toEqual([]);
-	versions.set('bun', '1.4.2\n');
+	versions.set('bun', '1.4.4\n');
 	versions.set('pwsh', 'PowerShell 7.5.9\n');
 	expect((await probeRuntimePrerequisites()).map((item) => item.status)).toEqual([
 		'outdated',
 		'outdated',
 	]);
-	versions.set('bun', '1.4.3\n');
+	versions.set('bun', '1.4.5\n');
 	versions.set('pwsh', 'PowerShell 7.6.0\n');
 	expect((await probeRuntimePrerequisites()).map((item) => item.status)).toEqual([
 		'available',
@@ -53,11 +53,11 @@ test('prerequisite discovery checks only resolved Bun and pwsh and never treats 
 });
 
 test('version boundaries require a verifiable stable release and compare numerically', () => {
-	for (const version of ['1.4.2', '1.3.99', '0.99.99'])
+	for (const version of ['1.4.4', '1.3.99', '0.99.99'])
 		expect(runtimeVersionStatus('bun', version).status).toBe('outdated');
-	for (const version of ['1.4.3', '1.4.10', '1.10.0', '2.0.0'])
+	for (const version of ['1.4.5', '1.4.10', '1.10.0', '2.0.0'])
 		expect(runtimeVersionStatus('bun', version).status).toBe('available');
-	for (const version of ['', 'unknown', '1.4.3-canary', '1.4.3\nother', '7.6.0-preview.1'])
+	for (const version of ['', 'unknown', '1.4.5-canary', '1.4.5\nother', '7.6.0-preview.1'])
 		expect(runtimeVersionStatus('bun', version).status).toBe('unavailable');
 	expect(runtimeVersionStatus('pwsh', 'PowerShell 5.1.0').status).toBe('outdated');
 	expect(runtimeVersionStatus('pwsh', 'PowerShell 7.6.6').status).toBe('available');

@@ -42,7 +42,7 @@ there is no impersonation, elevation, or promise of identical visibility between
 Each claim occupies one line. Arguments are JSON arrays, never executable shell strings:
 
 ```text
-- FACT Bun meets the minimum | verify: ["tool-version", "bun", "1.4.3"]
+- FACT Bun meets the minimum | verify: ["tool-version", "bun", "1.4.5"]
 - DIRECTIVE Example human directive | source: [123, "exact words from your own team room"]
 - DUTY Keep current build evidence | verify: ["artifact-newer-than", "D:/projects/example/build.json", 14]
 ```

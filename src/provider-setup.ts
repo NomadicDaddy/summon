@@ -191,5 +191,5 @@ export const providerSetupCatalog: ProviderSetupCatalog = {
 	discoveryNote:
 		'Installed means the CLI answered its version check. Sign-in, account entitlement and model readiness are not checked. Open the CLI and complete its setup before starting a teammate. After installing, reopen Summon so it receives the updated PATH, then refresh this check.',
 	runtimeNote:
-		'Bun 1.4.3 or later, PowerShell 7.6 or later, provider CLIs and accounts are separate prerequisites for both installer and source installations. After installing Bun or PowerShell, reopen Summon to receive the updated PATH, then refresh. Electron and application library dependencies are included. Install guidance opens in your browser; Summon does not install or sign in for you.',
+		'Bun 1.4.5 or later, PowerShell 7.6 or later, provider CLIs and accounts are separate prerequisites for both installer and source installations. After installing Bun or PowerShell, reopen Summon to receive the updated PATH, then refresh. Electron and application library dependencies are included. Install guidance opens in your browser; Summon does not install or sign in for you.',
 };

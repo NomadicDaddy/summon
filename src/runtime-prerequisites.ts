@@ -18,7 +18,7 @@ export const runtimePrerequisites: RuntimePrerequisite[] = [
 	{
 		id: 'bun',
 		name: 'Bun',
-		minimumVersion: '1.4.3',
+		minimumVersion: '1.4.5',
 		installUrl: 'https://bun.com/docs/installation',
 	},
 	{

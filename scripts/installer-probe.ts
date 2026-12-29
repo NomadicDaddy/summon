@@ -6,7 +6,7 @@ import { runtimeVersionStatus } from '../src/runtime-prerequisites.ts';
 export async function installerProbe(payload: string) {
 	if (runtimeVersionStatus('bun', Bun.version).status !== 'available')
 		throw new Error(
-			'Installer checks require a separately installed stable Bun 1.4.3 or later.',
+			'Installer checks require a separately installed stable Bun 1.4.5 or later.',
 		);
 	const root = resolve(import.meta.dir, '../dist/installer-checks', crypto.randomUUID());
 	const environment: NodeJS.ProcessEnv = {

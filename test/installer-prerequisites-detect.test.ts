@@ -31,13 +31,13 @@ windows('detection reports missing when neither runtime exists anywhere', async 
 
 windows('detection finds current runtimes on the machine and the user PATH', async () => {
 	const where = await use().fixture();
-	await use().runtime(where.search, 'bun.exe', { output: '1.4.3' });
+	await use().runtime(where.search, 'bun.exe', { output: '1.4.5' });
 	const userFolder = join(where.base, 'user PATH folder');
 	await use().runtime(userFolder, 'pwsh.exe', { output: 'PowerShell 7.6.9' });
 	await writeFile(where.pathStore, `${userFolder}\r\n`);
 	expect(await helperRun(where, 'detect')).toMatchObject({
 		'bun.status': 'found',
-		'bun.version': '1.4.3',
+		'bun.version': '1.4.5',
 		'bun.onpath': '1',
 		'pwsh.status': 'found',
 		'pwsh.version': '7.6.9',
@@ -60,18 +60,18 @@ windows('a PowerShell outside PATH is missing, wherever it is installed', async 
 
 windows('detection reports too-old and unreadable versions, never current', async () => {
 	const where = await use().fixture();
-	await use().runtime(where.search, 'bun.exe', { output: '1.4.2' });
+	await use().runtime(where.search, 'bun.exe', { output: '1.4.4' });
 	await use().runtime(where.search, 'pwsh.exe', { output: 'PowerShell 7.6.0-preview.4' });
 	expect(await helperRun(where, 'detect')).toMatchObject({
 		'bun.status': 'outdated',
-		'bun.version': '1.4.2',
+		'bun.version': '1.4.4',
 		'pwsh.status': 'unreadable',
 	});
 });
 
 windows('a copy that exits non-zero is unreadable', async () => {
 	const where = await use().fixture();
-	await use().runtime(where.search, 'bun.exe', { output: '1.4.3', exit: 3 });
+	await use().runtime(where.search, 'bun.exe', { output: '1.4.5', exit: 3 });
 	expect((await helperRun(where, 'detect'))['bun.status']).toBe('unreadable');
 });
 
@@ -85,7 +85,7 @@ windows('Windows PowerShell 5.1 alone never satisfies PowerShell 7', async () =>
 windows('the first copy that exists decides, as the launcher runs it', async () => {
 	const where = await use().fixture();
 	await writeFile(join(where.search, 'bun.exe'), 'not an executable');
-	await use().runtime(join(where.profile, '.bun', 'bin'), 'bun.exe', { output: '1.4.3' });
+	await use().runtime(join(where.profile, '.bun', 'bin'), 'bun.exe', { output: '1.4.5' });
 	expect(await helperRun(where, 'detect')).toMatchObject({
 		'bun.status': 'unreadable',
 		'bun.onpath': '1',
@@ -133,10 +133,10 @@ windows(
 
 windows('a probe that floods stderr is drained and still read', async () => {
 	const where = await use().fixture();
-	await use().runtime(where.search, 'bun.exe', { output: '1.4.3', stderr: 200_000 });
+	await use().runtime(where.search, 'bun.exe', { output: '1.4.5', stderr: 200_000 });
 	expect(await helperRun(where, 'detect')).toMatchObject({
 		'bun.status': 'found',
-		'bun.version': '1.4.3',
+		'bun.version': '1.4.5',
 	});
 });
 
@@ -158,13 +158,13 @@ windows('relative PATH entries are never searched or run (Morgan r1 High 3)', as
 	const marker = join(where.base, 'planted.pid');
 	await use().runtime(join(where.base, 'tools'), 'bun.exe', { pidfile: marker });
 	await use().runtime(where.base, 'bun.exe', { pidfile: marker });
-	await use().runtime(where.search, 'bun.exe', { output: '1.4.3' });
+	await use().runtime(where.search, 'bun.exe', { output: '1.4.5' });
 	expect(
 		await helperRun(where, 'detect', {
 			machinePath: `tools;.;${where.search}`,
 			cwd: where.base,
 		}),
-	).toMatchObject({ 'bun.status': 'found', 'bun.version': '1.4.3' });
+	).toMatchObject({ 'bun.status': 'found', 'bun.version': '1.4.5' });
 	expect(await Bun.file(marker).exists()).toBe(false);
 });
 

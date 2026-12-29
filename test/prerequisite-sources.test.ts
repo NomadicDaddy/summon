@@ -19,7 +19,7 @@ async function pinned(): Promise<Manifest> {
 
 test('the reviewed fallback manifest names official, hash-pinned Windows x64 releases', async () => {
 	const sources = validatePrerequisiteSources(await pinned());
-	expect(sources.bun.fallback.version).toBe('1.4.3');
+	expect(sources.bun.fallback.version).toBe('1.4.5');
 	expect(sources.pwsh.fallback.version).toBe('7.6.9');
 	expect(sources.bun.wingetScope).toBe('user');
 	expect(sources.pwsh.wingetScope).toBe('machine');
@@ -52,7 +52,7 @@ const corruptions: [string, (sources: Manifest) => void, RegExp][] = [
 		'a non-official host',
 		(sources) => {
 			(sources.bun.fallback as Record<string, unknown>).url =
-				'https://example.com/oven-sh/bun/releases/download/bun-v1.4.3/bun-windows-x64.zip';
+				'https://example.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-windows-x64.zip';
 		},
 		/official/,
 	],
@@ -60,7 +60,7 @@ const corruptions: [string, (sources: Manifest) => void, RegExp][] = [
 		'another architecture',
 		(sources) => {
 			(sources.bun.fallback as Record<string, unknown>).url =
-				'https://github.com/oven-sh/bun/releases/download/bun-v1.4.3/bun-windows-x64-baseline.zip';
+				'https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-windows-x64-baseline.zip';
 		},
 		/Windows x64/,
 	],
@@ -86,7 +86,7 @@ const corruptions: [string, (sources: Manifest) => void, RegExp][] = [
 		'dot segments that normalize out of the release path',
 		(sources) => {
 			(sources.bun.fallback as Record<string, unknown>).url =
-				'https://github.com/oven-sh/bun/releases/download/bun-v1.4.3/../../../../other/repo/releases/download/x/bun-windows-x64.zip';
+				'https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/../../../../other/repo/releases/download/x/bun-windows-x64.zip';
 		},
 		/official/,
 	],
@@ -94,14 +94,14 @@ const corruptions: [string, (sources: Manifest) => void, RegExp][] = [
 		'a query string on the official asset',
 		(sources) => {
 			(sources.bun.fallback as Record<string, unknown>).url =
-				'https://github.com/oven-sh/bun/releases/download/bun-v1.4.3/bun-windows-x64.zip?x=1';
+				'https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-windows-x64.zip?x=1';
 		},
 		/official/,
 	],
 	[
 		'a version that is not x.y.z',
 		(sources) => {
-			(sources.bun.fallback as Record<string, unknown>).version = '1.4.3-canary';
+			(sources.bun.fallback as Record<string, unknown>).version = '1.4.5-canary';
 		},
 		/x\.y\.z/,
 	],

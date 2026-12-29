@@ -115,7 +115,7 @@ windows(
 		await copyFile(process.execPath, join(root, 'bun.exe'));
 		const result = await launch(join(root, 'empty PATH directory'));
 		expect(result.code).toBe(1);
-		expect(result.stderr).toContain('Bun 1.4.3');
+		expect(result.stderr).toContain('Bun 1.4.5');
 		expect(result.stderr).toContain('https://bun.com/docs/installation');
 		expect(result.stdout).toBe('');
 	},
@@ -198,7 +198,7 @@ windows('actual generated CMD never searches a relative PATH entry', async () =>
 	const result = await launch('relative', '', undefined, started);
 	expect(result.stdout).not.toContain('fallback-bun-ran');
 	expect(result.code).toBe(1);
-	expect(result.stderr).toContain('Bun 1.4.3');
+	expect(result.stderr).toContain('Bun 1.4.5');
 });
 
 // The launch half of setup's absolute-only PATH policy (Roger r4): relative entries, wherever they
@@ -251,7 +251,7 @@ windows(
 		expect(result.stdout).not.toContain('fallback-bun-ran');
 		// Code, guidance and stderr together: a failure shows what CMD printed (r10c measured 255).
 		const { code, stderr } = result;
-		expect({ code, guidance: stderr.includes('Bun 1.4.3'), stderr }).toMatchObject({
+		expect({ code, guidance: stderr.includes('Bun 1.4.5'), stderr }).toMatchObject({
 			code: 1,
 			guidance: true,
 		});
@@ -296,7 +296,7 @@ windows(
 			LOCALAPPDATA: join(base, 'local'),
 		});
 		expect(result.code).toBe(1);
-		expect(result.stderr).toContain('Bun 1.4.3');
+		expect(result.stderr).toContain('Bun 1.4.5');
 		expect(result.stdout).not.toContain('fallback-bun-ran');
 	},
 );
@@ -321,7 +321,7 @@ test('installed entry refuses old and unverifiable Bun before importing its CLI 
 	expect(entry.match(/Bun\.version/g)?.length).toBe(1);
 	// Control only the version read in an ephemeral entry copy; Bun.version itself is immutable.
 	// This exercises the entry's failure/import boundary, not an acquired old runtime binary.
-	for (const version of ['1.4.2', '1.4.3-canary']) {
+	for (const version of ['1.4.4', '1.4.5-canary']) {
 		await writeFile(
 			join(app, 'scripts/installed-launch.ts'),
 			entry.replace('Bun.version', JSON.stringify(version)),

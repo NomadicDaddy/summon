@@ -71,6 +71,10 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   each schedule, every unfinished run and the schedules themselves stay. The message that announced such a
   run goes with it once it has been handled; until now it stayed as long as the run was on record. Before, every run was kept for
   good, and the Team Window read them all again every two seconds. `summon --retention count` shows how many would go.
+- Summon needs Bun 1.4.5 or later, and says so everywhere. The installer, the installed program and `package.json`
+  asked for 1.4.3, a source checkout for 1.4.5. With 1.4.3 a file of packed records stays open after it was read, so
+  Windows refuses to delete or replace it. If your Bun is older, the installer offers the update, and
+  `bun upgrade` does it, too.
 
 ### Fixed
 

@@ -1,6 +1,6 @@
 // A native console program standing in for bun.exe or pwsh.exe in the installer helper tests
 // (test/fixtures/prerequisite-helper.ts compiles it with Add-Type). Its behaviour comes from
-// "<its own path>.txt": a plain line is printed to stdout (default 1.4.3), and sleep=<ms>,
+// "<its own path>.txt": a plain line is printed to stdout (default 1.4.5), and sleep=<ms>,
 // stderr=<bytes>, pidfile=<path> and exit=<code> lines set the rest. pidfile records that it really
 // ran, and with which process id. It is never packaged or distributed.
 using System;
@@ -10,7 +10,7 @@ using System.Threading;
 public static class NativeRuntimeFixture {
 	public static int Main() {
 		string self = System.Reflection.Assembly.GetEntryAssembly().Location;
-		string output = "1.4.3";
+		string output = "1.4.5";
 		int sleep = 0;
 		int stderr = 0;
 		int code = 0;
