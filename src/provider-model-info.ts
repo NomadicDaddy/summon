@@ -94,7 +94,7 @@ async function claudePath(root: string, cwd: string, id: string): Promise<string
 export async function transcriptTail(
 	path: string,
 	limit = MODEL_READ_LIMIT,
-): Promise<{ text: string; observedAt: string }> {
+): Promise<{ text: string; observedAt: string; whole: boolean }> {
 	const file = await open(path, 'r');
 	try {
 		const status = await file.stat();
@@ -103,7 +103,7 @@ export async function transcriptTail(
 		const { bytesRead } = await file.read(buffer, 0, buffer.length, start);
 		let text = buffer.subarray(0, bytesRead).toString('utf8');
 		if (start) text = text.slice(text.indexOf('\n') + 1);
-		return { text, observedAt: status.mtime.toISOString() };
+		return { text, observedAt: status.mtime.toISOString(), whole: start === 0 };
 	} finally {
 		await file.close();
 	}

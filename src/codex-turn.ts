@@ -1,7 +1,7 @@
 import { dirname } from 'node:path';
 
 import { codexBinding, type OwnedCodexLaunch } from './codex-binding.ts';
-import { codexTurnFinishedAt } from './codex-turn-log.ts';
+import { codexTurnFinishedAt, codexTurnRunning } from './codex-turn-log.ts';
 import { type CodexTurnPhase, readCodexThreadStatuses } from './codex-turn-rpc.ts';
 import { runtimePath } from './mail-session.ts';
 
@@ -57,15 +57,29 @@ export async function codexTurn(name: string, nonce: string): Promise<CodexTurnP
 }
 
 /**
+ * Whether a notice sent now would wait behind a running turn. The log may say so where the daemon has
+ * no answer, but only for notices, which lose nothing by it: every other reader still sees unknown.
+ */
+export async function codexHoldsNotices(name: string, nonce: string): Promise<boolean> {
+	const phase = await codexTurn(name, nonce);
+	if (phase !== 'unknown') return phase === 'busy';
+	const thread = await codexBinding({ name, nonce });
+	return !!thread && codexTurnRunning({ name, nonce }, thread);
+}
+
+/** When the last turn finished, by the log alone; undefined unless it is over. */
+export async function codexTurnFinished(name: string, nonce: string): Promise<number | undefined> {
+	const thread = await codexBinding({ name, nonce });
+	return thread ? codexTurnFinishedAt({ name, nonce }, thread) : undefined;
+}
+
+/**
  * Idle evidence that differs after every turn the log shows, so that a short turn between two looks
  * is noticed. Undefined unless the turn is over.
  */
 export async function codexIdleEvidence(name: string, nonce: string): Promise<string | undefined> {
 	if ((await codexTurn(name, nonce)) !== 'idle') return;
-	const thread = await codexBinding({ name, nonce });
-	const at = thread
-		? await codexTurnFinishedAt({ name, nonce }, thread).catch(() => undefined)
-		: undefined;
+	const at = await codexTurnFinished(name, nonce).catch(() => undefined);
 	return `idle:${String(at ?? '')}`;
 }
 

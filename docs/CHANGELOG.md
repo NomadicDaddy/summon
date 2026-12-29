@@ -74,6 +74,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Fixed
 
+- A Codex teammate no longer gets notices of posts it has already read. While a turn ran, notices waited in
+  Codex's own queue and came out after it, one turn each. They wait in Summon now, which looks again after
+  the turn and sends only what is still unread. This works in a Codex session once it has been restarted.
 - A Codex teammate who confirmed rest reads Resting and has the Zzz button, like the others. Before,
   the Team Window could only ask a running Codex daemon whether a turn was over, and most computers
   have none. Now the end of Codex's own session log settles it. Stop no longer asks first when that

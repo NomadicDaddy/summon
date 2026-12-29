@@ -11,7 +11,7 @@ import {
 import { requireExecutable } from './executable.ts';
 import { optionalText } from './mail-files.ts';
 import { deliveryStatus, runtimePath, saveDelivery } from './mail-session.ts';
-import { startMailWatcher } from './mail-watcher.ts';
+import { startMailWatcher, wakeMailWatcher } from './mail-watcher.ts';
 import { assertNotificationOpen, NotificationNotSentError } from './notification-delivery.ts';
 
 export async function queueCodex(
@@ -114,6 +114,7 @@ export function waitForCodexBinding(
 	const poll = async (): Promise<void> => {
 		if (stopped) return;
 		if (cleanup) {
+			if (await gate.holdEnded()) wakeMailWatcher(name, nonce);
 			await observeCompactions();
 			return;
 		}

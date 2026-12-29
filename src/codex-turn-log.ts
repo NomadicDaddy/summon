@@ -111,6 +111,32 @@ function lastEntryAt(text: string): number {
 	return 0;
 }
 
+/** A turn whose log has been quiet for this long may have broken off, so it no longer counts as running. */
+export const TURN_QUIET_MS = 5 * 60 * 1000;
+
+/**
+ * Whether the log shows a turn of this launch that has started, hasn't finished, and wrote within the
+ * last five minutes. A turn can write more than is read here; then no turn event is found at all.
+ */
+export async function codexTurnRunning(
+	launch: OwnedCodexLaunch,
+	thread: string,
+	now = Date.now(),
+): Promise<boolean> {
+	const path = await codexSessionPath(homedir(), thread);
+	if (!path) return false;
+	const { text, whole } = await transcriptTail(path, LAST_LINE_LIMIT);
+	const wroteAt = lastEntryAt(text);
+	if (now - wroteAt >= TURN_QUIET_MS) return false;
+	const last = text
+		.split('\n')
+		.reverse()
+		.map(turnEvent)
+		.find((event) => event !== undefined);
+	if (last?.completed || (!last && whole)) return false;
+	return (last?.at ?? wroteAt) >= (await codexBoundAt(launch));
+}
+
 const cache = new Map<string, { at: number; value: CodexTurnLog | undefined }>();
 
 /** The current launch's bound Codex session, with a short cache for the two-second roster poll. */
