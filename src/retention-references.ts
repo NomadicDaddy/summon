@@ -1,5 +1,5 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { missing } from './mail-files.ts';
 import { entryAt, plainNames, RetentionProblem } from './retention-files.ts';
@@ -34,12 +34,18 @@ function shortIds(text: string): string[] {
  * Every message ID named by the Board (retired cards included), questions, claims, schedules and
  * the saved state of any seat, which covers unfinished sends, the response watchdog and checkpoint
  * packages. A file that can't be read stops retention, because it might name a message.
+ * @param goneRuns Scheduled runs that go in this pass, or would: a run's notice has the run's ID, and
+ * being named among the schedules no longer keeps it.
  */
-export async function mailReferences(): Promise<MailReferences> {
+export async function mailReferences(
+	goneRuns: ReadonlySet<string> = new Set(),
+): Promise<MailReferences> {
 	const files = new Map<string, Scanned>();
 	let changed = true;
 	let ids = new Set<string>();
 	let prefixes = new Set<string>();
+
+	const schedules = join(storageRoot(), 'schedules');
 
 	const scanFile = async (path: string, board: boolean): Promise<void> => {
 		const info = await entryAt(path);
@@ -53,11 +59,13 @@ export async function mailReferences(): Promise<MailReferences> {
 			throw error;
 		});
 		const lower = text.toLowerCase();
+		const named = new Set(lower.match(uuid) ?? []);
+		if (dirname(path) === schedules) for (const id of goneRuns) named.delete(id);
 		changed = true;
 		files.set(path, {
 			mtimeMs: info.mtimeMs,
 			size: info.size,
-			ids: [...new Set(lower.match(uuid) ?? [])],
+			ids: [...named],
 			prefixes: board ? shortIds(lower) : [],
 		});
 	};
@@ -76,8 +84,8 @@ export async function mailReferences(): Promise<MailReferences> {
 	};
 	const refresh = async (): Promise<void> => {
 		await scanFolder(join(storageRoot(), 'board'), true);
-		for (const folder of ['attention', 'claims', 'schedules'])
-			await scanFolder(join(storageRoot(), folder));
+		for (const folder of ['attention', 'claims']) await scanFolder(join(storageRoot(), folder));
+		await scanFolder(schedules);
 		collect();
 	};
 

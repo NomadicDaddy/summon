@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import type { Schedule, ScheduledRun } from '../src/schedule-store.ts';
 
 import { locked } from '../src/mail-files.ts';
+import { stopRetention } from '../src/retention-release.ts';
 import { runRetention } from '../src/retention-run.ts';
 import { RUN_MAX_AGE_MS } from '../src/schedule-retention.ts';
 import {
@@ -14,7 +15,7 @@ import {
 	storeScheduleState,
 } from '../src/schedule-store.ts';
 import { finishScheduledRun, listSchedules } from '../src/schedules.ts';
-import { DAY, retentionStore } from './fixtures/retention-store.ts';
+import { DAY, LATER, retentionStore } from './fixtures/retention-store.ts';
 
 const NOW = Date.now();
 const OLD = NOW - RUN_MAX_AGE_MS - 1;
@@ -137,25 +138,60 @@ test('a closing window deletes no run', async () => {
 	expect(await ids()).toHaveLength(1);
 });
 
-test('a stop that comes while the clean-up waits for the lock still counts', async () => {
-	await seed([run(OLD)]);
-	await release();
-	const before = await readFile(statePath(), 'utf8');
-	let stopped = false;
-	const free = Promise.withResolvers<undefined>();
-	const held = Promise.withResolvers<undefined>();
-	const holder = locked(`${statePath()}.lock`, async () => {
-		held.resolve(undefined);
-		await free.promise;
+for (const [how, recheckMs] of [
+	['the window closes', 0],
+	['the operator stops it', 60_000],
+] as const)
+	test(`nothing goes when ${how} while the clean-up waits for the lock`, async () => {
+		await seed([run(OLD)]);
+		await release();
+		const before = await readFile(statePath(), 'utf8');
+		let closing = false;
+		const free = Promise.withResolvers<undefined>();
+		const held = Promise.withResolvers<undefined>();
+		const holder = locked(`${statePath()}.lock`, async () => {
+			held.resolve(undefined);
+			await free.promise;
+		});
+		await held.promise;
+		const pass = runRetention('delete', { pauseMs: 0, recheckMs, stopped: () => closing }, NOW);
+		await Bun.sleep(100);
+		if (recheckMs) await stopRetention();
+		else closing = true;
+		free.resolve(undefined);
+		await holder;
+		expect((await pass)?.schedules.runs).toEqual({ remove: 0, keep: { stopped: 1 } });
+		expect(await readFile(statePath(), 'utf8')).toBe(before);
 	});
-	await held.promise;
-	const pass = runRetention('delete', { ...pace, stopped: () => stopped }, NOW);
-	await Bun.sleep(100);
-	stopped = true;
-	free.resolve(undefined);
-	await holder;
-	expect((await pass)?.schedules.runs).toEqual({ remove: 0, keep: { stopped: 1 } });
-	expect(await readFile(statePath(), 'utf8')).toBe(before);
+
+test('the notice of a run stays with it and goes with it, and the count says so', async () => {
+	const [old, recent] = [run(LATER - RUN_MAX_AGE_MS - 1), run(NOW)];
+	for (const { id } of [old, recent]) await store.handled(id);
+	await seed([old, recent]);
+	await release();
+	const expected = {
+		schedules: { runs: { remove: 1, keep: { recent: 1 } } },
+		seats: { alpha: { mail: { remove: 1, keep: { 'still referenced': 1 } } } },
+	};
+	expect(await runRetention('count', pace, LATER)).toMatchObject(expected);
+	expect(await runRetention('delete', pace, LATER)).toMatchObject(expected);
+	const notice = (key: string) => Bun.file(store.box('alpha', 'archive', `${key}.md`)).exists();
+	expect(await notice(old.id)).toBe(false);
+	expect(await notice(recent.id)).toBe(true);
+});
+
+test('a card that names an old run keeps its notice', async () => {
+	const old = run(LATER - RUN_MAX_AGE_MS - 1);
+	await store.handled(old.id);
+	await seed([old]);
+	await store.put(store.at('board', 'cards', 'one.json'), JSON.stringify({ text: old.id }));
+	for (const mode of ['count', 'delete'] as const) {
+		if (mode === 'delete') await release();
+		expect(await runRetention(mode, pace, LATER)).toMatchObject({
+			schedules: { runs: { remove: 1 } },
+			seats: { alpha: { mail: { remove: 0, keep: { 'still referenced': 1 } } } },
+		});
+	}
 });
 
 test('a damaged run file stays as it is, is reported, and does not stop the mail', async () => {

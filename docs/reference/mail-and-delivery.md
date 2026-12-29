@@ -88,7 +88,8 @@ inbox is never deleted, even when it has been read. These also stay:
 
 A scheduled run goes 30 days after it was completed or failed, together with its deferrals and its prompt
 when no other run uses that. The newest run of each schedule that still exists stays, so that the list can
-say when it last ran, and so does every run that isn't finished. The schedules themselves aren't touched.
+say when it last ran, and so does every run that isn't finished. The schedules themselves aren't touched. While a run is on record, the message that announced it stays, too.
+Once the run is gone, that message goes by the rules for handled mail above.
 
 `summon --retention count` prints how many files would go or stay for each teammate, and why, and at
 the end the same for the team's scheduled runs. It

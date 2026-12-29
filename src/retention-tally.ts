@@ -28,7 +28,7 @@ export function failures({ keep }: RetentionCount): number {
 /** Counts one family for one seat, and paces the deletions. */
 export function retentionTally(
 	pace: RetentionPace,
-	allowed: () => Promise<boolean> = () => Promise.resolve(!pace.stopped()),
+	allowed: (fresh?: boolean) => Promise<boolean> = () => Promise.resolve(!pace.stopped()),
 ) {
 	const count: RetentionCount = { remove: 0, keep: {} };
 	let since = 0;

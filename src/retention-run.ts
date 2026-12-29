@@ -11,6 +11,7 @@ import {
 	retentionTally,
 } from './retention-tally.ts';
 import { retainScheduledRuns } from './schedule-retention.ts';
+import { dropUnusedDeferrals } from './schedules.ts';
 import { listAgentSlugs } from './store.ts';
 import { retainWakeRecords } from './wake-retention.ts';
 
@@ -52,13 +53,15 @@ export async function runRetention(
 	const { allowed, protectedIds, protectedList } = permission;
 	const runs = retentionTally(pace, allowed);
 	const schedules: RetentionReport['schedules'] = { runs: runs.count };
+	let goneRuns: ReadonlySet<string> | undefined;
 	try {
-		// Before the mail: a message stays while a run that stays names it.
-		await retainScheduledRuns(runs, { now, apply });
+		goneRuns = await retainScheduledRuns(runs, { now, apply });
+		// Runs before mail: a run's notice stays as long as the run.
+		if (apply) await dropUnusedDeferrals(allowed);
 	} catch (error: unknown) {
 		schedules.problem = plainProblem(error);
 	}
-	const references = await mailReferences();
+	const references = await mailReferences(goneRuns);
 	const needs = await mailNeeds();
 	const report: RetentionReport = { mode, protectedList, schedules, seats: {} };
 	const listed = new Map<string, boolean>();

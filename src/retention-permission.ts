@@ -7,8 +7,11 @@ export interface RetentionPermission {
 	/** The current list; a change takes effect during the pass. */
 	protectedIds: ReadonlySet<string>;
 	protectedList: 'present' | 'absent';
-	/** Ask before every deletion. Once it answers no, the pass deletes nothing more. */
-	allowed: () => Promise<boolean>;
+	/**
+	 * Ask before every deletion. Once it answers no, the pass deletes nothing more. `fresh` reads the
+	 * release again, for one write that deletes many things.
+	 */
+	allowed: (fresh?: boolean) => Promise<boolean>;
 	/** Why it ended, unless the window closed or the operator stopped it. */
 	problem: () => string | undefined;
 }
@@ -47,9 +50,9 @@ export async function retentionPermission(
 			return present ? 'present' : 'absent';
 		},
 		problem: () => problem,
-		allowed: async () => {
+		allowed: async (fresh = false) => {
 			if (ended || stopped()) return false;
-			if (performance.now() - checkedAt < recheckMs) return true;
+			if (!fresh && performance.now() - checkedAt < recheckMs) return true;
 			try {
 				ended = !(await released());
 			} catch (error: unknown) {
