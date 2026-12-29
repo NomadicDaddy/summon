@@ -6,7 +6,7 @@
 		"fallback": {
 			"version": "1.4.5",
 			"url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-windows-x64.zip",
-			"sha256": "cd2c0fccc78f3ede1f50ca827a15f063eda13d4d150a3d0674f4f6e323d864a5",
+			"sha256": "815ab45ec7f549abf87e6869584b506eab088e24225683957b7e150b47d6de30",
 			"executable": "bun-windows-x64/bun.exe"
 		}
 	},
