@@ -26,9 +26,15 @@ export function codexNoticeGate(
 			busy = await codexHoldsNotices(name, nonce).catch(() => false);
 			return !busy;
 		},
-		/** Whether the turn that holds notices is over by now, so that the receiver can look at once. */
-		holdEnded: async (): Promise<boolean> =>
-			busy && (await codexTurnFinished(name, nonce).catch(() => undefined)) !== undefined,
+		/** True once, when the turn that holds notices is over, so that the receiver looks at once. */
+		holdEnded: async (): Promise<boolean> => {
+			if (!busy) return false;
+			const finishedAt = await codexTurnFinished(name, nonce).catch(() => undefined);
+			if (finishedAt === undefined) return false;
+			// A receiver that is halted or resting never asks again, so nothing else would clear this.
+			busy = false;
+			return true;
+		},
 		noticeHold: (pending: boolean): Promise<string | null> => {
 			// Consumed work cannot lend its old busy observation to an empty cycle. Fresh work
 			// still goes through noticeAllowed; clearing this label never establishes native idle.

@@ -1,6 +1,6 @@
 /** One Codex session log turn event, in the shape Codex 2026-12 writes. */
 export function turnLine(
-	type: 'task_complete' | 'task_started',
+	type: 'task_complete' | 'task_started' | 'turn_aborted',
 	timestamp: string,
 	error?: string,
 	root = 'turn',
@@ -12,6 +12,7 @@ export function turnLine(
 			type,
 			root_turn_id: root,
 			turn_id: 'turn',
+			...(type === 'turn_aborted' ? { reason: 'interrupted' } : {}),
 			...(type === 'task_complete'
 				? {
 						last_agent_message: null,

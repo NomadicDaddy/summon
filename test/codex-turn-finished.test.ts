@@ -71,6 +71,9 @@ test('without a daemon, a log that ends with a finished turn of this launch mean
 	// A turn that ended with an error has ended all the same.
 	await log([started(1), turnLine('task_complete', at(2), 'usage_limit_exceeded')]);
 	expect(await codexTurn('alpha', NONCE)).toBe('idle');
+	// So has one that was interrupted.
+	await log([started(1), turnLine('turn_aborted', at(2))]);
+	expect(await codexTurn('alpha', NONCE)).toBe('idle');
 	// The end is found behind more than one read of the log.
 	await log([started(1), other('x'.repeat(600 * 1024)), finished(2)]);
 	expect(await codexTurn('alpha', NONCE)).toBe('idle');

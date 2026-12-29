@@ -11,22 +11,23 @@ export interface CodexUsageLimit {
 }
 
 export interface CodexTurnLog {
-	/** The last turn event in the log is a completion, so no turn is running. */
+	/** The last turn event in the log is an end, so no turn is running. */
 	ended: boolean;
 	lastWriteAt: number;
 	limit?: CodexUsageLimit;
 }
 
 interface TurnEvent {
-	completed: boolean;
+	/** Completed, or interrupted, which Codex writes as `turn_aborted`. */
+	ended: boolean;
 	at: number;
-	/** Null after a clean turn, otherwise Codex's structured code or 'other'. */
+	/** Null at a start and after a clean turn, otherwise Codex's structured code or 'other'. */
 	error: null | string;
 }
 
 /** Only the structured turn fields are kept; message text never leaves this function. */
 function turnEvent(line: string): TurnEvent | undefined {
-	if (!line.includes('"task_')) return undefined;
+	if (!line.includes('"task_') && !line.includes('"turn_aborted"')) return undefined;
 	let event: Record<string, unknown>;
 	try {
 		event = modelRecord(JSON.parse(line) as unknown);
@@ -34,18 +35,19 @@ function turnEvent(line: string): TurnEvent | undefined {
 		return undefined; // A partial last write is not an observation.
 	}
 	const payload = modelRecord(event.payload);
+	const aborted = payload.type === 'turn_aborted';
 	if (
 		event.type !== 'event_msg' ||
-		(payload.type !== 'task_started' && payload.type !== 'task_complete') ||
+		(payload.type !== 'task_started' && payload.type !== 'task_complete' && !aborted) ||
 		(payload.root_turn_id !== undefined && payload.root_turn_id !== payload.turn_id)
 	)
 		return undefined;
 	const at = typeof event.timestamp === 'string' ? Date.parse(event.timestamp) : Number.NaN;
 	if (!Number.isFinite(at)) return undefined;
 	const code = modelRecord(payload.error).codex_error_info;
-	const failed = payload.error !== undefined && payload.error !== null;
+	const failed = aborted || (payload.error !== undefined && payload.error !== null);
 	return {
-		completed: payload.type === 'task_complete',
+		ended: payload.type !== 'task_started',
 		at,
 		error: failed ? (typeof code === 'string' ? code : 'other') : null,
 	};
@@ -61,10 +63,10 @@ export function codexTurnLog(text: string, since: number, lastWriteAt: number): 
 		return event && event.at >= since ? [event] : [];
 	});
 	const decisive = events.findLast(
-		({ completed, error }) => completed && (error === null || error === 'usage_limit_exceeded'),
+		({ ended, error }) => ended && (error === null || error === 'usage_limit_exceeded'),
 	);
 	return {
-		ended: events.at(-1)?.completed === true,
+		ended: events.at(-1)?.ended === true,
 		lastWriteAt,
 		...(decisive?.error
 			? {
@@ -95,7 +97,7 @@ export async function codexTurnFinishedAt(
 	const { text } = await transcriptTail(path, LAST_LINE_LIMIT);
 	if (!text.endsWith('\n')) return;
 	const last = turnEvent(text.slice(text.lastIndexOf('\n', text.length - 2) + 1));
-	return last?.completed && last.at >= (await codexBoundAt(launch)) ? last.at : undefined;
+	return last?.ended && last.at >= (await codexBoundAt(launch)) ? last.at : undefined;
 }
 
 /** When the newest whole entry was written. On Windows the file's own time can be an hour behind it. */
@@ -132,7 +134,7 @@ export async function codexTurnRunning(
 		.reverse()
 		.map(turnEvent)
 		.find((event) => event !== undefined);
-	return !!last && !last.completed && last.at >= (await codexBoundAt(launch));
+	return !!last && !last.ended && last.at >= (await codexBoundAt(launch));
 }
 
 const cache = new Map<string, { at: number; value: CodexTurnLog | undefined }>();

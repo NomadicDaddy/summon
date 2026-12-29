@@ -42,6 +42,7 @@ let queued: string[] = [];
 const ago = (seconds: number): string => new Date(now - seconds * 1000).toISOString();
 const started = (seconds: number): string => turnLine('task_started', ago(seconds));
 const finished = (seconds: number): string => turnLine('task_complete', ago(seconds));
+const aborted = (seconds: number): string => turnLine('turn_aborted', ago(seconds));
 const work = (seconds: number, text = ''): string =>
 	JSON.stringify({ timestamp: ago(seconds), type: 'response_item', payload: { text } });
 
@@ -101,6 +102,8 @@ const logs: [string, () => string[], boolean][] = [
 	['endless ones after it', () => [started(60), finished(30), work(20, endless), work(5)], true],
 	['a turn almost quiet for too long', () => [started(900), work(quiet - 30)], false],
 	['a turn that has been quiet for too long', () => [started(900), work(quiet + 1)], true],
+	['an interrupted turn', () => [started(30), work(6), aborted(5)], true],
+	['a turn after an interrupted one', () => [started(60), aborted(30), started(5)], false],
 	['a finished turn', () => [started(30), finished(5)], true],
 	['a finished turn with settings after it', () => [started(30), finished(5), work(4)], true],
 	['a turn from before this launch', () => [started(3700), work(5)], true],
@@ -126,6 +129,18 @@ test('the daemon comes first, and for everything but notices a running log stays
 	await log([started(30), finished(5)]);
 	daemon = 'busy';
 	expect(await allowed()).toBe(false);
+});
+
+test('the end of a held turn is reported once, and again only after another held turn', async () => {
+	const gate = codexNoticeGate('alpha', NONCE);
+	for (const end of [finished, aborted]) {
+		await log([started(30)]);
+		expect(await gate.noticeAllowed()).toBe(false);
+		expect(await gate.holdEnded()).toBe(false);
+		await log([started(30), end(5)]);
+		expect(await gate.holdEnded()).toBe(true);
+		expect(await gate.holdEnded()).toBe(false);
+	}
 });
 
 async function until(check: () => boolean | Promise<boolean>): Promise<void> {

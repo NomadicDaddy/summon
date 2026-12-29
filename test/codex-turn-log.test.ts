@@ -37,6 +37,11 @@ test('only a later turn that completes without an error clears the limit', () =>
 		read(limited, turnLine('task_complete', at(3), 'server_overloaded')).limit,
 	).toBeDefined();
 	expect(read(limited, turnLine('task_complete', at(3))).limit).toBeUndefined();
+	// An interrupted turn has ended, but it doesn't show that the limit is over.
+	expect(read(limited, turnLine('turn_aborted', at(3)))).toMatchObject({
+		ended: true,
+		limit: { code: 'usage_limit_exceeded' },
+	});
 });
 
 test('other errors, broken lines, child turns and an earlier launch are not a limit', () => {
