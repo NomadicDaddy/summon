@@ -364,8 +364,9 @@ notices use the existing queue and coalescing rules so an unavailable reader can
 indefinitely. Unknown is not verified idle and cannot establish busy-turn exclusion. Source, read
 coverage, receiver eligibility and exact binding are checked again before queue input; accepted
 input cannot be withdrawn. The Codex receiver runs in the per-seat process. An operator-controlled
-relaunch of the affected Codex seat loads updated receiver source; this change does not require a
-Team Window restart.
+relaunch of the affected Codex seat loads updated receiver source; for that, the Team Window needs
+no restart. What the Window itself reads from the log, for Resting, Zzz and Stop, changes only with
+the Window's own next build and restart.
 
 If a Codex process owned by the Team Window exits unexpectedly, the Window reports the exit.
 It can resume an eligible seat once on its verified thread. An ambiguous exit or a repeat exit

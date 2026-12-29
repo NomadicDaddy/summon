@@ -79,7 +79,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   what has been read and sends only what hasn't. Where it can't tell that a turn is running, a notice still goes
   into Codex's queue. This works in a Codex session once it has been restarted.
 - A Codex turn that was interrupted counts as over, also for Resting, Zzz and Stop. Before, such a teammate
-  couldn't read Resting until another turn had finished.
+  couldn't read Resting until another turn had finished. This works after the Team Window's next build and
+  restart.
 - A Codex teammate who confirmed rest reads Resting and has the Zzz button, like the others. Before,
   the Team Window could only ask a running Codex daemon whether a turn was over, and most computers
   have none. Now the end of Codex's own session log settles it. Stop no longer asks first when that
