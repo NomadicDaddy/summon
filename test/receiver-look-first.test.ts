@@ -39,6 +39,7 @@ const { dismissResponseEpisode, responseStatus } =
 const { evaluateResponseWatchdog } = await import('../src/response-watchdog.ts');
 const { sendMessage } = await import('../src/mailbox.ts');
 const { createWakeCoordinator } = await import('../src/wake-coordinator.ts');
+const { saveWakeDecision } = await import('../src/wake-decision.ts');
 
 const NONCE = 'test-launch';
 const yes = (): Promise<boolean> => Promise.resolve(true);
@@ -202,6 +203,18 @@ test('a checkpoint in progress is waited for before its package is judged', asyn
 	await unlink(lock);
 	await waiting;
 	expect(locks).toEqual(['checkpoint.json.lock']);
+});
+
+test('the count of an unchanged decision holds every check when another one follows', async () => {
+	const save = (result: string, at: number) =>
+		saveWakeDecision('alpha', NONCE, { stage: 'delivery', result }, at);
+	for (const at of [1000, 2000, 3000]) await save('no eligible input', at);
+	await save('submitted', 4000);
+	const saved = JSON.parse(await readFile(runtime('wake-decisions.json'), 'utf8')) as {
+		records: { count: number }[];
+	};
+	expect(saved.records.map(({ count }) => count)).toEqual([3, 1]);
+	expect(writes).toEqual(['wake-decisions.json', 'wake-decisions.json']);
 });
 
 test('a look counts only when nobody held the lock before or after it, and it did not fail', async () => {

@@ -88,14 +88,19 @@ export async function saveWakeDecision(
 		const previous = await read(name);
 		const records = previous?.nonce === nonce ? previous.records : [];
 		const last = records.at(-1);
+		const waiting = unsaved.get(path) ?? 0;
 		if (last && JSON.stringify(last.check) === JSON.stringify(normalized)) {
-			const checks = (unsaved.get(path) ?? 0) + 1;
-			unsaved.set(path, checks);
 			// A clock set back must not keep the old time for good.
-			if (now >= last.lastAt && now - last.lastAt < RENEW_MS) return;
+			if (now >= last.lastAt && now - last.lastAt < RENEW_MS) {
+				unsaved.set(path, waiting + 1);
+				return;
+			}
 			last.lastAt = now;
-			last.count += checks;
-		} else records.push({ check: normalized, firstAt: now, lastAt: now, count: 1 });
+			last.count += waiting + 1;
+		} else {
+			if (last) last.count += waiting;
+			records.push({ check: normalized, firstAt: now, lastAt: now, count: 1 });
+		}
 		unsaved.delete(path);
 		await atomicWrite(path, JSON.stringify({ nonce, records: records.slice(-32) }));
 	} catch {

@@ -84,7 +84,8 @@ export async function updateResponseState(
 ): Promise<void> {
 	ownMailbox(name);
 	// One update has one time: the clock notices a jump only once, so asking it again under the lock
-	// would lose a reset that the look has seen. Another writer's newer state asks anew.
+	// would lose a reset that the look has seen. Another writer's newer state asks anew. That drops no
+	// jump while a receiver runs one cycle at a time (wake-coordinator.ts).
 	let timed: { since: number | undefined; now: number; reset: boolean } | undefined;
 	/** The state to save, or undefined when nothing but the time has changed. */
 	const assess = async (): Promise<string | undefined> => {
