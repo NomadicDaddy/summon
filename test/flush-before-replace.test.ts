@@ -3,12 +3,13 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 import { appendLocalEvent, type LocalEvent, localRoomPath } from '../src/local-room.ts';
 import { atomicWrite } from '../src/mail-files.ts';
 import { sendMessage } from '../src/mailbox.ts';
 import { appendRegistrationAudit, registrationAuditPath } from '../src/registration-audit.ts';
+import { proposalPath, writeProposal } from '../src/registration-proposal.ts';
 import { roomImagePath, saveRoomImage } from '../src/room-image.ts';
 import { heartbeatPath, readHeartbeat } from '../src/session-heartbeat.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
@@ -97,6 +98,25 @@ test('only the listed short-lived files are saved without a flush', async () => 
 	const flushed = ['room.cursor', 'state.json', 'checkpoint.json', 'launch.claude-turn.json'];
 	for (const name of flushed) await atomicWrite(join(fixture.records, name), 'text');
 	expect(steps).toEqual(flushed.flatMap((name) => [`flush ${name} true`, `replace ${name}`]));
+});
+
+test('a proposal is flushed before its name appears, and never replaces another one', async () => {
+	await writeProposal('New text');
+	const [flushed, shown] = steps;
+	const name = shown?.split(' ')[1] ?? 'missing';
+	expect([flushed, shown]).toEqual([`flush ${name} true`, `show ${name}`]);
+	const folder = dirname(proposalPath('New text'));
+	await writeProposal('New text');
+	expect(await fs.readdir(folder)).toEqual([name]);
+
+	await fs.writeFile(proposalPath('New text'), 'Different');
+	expect(await failure(writeProposal('New text'))).toContain('it was not replaced');
+	expect(await fs.readFile(proposalPath('New text'), 'utf8')).toBe('Different');
+	expect(await fs.readdir(folder)).toEqual([name]);
+
+	failing = 'proposal';
+	expect(await failure(writeProposal('Other text'))).toContain('simulated flush failure');
+	expect(await fs.readdir(folder)).toEqual([name]);
 });
 
 test('a heartbeat that a power cut zeroed reads as none until the next one is saved', async () => {

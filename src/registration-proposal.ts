@@ -1,8 +1,9 @@
-import { lstat, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { link, lstat, mkdir, readFile, unlink } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
 import { ROOM_TEXT_LIMIT } from './local-room.ts';
-import { atomicWrite, missing } from './mail-files.ts';
+import { errorCode, missing, writeFlushed } from './mail-files.ts';
 import { textHash } from './profile-text.ts';
 import { type Edit, type Field, fields, type Request } from './registration-input.ts';
 import { storageRoot } from './store.ts';
@@ -104,12 +105,19 @@ async function existing(path: string): Promise<string | undefined> {
  */
 export async function writeProposal(text: string): Promise<void> {
 	const path = proposalPath(text);
-	const current = await existing(path);
-	if (current === undefined) {
-		await atomicWrite(path, text);
+	await mkdir(dirname(path), { recursive: true });
+	const temporary = `${path}.${randomUUID()}.tmp`;
+	try {
+		await writeFlushed(temporary, text);
+		// Unlike a rename, a link never replaces a file that is already there.
+		await link(temporary, path);
 		return;
+	} catch (error: unknown) {
+		if (errorCode(error) !== 'EEXIST') throw error;
+	} finally {
+		await unlink(temporary).catch(() => undefined);
 	}
-	if (current !== text)
+	if ((await existing(path)) !== text)
 		throw new Error(
 			`Proposal ${path} already exists with different content; it was not replaced.`,
 		);
