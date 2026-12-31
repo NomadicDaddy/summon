@@ -1,7 +1,8 @@
 # Development
 
 Ordinary commits, Team Window builds, installer test builds, `smoke:qc:fast` and relevant focused
-tests may use the current development version and changelog. Full `smoke:qc` is pre-release only.
+tests may use the current development version and changelog. Full `smoke:qc` runs
+before a release and before a change to the gates themselves is merged.
 The build records its commit, dirty state and artifact
 fingerprint so test output remains identifiable. These actions do not authorize adoption,
 restarts, pushes, tags or publication.

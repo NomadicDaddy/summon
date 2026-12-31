@@ -750,8 +750,9 @@ write access to the Summon storage directory.
 The window uses Electron, node-pty and xterm.js. Run `bun run build:team` after changing any file the
 window imports, shared files outside `src/desktop` included; first launch builds missing assets, and
 package creation builds them automatically. The quick gate bundles the window's code on every commit
-without writing anything (`bun run check:team-build`), so it stops when that code reaches a Node.js
-module. It doesn't build the window, and a running one keeps its files.
+without writing anything (`bun run check:team-build`), so it stops when the code of the page itself
+(`renderer` and `theme-boot`) reaches a Node.js module that a browser bundle can't have, such as
+`node:sqlite`. It doesn't build the window, and a running one keeps its files.
 Before opening the window, Summon checks that the installed Electron package matches Summon's pin
 and that the runtime matches the installed package. Close all Team Windows before repairing either
 mismatch. For a stale package in a source checkout, run `bun install --frozen-lockfile`. If only the
