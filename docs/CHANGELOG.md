@@ -85,11 +85,11 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   Only files that Summon makes again by itself are still saved without waiting.
 - A damaged record of a teammate's latest wake checks no longer stays damaged. Summon sets it aside and begins
   a new one. Before, every later save failed.
-- A Codex teammate gets fewer notices of posts it has already read. While a turn ran, notices waited in Codex's
-  own queue and came out after it, one turn each. They wait in Summon now, which checks again after the turn
-  what has been read and sends only what hasn't. Where it can't tell that a turn is running, a notice still goes
-  into Codex's queue. That covers a session's first turn and turns that write a lot. This works in a Codex
-  session once it has been restarted.
+- A Codex teammate gets fewer notices of posts it has already read. While a turn ran, notices waited in
+  Codex's own queue and came out after it, one turn each. They wait in Summon now, which checks again after
+  the turn what has been read and sends only what hasn't. That covers a session's first turn, once Codex has
+  reported which session it is, and turns that write a lot. Where Summon can't tell that a turn is running, a
+  notice still goes into Codex's queue. This works in a Codex session once it has been restarted.
 - A Codex turn that was interrupted counts as over, also for Resting, Zzz and Stop. Before, such a teammate
   couldn't read Resting until another turn had finished. This works after the Team Window's next build and
   restart.
