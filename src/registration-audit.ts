@@ -1,4 +1,4 @@
-import { appendFile, lstat, mkdir } from 'node:fs/promises';
+import { lstat, mkdir, open } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { locked, missing, optionalText } from './mail-files.ts';
@@ -51,7 +51,13 @@ export async function appendRegistrationAudit(entry: AuditEntry): Promise<void> 
 		});
 		if (info && (!info.isFile() || info.isSymbolicLink()))
 			throw new Error('Registration audit log is not a regular file.');
-		await appendFile(path, `${JSON.stringify(entry)}\n`, { encoding: 'utf8', flag: 'a' });
+		const file = await open(path, 'a');
+		try {
+			await file.writeFile(`${JSON.stringify(entry)}\n`, 'utf8');
+			await file.sync();
+		} finally {
+			await file.close();
+		}
 	});
 }
 

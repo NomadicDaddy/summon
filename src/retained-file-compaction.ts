@@ -4,7 +4,7 @@ import { copyFile, link, lstat, open, realpath, rename, unlink, writeFile } from
 import { isAbsolute, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-import { missing } from './mail-files.ts';
+import { missing, writeFlushed } from './mail-files.ts';
 import { isRetainedRecordName, packedFile, retainedFileDatabaseName } from './retained-files.ts';
 
 const maxRecordBytes = 4 * 1024 * 1024;
@@ -200,7 +200,7 @@ export async function restoreRetainedFiles(
 		const output = join(directory, candidate.name);
 		const staged = `${output}.${randomUUID()}.restore`;
 		try {
-			await writeFile(staged, bytes, { flag: 'wx', mode: 0o600 });
+			await writeFlushed(staged, bytes);
 			await link(staged, output);
 		} finally {
 			await unlink(staged).catch((error: unknown) => {

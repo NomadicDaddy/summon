@@ -78,6 +78,11 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Fixed
 
+- When Summon replaces a saved file, it waits until the new one is on the disk. That goes for posts, messages,
+  cards, schedules, settings and read positions. Before, a power cut could leave a file that had just been saved full of zeros.
+  Only files that Summon makes again by itself are still saved without waiting.
+- A damaged record of a teammate's latest wake checks no longer stays damaged. Summon sets it aside and begins
+  a new one. Before, every later save failed.
 - A Codex teammate gets fewer notices of posts it has already read. While a turn ran, notices waited in Codex's
   own queue and came out after it, one turn each. They wait in Summon now, which checks again after the turn
   what has been read and sends only what hasn't. Where it can't tell that a turn is running, a notice still goes

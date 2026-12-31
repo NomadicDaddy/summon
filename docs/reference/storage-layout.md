@@ -241,6 +241,19 @@ confirmations, checkpoint cursors and packages, wake delivery/error records, and
 These files have different lifetimes. Erasing them together can drop delivered-but-unread batches,
 hide uncertain delivery or remove the evidence needed to distinguish a reused PID from its owner.
 
+Summon replaces a saved file whole: it writes a new one, flushes it to the disk and only then puts it in
+the old one's place. A message is flushed before the inbox shows it, an archive of the Room before the
+live file lets go of its posts, a picture before its post is saved, and a line of the registration audit before it counts as written. If the
+flush fails, the save fails and the old file stays. What the drive's own cache or the file system's table
+keeps when the power goes is beyond this, and Summon's tests don't cover it. Some files are replaced without a
+flush, because Summon makes them again or they mean nothing after the launch has ended: `launch-status.json`,
+`session-heartbeat.json`, `mention-scan-timings.json`, `wake-decisions.json` and the turn states
+(`<launch>.claude-turn`, `.grok-turn` and `.kilo-turn`).
+
+If `wake-decisions.json` was read and is damaged, the next wake check renames it to
+`wake-decisions.json.damaged-<time>-<id>`, unchanged, and begins a new one. The newest three such files stay. A
+file that can't be read at the moment is left alone, and the next check tries again.
+
 `slow-checkpoints.json` says where a slow `summon --checkpoint` spent its time. A checkpoint that takes
 more than ten seconds writes one entry: when it began, how long each step took, which step it's in, and
 how many messages it has opened. The entry is renewed at each step and every ten seconds. When the command is

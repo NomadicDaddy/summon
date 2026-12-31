@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { link, mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { link, mkdir, readdir, readFile, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import type { CommunicationSendTiming } from './communication-gate.ts';
@@ -15,7 +15,7 @@ import {
 import { communicationSend } from './communication-gate.ts';
 import { assertCommunicationsOpen } from './communication-state.ts';
 import { archiveMessage } from './mail-archive.ts';
-import { errorCode, locked, missing } from './mail-files.ts';
+import { errorCode, locked, missing, writeFlushed } from './mail-files.ts';
 import { coveringInbox, messageId, ownMailbox } from './mail-identity.ts';
 import { publishedMailMatches } from './mail-replay.ts';
 import { markSentPublished, prepareSentStatus } from './mail-sent-status.ts';
@@ -154,7 +154,7 @@ async function deliverMessage(
 		if (explicit && (await publishedMailMatches(root, id, body))) return id;
 		const temporary = join(inbox, `${id}${explicit ? `.${randomUUID()}` : ''}.tmp`);
 		try {
-			await writeFile(temporary, body, { flag: 'wx', mode: 0o600 });
+			await writeFlushed(temporary, body);
 			try {
 				await withActiveSeatWrite(async () => {
 					await assertCommunicationsOpen();

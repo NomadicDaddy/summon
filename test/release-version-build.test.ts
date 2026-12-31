@@ -19,6 +19,7 @@ test('a development Team Window build reaches the builder without a version bump
 		'build-cli.ts',
 		'mail-files.ts',
 		'process-owner.ts',
+		'unflushed-files.ts',
 		'team-build-options.ts',
 		'cli-bundle.ts',
 		'runtime-paths.ts',

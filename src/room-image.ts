@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { errorCode } from './mail-files.ts';
+import { errorCode, writeFlushed } from './mail-files.ts';
 import { storageRoot } from './store.ts';
 
 export const MAX_ROOM_IMAGE = 8 * 1024 * 1024;
@@ -17,7 +17,7 @@ export async function saveRoomImage(png: Buffer): Promise<string> {
 	const id = createHash('sha256').update(png).digest('hex');
 	await mkdir(join(storageRoot(), 'room', 'images'), { recursive: true, mode: 0o700 });
 	try {
-		await writeFile(roomImagePath(id), png, { flag: 'wx', mode: 0o600 });
+		await writeFlushed(roomImagePath(id), png);
 	} catch (error: unknown) {
 		if (errorCode(error) !== 'EEXIST') throw error;
 	}

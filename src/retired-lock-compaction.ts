@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { link, lstat, readFile, realpath, unlink, writeFile } from 'node:fs/promises';
+import { link, lstat, readFile, realpath, unlink } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 import type { RetiredLockProof } from './retired-lock-proof.ts';
 
-import { missing } from './mail-files.ts';
+import { missing, writeFlushed } from './mail-files.ts';
 import { proveRetiredLocks, sameRetiredLock } from './retired-lock-proof.ts';
 
 function digest(content: Uint8Array | string): string {
@@ -168,7 +168,7 @@ export async function restoreLockGroup(
 	}
 	const staged = existing ? undefined : join(directory, `retired-lock-${randomUUID()}.restore`);
 	try {
-		if (staged) await writeFile(staged, content, { flag: 'wx', mode: 0o600 });
+		if (staged) await writeFlushed(staged, content);
 		const source = existing?.path ?? staged;
 		if (!source) throw new Error('No verified retired-lock restore source.');
 		for (const { path, current } of entries) {

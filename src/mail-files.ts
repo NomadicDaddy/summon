@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { parseOwner, processAlive } from './process-owner.ts';
+import { savedWithoutFlush } from './unflushed-files.ts';
 
 const WINDOWS_RENAME_RETRY_MS = 3000;
 // At 25 ms per attempt, Windows waiters outlast a replacement retry under the lock.
@@ -38,26 +39,28 @@ export interface WriteProgress {
 	failed?: boolean;
 }
 
-async function flushFile(path: string): Promise<void> {
-	const file = await open(path, 'r+');
+/** Write a new file and wait until the disk has it: a rename or link alone can outlive its bytes. */
+export async function writeFlushed(path: string, content: string | Uint8Array): Promise<void> {
+	const file = await open(path, 'wx', 0o600);
 	try {
+		await file.writeFile(content, 'utf8');
 		await file.sync();
 	} finally {
 		await file.close();
 	}
 }
 
+/** Replace a file whole. The new one is flushed first, except for the files in unflushed-files.ts. */
 export async function atomicWrite(
 	path: string,
 	text: string,
 	progress?: WriteProgress,
-	flush = false,
 ): Promise<void> {
 	const temporary = `${path}.${randomUUID()}.tmp`;
 	try {
 		await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-		await writeFile(temporary, text, { flag: 'wx', mode: 0o600 });
-		if (flush) await flushFile(temporary);
+		if (savedWithoutFlush(path)) await writeFile(temporary, text, { flag: 'wx', mode: 0o600 });
+		else await writeFlushed(temporary, text);
 		const retryStartedAt = performance.now();
 		for (let attempt = 0; ; attempt++) {
 			try {
