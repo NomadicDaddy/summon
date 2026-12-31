@@ -12,6 +12,7 @@ import { noticesHeldPrefix } from './mail-session.ts';
 export function codexNoticeGate(
 	name: string,
 	nonce: string,
+	launchedAt: number,
 	predecessorRead?: () => Promise<boolean>,
 ) {
 	let busy = false;
@@ -23,7 +24,7 @@ export function codexNoticeGate(
 				? !(await predecessorRead().catch(() => false))
 				: false;
 			if (predecessorHeld) return false;
-			busy = await codexHoldsNotices(name, nonce).catch(() => false);
+			busy = await codexHoldsNotices(name, nonce, launchedAt).catch(() => false);
 			return !busy;
 		},
 		/** True once, when the turn that holds notices is over, so that the receiver looks at once. */

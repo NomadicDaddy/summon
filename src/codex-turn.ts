@@ -60,11 +60,15 @@ export async function codexTurn(name: string, nonce: string): Promise<CodexTurnP
  * Whether a notice sent now would wait behind a running turn. The log may say so where the daemon has
  * no answer, but only for notices, which lose nothing by it: every other reader still sees unknown.
  */
-export async function codexHoldsNotices(name: string, nonce: string): Promise<boolean> {
+export async function codexHoldsNotices(
+	name: string,
+	nonce: string,
+	launchedAt: number,
+): Promise<boolean> {
 	const phase = await codexTurn(name, nonce);
 	if (phase !== 'unknown') return phase === 'busy';
 	const thread = await codexBinding({ name, nonce });
-	return !!thread && codexTurnRunning({ name, nonce }, thread);
+	return !!thread && codexTurnRunning(thread, launchedAt);
 }
 
 /** When the last turn finished, by the log alone; undefined unless it is over. */

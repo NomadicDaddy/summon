@@ -354,19 +354,21 @@ running tool still follows the provider's scheduling; no mid-tool interruption i
 
 Ordinary Codex notices hold while a turn runs, because Codex would show them only after it, when
 their posts have often been read. Codex's app-server daemon says whether one runs. Where no daemon
-answers, the thread's own session log does: a turn that has started, hasn't finished and wrote
-within the last five minutes holds notices. An interrupted turn counts as finished. Up to 4 MiB from
-the end of the log are read, and only the type, turn ID, error code and time of its entries are
-used. Every half second, Summon checks whether the log's last complete line says that the turn has
-finished, and if so looks at the waiting work at once; otherwise its usual look every ten seconds
-finds it. It checks read coverage again and sends what is still unread. If neither gives an answer,
-notices use the existing queue and coalescing rules so an unavailable reader cannot hold work
-indefinitely. Unknown is not verified idle and cannot establish busy-turn exclusion. Source, read
-coverage, receiver eligibility and exact binding are checked again before queue input; accepted
-input cannot be withdrawn. The Codex receiver runs in the per-seat process. An operator-controlled
-relaunch of the affected Codex seat loads updated receiver source; for that, the Team Window needs
-no restart. What the Window itself reads from the log, for Resting, Zzz and Stop, changes only with
-the Window's own next build and restart.
+answers, the thread's own session log does: a turn that has started since this launch, hasn't
+finished and wrote within the last five minutes holds notices. That includes the launch's first
+turn, which starts a few seconds before Codex binds the session. An interrupted turn counts as
+finished. The last 4 MiB of the log are read, or 32 MiB when those show neither the start nor the
+end of a turn, and only the type, turn ID, error code and time of its entries are used. Every half
+second, Summon checks whether the log's last complete line says that the turn has finished, and if
+so looks at the waiting work at once; otherwise its usual look every ten seconds finds it. It checks
+read coverage again and sends what is still unread. If neither gives an answer, notices use the
+existing queue and coalescing rules so an unavailable reader cannot hold work indefinitely. Unknown
+is not verified idle and cannot establish busy-turn exclusion. Source, read coverage, receiver
+eligibility and exact binding are checked again before queue input; accepted input cannot be
+withdrawn. The Codex receiver runs in the per-seat process. An operator-controlled relaunch of the
+affected Codex seat loads updated receiver source; for that, the Team Window needs no restart. What
+the Window itself reads from the log, for Resting, Zzz and Stop, changes only with the Window's own
+next build and restart.
 
 If a Codex process owned by the Team Window exits unexpectedly, the Window reports the exit.
 It can resume an eligible seat once on its verified thread. An ambiguous exit or a repeat exit

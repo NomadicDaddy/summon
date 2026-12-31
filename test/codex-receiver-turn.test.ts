@@ -86,7 +86,7 @@ async function until(check: () => boolean): Promise<void> {
 
 test('the production Codex receiver holds busy work, drops consumed bounds, and sends genuine later work', async () => {
 	const id = await sendMessage('alpha', 'alpha', 'Consumed in the busy turn.');
-	stop = waitForCodexBinding('alpha', nonce);
+	stop = waitForCodexBinding('alpha', nonce, Date.now());
 	await until(() => observations > 0 || launches.length > 0);
 	expect(launches).toEqual([]);
 	await recordRead('alpha', await header('alpha', id));

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { CodexTurnPhase } from '../src/codex-turn-rpc.ts';
 
 import { initializeActivity } from '../src/agent-activity.ts';
-import { TURN_QUIET_MS } from '../src/codex-turn-log.ts';
+import { LONG_TURN_LIMIT, TURN_QUIET_MS } from '../src/codex-turn-log.ts';
 import { header, recordRead } from '../src/mail-read.ts';
 import { deliveryStatus, markReady, runtimePath, saveDelivery } from '../src/mail-session.ts';
 import { sendMessage } from '../src/mailbox.ts';
@@ -36,6 +36,7 @@ const saved = Object.fromEntries(
 );
 let fixture: Awaited<ReturnType<typeof mailHarness>>;
 let now = 0;
+let launchedAt = 0;
 let stop: (() => Promise<void>) | undefined;
 let queued: string[] = [];
 
@@ -49,6 +50,7 @@ const work = (seconds: number, text = ''): string =>
 beforeEach(async () => {
 	fixture = await mailHarness();
 	now = Date.now();
+	launchedAt = now - 3600 * 1000;
 	daemon = 'unknown';
 	queued = [];
 	const bin = join(fixture.root, 'bin');
@@ -67,8 +69,8 @@ beforeEach(async () => {
 	await initializeActivity('alpha', NONCE, 'codex');
 	const binding = join(runtimePath('alpha'), `${NONCE}.binding`);
 	await writeFile(binding, 'own-thread');
-	// Bound an hour ago.
-	await utimes(binding, now / 1000 - 3600, now / 1000 - 3600);
+	// Launched an hour ago and bound five seconds later, when the first turn was already running.
+	await utimes(binding, now / 1000 - 3595, now / 1000 - 3595);
 	Bun.spawn = ((options: { cmd: string[] }) => {
 		queued.push(options.cmd.at(-1) ?? '');
 		return { exited: Promise.resolve(0), stderr: new Response('').body };
@@ -88,14 +90,18 @@ const log = (lines: string[], thread = 'own-thread'): Promise<void> =>
 		join(fixture.root, `codex/sessions/2026/rollout-${thread}.jsonl`),
 		lines.map((line) => `${line}\n`).join(''),
 	);
-const allowed = (): Promise<boolean> => codexNoticeGate('alpha', NONCE).noticeAllowed();
+const allowed = (): Promise<boolean> => codexNoticeGate('alpha', NONCE, launchedAt).noticeAllowed();
 
 const long = 'x'.repeat(300 * 1024);
-const endless = 'x'.repeat(MODEL_READ_LIMIT);
+const huge = 'x'.repeat(MODEL_READ_LIMIT);
+const endless = 'x'.repeat(LONG_TURN_LIMIT);
 const quiet = TURN_QUIET_MS / 1000;
 const logs: [string, () => string[], boolean][] = [
 	['a running turn', () => [started(90), finished(60), started(30), work(5)], false],
 	['a turn whose newest entry is long', () => [started(60), work(5, long)], false],
+	['a turn that has written a lot', () => [started(60), work(20, huge), work(5)], false],
+	['a turn whose newest entry is huge', () => [started(60), work(5, huge)], false],
+	['a huge entry after a finished turn', () => [started(60), finished(30), work(5, huge)], true],
 	['a turn whose start is out of reach', () => [started(60), work(20, endless), work(5)], true],
 	['a turn whose newest entry is out of reach', () => [started(60), work(5, endless)], true],
 	['long entries after a finished turn', () => [started(60), finished(30), work(5, long)], true],
@@ -106,6 +112,7 @@ const logs: [string, () => string[], boolean][] = [
 	['a turn after an interrupted one', () => [started(60), aborted(30), started(5)], false],
 	['a finished turn', () => [started(30), finished(5)], true],
 	['a finished turn with settings after it', () => [started(30), finished(5), work(4)], true],
+	['the first turn, begun before the binding', () => [started(3598), work(5)], false],
 	['a turn from before this launch', () => [started(3700), work(5)], true],
 	['a session without a turn', () => [work(5)], true],
 	['an empty log', () => [], true],
@@ -132,7 +139,7 @@ test('the daemon comes first, and for everything but notices a running log stays
 });
 
 test('the end of a held turn is reported once, and again only after another held turn', async () => {
-	const gate = codexNoticeGate('alpha', NONCE);
+	const gate = codexNoticeGate('alpha', NONCE, launchedAt);
 	for (const end of [finished, aborted]) {
 		await log([started(30)]);
 		expect(await gate.noticeAllowed()).toBe(false);
@@ -161,7 +168,7 @@ test('mail read during a turn is never announced, and other mail comes right aft
 	await markReady('alpha', NONCE);
 	await log([started(30), work(1)]);
 	const read = await sendMessage('alpha', 'alpha', 'Read during the turn.');
-	stop = waitForCodexBinding('alpha', NONCE);
+	stop = waitForCodexBinding('alpha', NONCE, launchedAt);
 	const held = async () => (await deliveryStatus('alpha', NONCE)).reason.includes('Codex');
 	await until(held);
 	await recordRead('alpha', await header('alpha', read));

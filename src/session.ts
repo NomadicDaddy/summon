@@ -132,6 +132,7 @@ async function runLockedSession(
 		await claimCodexRecoveryBinding(slug, record, nonce, recovery);
 		await retainCodexPredecessor(slug, nonce, recovery.fromNonce);
 	}
+	const launchedAt = Date.now();
 	await initializeActivity(slug, nonce, launchNonce === undefined ? undefined : record.provider);
 	// Every seat of an `@all` does this at once, so no launch waits for it.
 	void tidyActivityHistory().catch(() => undefined);
@@ -222,7 +223,7 @@ async function runLockedSession(
 		stopHeartbeat = await startSessionHeartbeat(slug, nonce);
 		cleanup =
 			record.provider === 'codex' && !recovery
-				? waitForCodexBinding(slug, nonce, existing?.id)
+				? waitForCodexBinding(slug, nonce, launchedAt, existing?.id)
 				: undefined;
 		await observeLaunch(providerStarting(slug, nonce, sessionId));
 		const codexBaseline =
@@ -258,7 +259,8 @@ async function runLockedSession(
 			await child.exited;
 			throw error;
 		}
-		if (recovery) cleanup = waitForCodexBinding(slug, nonce, undefined, predecessorRead);
+		if (recovery)
+			cleanup = waitForCodexBinding(slug, nonce, launchedAt, undefined, predecessorRead);
 		const abortStartup = new AbortController();
 		const started = startup?.start(abortStartup.signal).catch(() => {
 			if (!abortStartup.signal.aborted)

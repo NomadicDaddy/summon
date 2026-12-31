@@ -2,7 +2,7 @@ import { homedir } from 'node:os';
 
 import { codexBinding, codexBoundAt, type OwnedCodexLaunch } from './codex-binding.ts';
 import { codexSessionPath, transcriptTail } from './provider-model-info.ts';
-import { modelRecord } from './provider-model-snapshots.ts';
+import { MODEL_READ_LIMIT, modelRecord } from './provider-model-snapshots.ts';
 
 export interface CodexUsageLimit {
 	provider: 'codex';
@@ -116,25 +116,32 @@ function lastEntryAt(text: string): number {
 /** A turn whose log has been quiet for this long may have broken off, so it no longer counts as running. */
 export const TURN_QUIET_MS = 5 * 60 * 1000;
 
+/** Of 7,337 turns, 95 wrote more than the usual 4 MiB and none more than 18 MiB. */
+export const LONG_TURN_LIMIT = 32 * 1024 * 1024;
+
 /**
  * Whether the log shows a turn of this launch that has started, hasn't finished, and wrote within the
  * last five minutes. When a turn has written so much that its start is out of reach, nothing is proven.
+ * The launch itself is the boundary, because Codex binds the session seconds after its first turn starts.
  */
 export async function codexTurnRunning(
-	launch: OwnedCodexLaunch,
 	thread: string,
+	launchedAt: number,
 	now = Date.now(),
 ): Promise<boolean> {
 	const path = await codexSessionPath(homedir(), thread);
 	if (!path) return false;
-	const { text } = await transcriptTail(path);
-	if (now - lastEntryAt(text) >= TURN_QUIET_MS) return false;
-	const last = text
-		.split('\n')
-		.reverse()
-		.map(turnEvent)
-		.find((event) => event !== undefined);
-	return !!last && !last.ended && last.at >= (await codexBoundAt(launch));
+	for (const limit of [MODEL_READ_LIMIT, LONG_TURN_LIMIT]) {
+		const { text } = await transcriptTail(path, limit);
+		const lastWriteAt = lastEntryAt(text);
+		if (lastWriteAt && now - lastWriteAt >= TURN_QUIET_MS) return false;
+		const last = text
+			.split('\n')
+			.map(turnEvent)
+			.findLast((event) => event !== undefined);
+		if (last) return !last.ended && last.at >= launchedAt;
+	}
+	return false;
 }
 
 const cache = new Map<string, { at: number; value: CodexTurnLog | undefined }>();

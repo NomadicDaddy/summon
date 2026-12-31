@@ -281,7 +281,7 @@ test('shutdown does not drain an unbounded backlog', async () => {
 	});
 	const warning = spyOn(console, 'error').mockImplementation(() => {});
 	try {
-		await waitForCodexBinding('alpha', nonce)();
+		await waitForCodexBinding('alpha', nonce, Date.now())();
 		expect(calls).toBe(8);
 		expect(warning).toHaveBeenCalledWith(
 			'Codex compaction backfill remains incomplete; it can resume on the next launch.',

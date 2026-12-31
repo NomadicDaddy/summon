@@ -57,7 +57,7 @@ afterEach(async () => {
 async function receiver() {
 	const result = await coalesceReceiver(nonce, {
 		coalesceQueuedNotices: true,
-		...codexNoticeGate('alpha', nonce),
+		...codexNoticeGate('alpha', nonce, Date.now()),
 	});
 	await writeFile(join(fixture.records, `runtime/alpha/${nonce}.binding`), 'fixture-thread');
 	return result;

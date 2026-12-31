@@ -324,7 +324,7 @@ test('recovered input waits for real coverage of earlier submitted and uncertain
 	await record(predecessor, 9, 'not-sent');
 	await record(unrelated, 12, 'attempted');
 	const covered = await codexPredecessorInput(owner, predecessor, Date.now() + 5000);
-	const gate = codexNoticeGate(owner, crypto.randomUUID(), covered);
+	const gate = codexNoticeGate(owner, crypto.randomUUID(), Date.now(), covered);
 	expect(await gate.noticeAllowed()).toBe(false);
 	expect(await gate.noticeHold(true)).toContain('previous launch read coverage');
 	expect(await Bun.file(localCursorPath(owner)).exists()).toBe(false);

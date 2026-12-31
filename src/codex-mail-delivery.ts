@@ -102,6 +102,7 @@ export async function queueRecorded(
 export function waitForCodexBinding(
 	name: string,
 	nonce: string,
+	launchedAt: number,
 	resumedThread?: string,
 	predecessorRead?: () => Promise<boolean>,
 ): () => Promise<void> {
@@ -109,7 +110,7 @@ export function waitForCodexBinding(
 	let cleanup: (() => Promise<void>) | undefined;
 	let pending: Promise<void> | undefined;
 	const observeCompactions = codexCompactionReader(name, nonce);
-	const gate = codexNoticeGate(name, nonce, predecessorRead);
+	const gate = codexNoticeGate(name, nonce, launchedAt, predecessorRead);
 	const fallback = predecessorRead ? undefined : resumedThread;
 	const poll = async (): Promise<void> => {
 		if (stopped) return;

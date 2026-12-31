@@ -98,7 +98,7 @@ test.each(unfinished)('%s is unknown, never idle and never busy', async (_name, 
 	await log(lines, end);
 	expect(await codexTurn('alpha', NONCE)).toBe('unknown');
 	// Unknown holds no notice back, so a turn that broke off can't cut a teammate off from mail.
-	expect(await codexNoticeGate('alpha', NONCE).noticeAllowed()).toBe(true);
+	expect(await codexNoticeGate('alpha', NONCE, 0).noticeAllowed()).toBe(true);
 });
 
 test('a missing log, another thread and another launch prove nothing', async () => {
