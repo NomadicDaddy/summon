@@ -9,7 +9,7 @@ import { ownMailbox } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
 import { retainedText } from './retained-files.ts';
 import { unresolvedWakeIndex, updateWakeIndex } from './wake-delivery-index.ts';
-import { recoverWakeError, retainWakeError } from './wake-errors.ts';
+import { retainWakeError } from './wake-errors.ts';
 import { wakeFailureProjection } from './wake-failure.ts';
 import { wakeTargetRead } from './wake-read-proof.ts';
 
@@ -143,12 +143,12 @@ async function indexRoomSubmission(value: WakeOutcome): Promise<boolean> {
 			const prior = await pointerOutcome(value.owner, value.nonce, path);
 			if (roomBound(prior) <= roomBound(value)) await atomicWrite(path, value.id);
 		});
-		await recoverWakeError(value.owner, 'room submission indexing').catch(() => undefined);
 		return true;
 	} catch {
+		// The outcome stays unresolved; the reconciliation that indexes it later ends this fault.
 		await retainWakeError(
 			value.owner,
-			'room submission indexing',
+			'wake outcome reconciliation',
 			new Error('Submitted Room wake evidence could not be indexed.'),
 		).catch(() => undefined);
 		return false;
@@ -211,6 +211,11 @@ function validIdentity(value: WakeOutcome): boolean {
 const unresolvedOutcome = (value: WakeOutcome): boolean =>
 	value.state === 'attempted' || value.state === 'not-sent' || value.state === 'uncertain';
 
+async function settledOutcome(name: string, nonce: string, id: string): Promise<boolean> {
+	const value = await loadWakeOutcome(name, nonce, id).catch(() => undefined);
+	return value !== undefined && !unresolvedOutcome(value);
+}
+
 async function targetRead(value: WakeOutcome): Promise<boolean> {
 	return (
 		await Promise.all(
@@ -244,26 +249,29 @@ async function requiredOutcome(name: string, nonce: string, id: string): Promise
 	return value;
 }
 
+/** False when the outcome is settled but still could not be indexed. */
 async function lockedOutcome(
 	name: string,
 	nonce: string,
 	id: string,
 	submitted?: WakeOutcome,
-): Promise<void> {
-	await locked(`${outcomePath(name, id)}.lock`, async () => {
+): Promise<boolean> {
+	return locked(`${outcomePath(name, id)}.lock`, async () => {
 		const value = await requiredOutcome(name, nonce, id);
 		if (!unresolvedOutcome(value)) {
-			if (await indexRoomSubmission(value)) await updateWakeIndex(name, { id, nonce }, false);
-			return;
+			const indexed = await indexRoomSubmission(value);
+			if (indexed) await updateWakeIndex(name, { id, nonce }, false);
+			return indexed;
 		}
 		if (await targetRead(value)) value.state = 'acknowledged';
 		else if (coveredBySubmission(value, submitted)) {
 			value.state = 'provider-submitted';
 			value.submittedBy = submitted.id;
-		} else return;
+		} else return true;
 		value.updatedAt = new Date().toISOString();
 		value.recoveredAt = value.updatedAt;
 		await saveWakeOutcome(value, false);
+		return true;
 	});
 }
 
@@ -296,10 +304,11 @@ export async function wakeDeliveryStatus(name: string, nonce: string) {
 export async function reconcileReadWakeOutcomes(name: string, activeNonce?: string) {
 	let failed = 0;
 	for (const entry of await unresolvedWakeIndex(name)) {
-		if (entry.nonce === activeNonce) continue;
-		await lockedOutcome(name, entry.nonce, entry.id).catch(() => {
-			failed++;
-		});
+		// The receiver settles this launch's own outcomes; only a missed index entry is finished here.
+		if (entry.nonce === activeNonce && !(await settledOutcome(name, entry.nonce, entry.id)))
+			continue;
+		const done = await lockedOutcome(name, entry.nonce, entry.id).catch(() => false);
+		if (!done) failed++;
 	}
 	return failed;
 }

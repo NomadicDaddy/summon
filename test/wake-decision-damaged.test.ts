@@ -64,10 +64,10 @@ test('only the newest three damaged histories are kept', async () => {
 
 test('a save ends the fault an earlier launch left open, and no other one', async () => {
 	await retainWakeError('alpha', 'wake decision persistence', new Error('earlier'));
-	await retainWakeError('alpha', 'room submission indexing', new Error('earlier'));
+	await retainWakeError('alpha', 'wake outcome reconciliation', new Error('earlier'));
 	await save(1000);
 	const open = (await wakeErrors('alpha')).filter(({ recoveredAt }) => !recoveredAt);
-	expect(open.map(({ stage }) => stage)).toEqual(['room submission indexing']);
+	expect(open.map(({ stage }) => stage)).toEqual(['wake outcome reconciliation']);
 });
 
 const denied = () => Object.assign(new Error('denied'), { code: 'EACCES' });

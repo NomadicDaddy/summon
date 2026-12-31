@@ -1,8 +1,8 @@
-import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { lstat, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { ROOM_TEXT_LIMIT } from './local-room.ts';
-import { missing } from './mail-files.ts';
+import { atomicWrite, missing } from './mail-files.ts';
 import { textHash } from './profile-text.ts';
 import { type Edit, type Field, fields, type Request } from './registration-input.ts';
 import { storageRoot } from './store.ts';
@@ -104,10 +104,9 @@ async function existing(path: string): Promise<string | undefined> {
  */
 export async function writeProposal(text: string): Promise<void> {
 	const path = proposalPath(text);
-	await mkdir(dirname(path), { recursive: true });
 	const current = await existing(path);
 	if (current === undefined) {
-		await writeFile(path, text, { encoding: 'utf8', flag: 'wx' });
+		await atomicWrite(path, text);
 		return;
 	}
 	if (current !== text)

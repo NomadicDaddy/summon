@@ -10,6 +10,7 @@ import { atomicWrite } from '../src/mail-files.ts';
 import { sendMessage } from '../src/mailbox.ts';
 import { appendRegistrationAudit, registrationAuditPath } from '../src/registration-audit.ts';
 import { roomImagePath, saveRoomImage } from '../src/room-image.ts';
+import { heartbeatPath, readHeartbeat } from '../src/session-heartbeat.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
 let fixture: Awaited<ReturnType<typeof mailHarness>>;
@@ -96,6 +97,14 @@ test('only the listed short-lived files are saved without a flush', async () => 
 	const flushed = ['room.cursor', 'state.json', 'checkpoint.json', 'launch.claude-turn.json'];
 	for (const name of flushed) await atomicWrite(join(fixture.records, name), 'text');
 	expect(steps).toEqual(flushed.flatMap((name) => [`flush ${name} true`, `replace ${name}`]));
+});
+
+test('a heartbeat that a power cut zeroed reads as none until the next one is saved', async () => {
+	const beat = { nonce: 'launch', pid: 1, at: 1 };
+	await atomicWrite(heartbeatPath('alpha'), '\0'.repeat(60));
+	expect(await readHeartbeat('alpha')).toBeUndefined();
+	await atomicWrite(heartbeatPath('alpha'), JSON.stringify(beat));
+	expect(await readHeartbeat('alpha')).toEqual(beat);
 });
 
 test('a message is flushed before the inbox shows it', async () => {
