@@ -9,7 +9,7 @@ import { appendLocalEvent, type LocalEvent, localRoomPath } from '../src/local-r
 import { atomicWrite } from '../src/mail-files.ts';
 import { sendMessage } from '../src/mailbox.ts';
 import { appendRegistrationAudit, registrationAuditPath } from '../src/registration-audit.ts';
-import { saveRoomImage } from '../src/room-image.ts';
+import { roomImagePath, saveRoomImage } from '../src/room-image.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
 let fixture: Awaited<ReturnType<typeof mailHarness>>;
@@ -157,7 +157,28 @@ test('a Room archive that fails to flush leaves every post in the live file', as
 
 test('a picture in the Room is flushed before its post can name it', async () => {
 	const id = await saveRoomImage(Buffer.from('picture'));
-	expect(stepsFor(id)).toEqual([`flush ${id}.png true`]);
+	expect(stepsFor(id)).toEqual([`flush ${id}.png true`, `replace ${id}.png`]);
+	steps = [];
+	expect(await saveRoomImage(Buffer.from('picture'))).toBe(id);
+	expect(steps).toEqual([]);
+});
+
+test('a picture whose flush failed is not there, and the next try saves it', async () => {
+	const picture = Buffer.from('picture');
+	failing = 'images';
+	expect(await failure(saveRoomImage(picture))).toContain('simulated flush failure');
+	expect(await fs.readdir(join(fixture.records, 'room', 'images'))).toEqual([]);
+	failing = undefined;
+	const id = await saveRoomImage(picture);
+	expect(await fs.readFile(roomImagePath(id))).toEqual(picture);
+});
+
+test('a damaged picture under the right name is replaced when it is saved again', async () => {
+	const picture = Buffer.from('picture');
+	const id = await saveRoomImage(picture);
+	await fs.writeFile(roomImagePath(id), Buffer.alloc(picture.length));
+	expect(await saveRoomImage(picture)).toBe(id);
+	expect(await fs.readFile(roomImagePath(id))).toEqual(picture);
 });
 
 test('a line of the registration audit is flushed before it counts as written', async () => {

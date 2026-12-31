@@ -9,7 +9,7 @@ import { ownMailbox } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
 import { retainedText } from './retained-files.ts';
 import { unresolvedWakeIndex, updateWakeIndex } from './wake-delivery-index.ts';
-import { retainWakeError } from './wake-errors.ts';
+import { recoverWakeError, retainWakeError } from './wake-errors.ts';
 import { wakeFailureProjection } from './wake-failure.ts';
 import { wakeTargetRead } from './wake-read-proof.ts';
 
@@ -143,11 +143,12 @@ async function indexRoomSubmission(value: WakeOutcome): Promise<boolean> {
 			const prior = await pointerOutcome(value.owner, value.nonce, path);
 			if (roomBound(prior) <= roomBound(value)) await atomicWrite(path, value.id);
 		});
+		await recoverWakeError(value.owner, 'room submission indexing').catch(() => undefined);
 		return true;
 	} catch {
 		await retainWakeError(
 			value.owner,
-			'wake decision persistence',
+			'room submission indexing',
 			new Error('Submitted Room wake evidence could not be indexed.'),
 		).catch(() => undefined);
 		return false;

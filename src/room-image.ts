@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { errorCode, writeFlushed } from './mail-files.ts';
+import { atomicWrite, missing } from './mail-files.ts';
 import { storageRoot } from './store.ts';
 
 export const MAX_ROOM_IMAGE = 8 * 1024 * 1024;
@@ -15,12 +15,13 @@ export async function saveRoomImage(png: Buffer): Promise<string> {
 	if (!png.length || png.length > MAX_ROOM_IMAGE)
 		throw new Error('Room images must be at most 8 MiB.');
 	const id = createHash('sha256').update(png).digest('hex');
-	await mkdir(join(storageRoot(), 'room', 'images'), { recursive: true, mode: 0o700 });
-	try {
-		await writeFlushed(roomImagePath(id), png);
-	} catch (error: unknown) {
-		if (errorCode(error) !== 'EEXIST') throw error;
-	}
+	const path = roomImagePath(id);
+	const saved = await readFile(path).catch((error: unknown) => {
+		if (missing(error)) return undefined;
+		throw error;
+	});
+	// The name only promises these bytes: a file that was cut off or zeroed is replaced.
+	if (!saved?.equals(png)) await atomicWrite(path, png);
 	return id;
 }
 

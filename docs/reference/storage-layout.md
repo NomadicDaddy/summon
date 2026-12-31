@@ -244,7 +244,8 @@ hide uncertain delivery or remove the evidence needed to distinguish a reused PI
 Summon replaces a saved file whole: it writes a new one, flushes it to the disk and only then puts it in
 the old one's place. A message is flushed before the inbox shows it, an archive of the Room before the
 live file lets go of its posts, a picture before its post is saved, and a line of the registration audit before it counts as written. If the
-flush fails, the save fails and the old file stays. What the drive's own cache or the file system's table
+flush fails, the save fails. A file that was to be replaced then stays as it was; a line added to the audit
+may be there although it counts as failed. What the drive's own cache or the file system's table
 keeps when the power goes is beyond this, and Summon's tests don't cover it. Some files are replaced without a
 flush, because Summon makes them again or they mean nothing after the launch has ended: `launch-status.json`,
 `session-heartbeat.json`, `mention-scan-timings.json`, `wake-decisions.json` and the turn states

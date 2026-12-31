@@ -4,7 +4,7 @@ import * as fs from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { latestWakeDecision, saveWakeDecision } from '../src/wake-decision.ts';
-import { wakeErrors } from '../src/wake-errors.ts';
+import { retainWakeError, wakeErrors } from '../src/wake-errors.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
 const NONCE = 'test-launch';
@@ -30,6 +30,7 @@ const aside = async (): Promise<string[]> =>
 
 const damage: [string, Buffer][] = [
 	['zeroed', Buffer.alloc(8000)],
+	['empty', Buffer.alloc(0)],
 	['cut off', Buffer.from('{"nonce":"test-launch","records":[{"at')],
 	['of another shape', Buffer.from('{"nonce":4}')],
 	['too large', Buffer.from(JSON.stringify('x'.repeat(64_001)))],
@@ -59,6 +60,14 @@ test('only the newest three damaged histories are kept', async () => {
 	);
 	expect(texts.sort()).toEqual(['damaged 10', 'damaged 100', 'damaged 1000']);
 	expect((await latestWakeDecision('alpha', NONCE))?.check.result).toBe('submitted');
+});
+
+test('a save ends the fault an earlier launch left open, and no other one', async () => {
+	await retainWakeError('alpha', 'wake decision persistence', new Error('earlier'));
+	await retainWakeError('alpha', 'room submission indexing', new Error('earlier'));
+	await save(1000);
+	const open = (await wakeErrors('alpha')).filter(({ recoveredAt }) => !recoveredAt);
+	expect(open.map(({ stage }) => stage)).toEqual(['room submission indexing']);
 });
 
 const denied = () => Object.assign(new Error('denied'), { code: 'EACCES' });

@@ -62,7 +62,7 @@ class DamagedHistoryError extends Error {}
 async function read(name: string) {
 	ownMailbox(name);
 	const raw = await optionalText(file(name));
-	if (!raw) return;
+	if (raw === undefined) return;
 	try {
 		if (Buffer.byteLength(raw) > 64_000) throw new Error('Wake decision history is oversized.');
 		return history.parse(JSON.parse(raw) as unknown);
@@ -74,11 +74,7 @@ async function read(name: string) {
 const DAMAGED = /^wake-decisions\.json\.damaged-\d+-[0-9a-f-]{36}$/;
 const KEPT_DAMAGED = 3;
 
-/** Members whose last save met a fault: the next one that succeeds ends it. */
-const faulted = new Set<string>();
-
 async function retainFault(name: string, message: string): Promise<void> {
-	faulted.add(name);
 	await retainWakeError(name, 'wake decision persistence', new Error(message)).catch(
 		() => undefined,
 	);
@@ -140,10 +136,8 @@ export async function saveWakeDecision(
 		}
 		unsaved.delete(path);
 		await atomicWrite(path, JSON.stringify({ nonce, records: records.slice(-32) }));
-		if (faulted.has(name)) {
-			await recoverWakeError(name, 'wake decision persistence');
-			faulted.delete(name);
-		}
+		// Also ends a fault that an earlier launch left open.
+		await recoverWakeError(name, 'wake decision persistence').catch(() => undefined);
 	} catch {
 		await retainFault(name, 'Wake decision history could not be saved.');
 	}

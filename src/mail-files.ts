@@ -53,14 +53,15 @@ export async function writeFlushed(path: string, content: string | Uint8Array): 
 /** Replace a file whole. The new one is flushed first, except for the files in unflushed-files.ts. */
 export async function atomicWrite(
 	path: string,
-	text: string,
+	content: string | Uint8Array,
 	progress?: WriteProgress,
 ): Promise<void> {
 	const temporary = `${path}.${randomUUID()}.tmp`;
 	try {
 		await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-		if (savedWithoutFlush(path)) await writeFile(temporary, text, { flag: 'wx', mode: 0o600 });
-		else await writeFlushed(temporary, text);
+		if (savedWithoutFlush(path))
+			await writeFile(temporary, content, { flag: 'wx', mode: 0o600 });
+		else await writeFlushed(temporary, content);
 		const retryStartedAt = performance.now();
 		for (let attempt = 0; ; attempt++) {
 			try {

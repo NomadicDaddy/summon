@@ -105,7 +105,7 @@ function writeErrorKey(error: unknown): string {
 export function createMentionScanRecorder(
 	path: string,
 	onError: (error: unknown) => void,
-	write: typeof atomicWrite = atomicWrite,
+	write: (path: string, text: string) => Promise<void> = atomicWrite,
 ): { record: (diagnostic: MentionScanDiagnostic) => void; flush: () => Promise<void> } {
 	const records: MentionScanDiagnostic[] = [];
 	let overlapTotal = 0;
