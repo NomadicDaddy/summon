@@ -54,13 +54,13 @@ test('operator switches accounts without reusing or discarding either conversati
 	await fixture.seed('claude');
 	const original = await profileFor('member');
 	const bytes = await readFile(join(fixture.records, 'member.json'), 'utf8');
-	expect(saveProfile({ ...original, claudeConfigDir: second }, 'member')).rejects.toThrow(
+	await expect(saveProfile({ ...original, claudeConfigDir: second }, 'member')).rejects.toThrow(
 		'Clear the session ID',
 	);
 	expect(await readFile(join(fixture.records, 'member.json'), 'utf8')).toBe(bytes);
 	const lock = await acquireSessionLock('member');
 	try {
-		expect(
+		await expect(
 			saveProfile({ ...original, claudeConfigDir: second, sessionId: '' }, 'member'),
 		).rejects.toThrow('Stop this teammate');
 	} finally {
@@ -98,7 +98,7 @@ test('bad directories and non-Claude assignments fail before writes; member save
 	const original = await fixture.seed('claude');
 	const profile = await profileFor('member');
 	for (const directory of ['relative', join(fixture.root, 'missing'), `${second}\0`, 123])
-		expect(
+		await expect(
 			saveProfile({ ...profile, claudeConfigDir: directory, sessionId: '' }, 'member'),
 		).rejects.toThrow();
 	expect(await fixture.saved()).toEqual(original);
@@ -119,7 +119,7 @@ test('bad directories and non-Claude assignments fail before writes; member save
 	for (const provider of ['codex', 'grok', 'kilo'] as const) {
 		const record = newRecord('other', fixture.project, provider);
 		expect(claudeEnvironment(record)).toBe(process.env);
-		expect(
+		await expect(
 			saveProfile(
 				{
 					...profile,

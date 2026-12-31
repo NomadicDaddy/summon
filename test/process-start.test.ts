@@ -14,7 +14,7 @@ test('Windows start probe uses CIM when Get-Process StartTime is inaccessible', 
 
 test('Windows start probe refuses unavailable or malformed process evidence', async () => {
 	expect(await windowsStart(25180, () => Promise.resolve('not a timestamp'))).toBeUndefined();
-	expect(
+	await expect(
 		windowsStart(25180, () => Promise.reject(new Error('CreationDate unavailable'))),
 	).rejects.toThrow('CreationDate unavailable');
 });

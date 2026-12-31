@@ -72,12 +72,14 @@ test('startup waits for a real main start/completion pair before its first wake'
 test('initial native turn blocks ordinary notices until its final completion', async () => {
 	await event('attach');
 	await event('start', 'startup');
-	expect(reserveClaudeNotice('alpha', nonce)).rejects.toThrow('verified turn');
+	await expect(reserveClaudeNotice('alpha', nonce)).rejects.toThrow('verified turn');
 	await initializeClaudeTurn('alpha', nonce, 'exact-thread');
 	await markReady('alpha', nonce);
 	await event('complete', 'startup', false, true);
 	expect(await claudeNoticeAllowed('alpha', nonce)).toBe(true);
-	expect(initializeClaudeTurn('alpha', nonce, 'different')).rejects.toThrow('another thread');
+	await expect(initializeClaudeTurn('alpha', nonce, 'different')).rejects.toThrow(
+		'another thread',
+	);
 });
 
 test('readiness, sidebar status, abort and draft events are not native completion', async () => {
@@ -149,7 +151,7 @@ test('gap, replaced observer, duplicate and wrong-session metadata cannot prove 
 	await observeClaudeTurn('alpha', nonce, 'new-observer', metadata);
 	await observeClaudeTurn('alpha', nonce, 'new-observer', metadata);
 	expect((await claudeTurn('alpha', nonce))?.sequence).toBe(1);
-	expect(
+	await expect(
 		observeClaudeTurn('alpha', nonce, 'new-observer', { ...metadata, session: 'other' }),
 	).rejects.toThrow('another session');
 	await invalidateClaudeTurn('alpha', nonce, 'owned-observer');
@@ -176,10 +178,10 @@ test('new submission defeats previous completion; another main start must be obs
 
 test('private payload fields, missing launch, unsafe nonce and corrupted storage fail closed', async () => {
 	expect(await claudeNoticeAllowed('alpha', 'missing')).toBe(false);
-	expect(initializeClaudeTurn('alpha', '../escape', 'thread', 'observer')).rejects.toThrow(
+	await expect(initializeClaudeTurn('alpha', '../escape', 'thread', 'observer')).rejects.toThrow(
 		'nonce',
 	);
-	expect(
+	await expect(
 		observeClaudeTurn('alpha', nonce, 'owned-observer', {
 			session: 'exact-thread',
 			epoch: 1,
@@ -193,7 +195,7 @@ test('private payload fields, missing launch, unsafe nonce and corrupted storage
 	).rejects.toThrow();
 	expect(JSON.stringify(await claudeTurn('alpha', nonce))).not.toContain('PRIVATE');
 	await Bun.write(join(fixture.records, `runtime/alpha/${nonce}.claude-turn`), 'PRIVATE_CORRUPT');
-	expect(claudeNoticeAllowed('alpha', nonce)).rejects.toThrow('Invalid Claude turn');
+	await expect(claudeNoticeAllowed('alpha', nonce)).rejects.toThrow('Invalid Claude turn');
 });
 
 test('native idle recovers attachment once, never a reserved or submitted turn', async () => {

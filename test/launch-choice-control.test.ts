@@ -253,10 +253,10 @@ test('a conversation that is being compacted is left to finish', async () => {
 test('a change for a session that was replaced, or a value off the list, is refused', async () => {
 	const seat = await idle();
 	for (const launch of ['another-launch', null]) {
-		expect(seat.control.apply('alpha', launch, wanted)).rejects.toThrow('has changed');
+		await expect(seat.control.apply('alpha', launch, wanted)).rejects.toThrow('has changed');
 	}
 	await Bun.sleep(20);
-	expect(seat.control.apply('alpha', seat.nonce, { model: '/clear' })).rejects.toThrow(
+	await expect(seat.control.apply('alpha', seat.nonce, { model: '/clear' })).rejects.toThrow(
 		'not offered',
 	);
 	await Bun.sleep(20);
@@ -288,7 +288,7 @@ test('a teammate’s own session can’t change it, even through this code', asy
 	const h = stopHarness();
 	const control = launchChoiceControl(h.team, () => Promise.resolve());
 	process.env.SUMMON_AGENT = 'alpha';
-	expect(control.apply('alpha', null, wanted)).rejects.toThrow('human operator only');
+	await expect(control.apply('alpha', null, wanted)).rejects.toThrow('human operator only');
 	await Bun.sleep(20);
 	delete process.env.SUMMON_AGENT;
 	expect((await loadAgent('alpha'))?.launchChoice).toBeUndefined();

@@ -32,15 +32,15 @@ test('bundled notices retain full texts, find named roots and reject missing or 
 			manifest,
 			JSON.stringify({ name: 'fixture', version: '1.0.0', license: 'GPL-3.0' }),
 		);
-		expect(thirdPartyNotices(inputs)).rejects.toThrow('unreviewed');
+		await expect(thirdPartyNotices(inputs)).rejects.toThrow('unreviewed');
 		await writeFile(manifest, JSON.stringify({ name: 'fixture', version: '1.0.0' }));
-		expect(thirdPartyNotices(inputs)).rejects.toThrow('unreviewed');
+		await expect(thirdPartyNotices(inputs)).rejects.toThrow('unreviewed');
 		await writeFile(
 			manifest,
 			JSON.stringify({ name: 'fixture', version: '1.0.0', license: 'MIT' }),
 		);
 		await rm(join(pkg, 'LICENSE'));
-		expect(thirdPartyNotices(inputs)).rejects.toThrow('No packaged license');
+		await expect(thirdPartyNotices(inputs)).rejects.toThrow('No packaged license');
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}

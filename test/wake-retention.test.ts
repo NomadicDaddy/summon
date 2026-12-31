@@ -137,5 +137,7 @@ test('Codex recovery skips a record that is gone and still fails on one it canno
 	expect(await covered()).toBe(true);
 	expect(await readdir(folder)).toHaveLength(1);
 	await store.put(path, 'broken');
-	expect(codexPredecessorInput('alpha', nonce, Date.now() + 10_000)).rejects.toThrow('Invalid');
+	await expect(codexPredecessorInput('alpha', nonce, Date.now() + 10_000)).rejects.toThrow(
+		'Invalid',
+	);
 });

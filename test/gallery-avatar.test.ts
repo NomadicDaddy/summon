@@ -28,10 +28,14 @@ test('gallery icon IDs are bounded, creation-only and copied without overwriting
 		await writeFile(destination, 'custom avatar');
 		await installGalleryAvatar('new-manager', header);
 		expect(await readFile(destination, 'utf8')).toBe('custom avatar');
-		expect(galleryAvatar(gallery, profile, 'new-manager')).rejects.toThrow('only');
-		expect(galleryAvatar(gallery, { galleryId: '../escape' }, null)).rejects.toThrow('Invalid');
-		expect(galleryAvatar(gallery, { galleryId: 'unknown' }, null)).rejects.toThrow('no longer');
-		expect(
+		await expect(galleryAvatar(gallery, profile, 'new-manager')).rejects.toThrow('only');
+		await expect(galleryAvatar(gallery, { galleryId: '../escape' }, null)).rejects.toThrow(
+			'Invalid',
+		);
+		await expect(galleryAvatar(gallery, { galleryId: 'unknown' }, null)).rejects.toThrow(
+			'no longer',
+		);
+		await expect(
 			galleryAvatar(gallery, { ...profile, memberType: 'teammate' }, null),
 		).rejects.toThrow('member type');
 		header.writeUInt32BE(129, 20);

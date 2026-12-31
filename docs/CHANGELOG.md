@@ -75,6 +75,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   asked for 1.4.3, a source checkout for 1.4.5. With 1.4.3 a file of packed records stays open after it was read, so
   Windows refuses to delete or replace it. If your Bun is older, the installer offers the update, and
   `bun upgrade` does it, too.
+- Summon is now built and tested with Bun 1.5.0. When winget can't install Bun, the installer downloads 1.5.0
+  from the official release. Bun 1.4.5 is still enough to run Summon.
 
 ### Fixed
 

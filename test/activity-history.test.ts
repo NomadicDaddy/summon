@@ -44,7 +44,7 @@ afterEach(async () => {
 	await fixture.dispose();
 });
 
-const after = (seconds: number): void => void setSystemTime(start + seconds * 1000);
+const after = (seconds: number): void => setSystemTime(start + seconds * 1000);
 const file = (name = 'alpha'): string =>
 	join(fixture.records, 'runtime', name, 'activity-history.jsonl');
 const lines = async (name = 'alpha'): Promise<ActivityLine[]> =>

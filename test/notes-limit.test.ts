@@ -27,12 +27,12 @@ test.each(['claude', 'codex', 'grok', 'kilo'] as const)(
 			await writeFile(notesPath('writer'), exact);
 			expect(await readNotes('writer')).toBe(exact);
 			const record = await readFile(recordPath('writer'), 'utf8');
-			expect(appendNote('writer', 'x')).rejects.toThrow('16 KiB');
+			await expect(appendNote('writer', 'x')).rejects.toThrow('16 KiB');
 			const profile = await profileFor('writer');
-			expect(
+			await expect(
 				saveProfile({ ...profile, domain: 'must not save', notes: exact + 'x' }, 'writer'),
 			).rejects.toThrow('16 KiB');
-			expect(cloneAgent('Writer', 'Copy')).rejects.toThrow('16 KiB');
+			await expect(cloneAgent('Writer', 'Copy')).rejects.toThrow('16 KiB');
 			expect(await Bun.file(recordPath('copy')).exists()).toBe(false);
 			expect(await Bun.file(notesPath('copy')).exists()).toBe(false);
 			expect(await readFile(recordPath('writer'), 'utf8')).toBe(record);

@@ -185,9 +185,9 @@ describe('agent storage', () => {
 		await useTemporaryStore();
 		const original = `First recorded note\n${'x'.repeat(50_000)}`;
 		await writeFile(notesPath('carl'), original);
-		expect(appendNote('carl', 'Newest note')).rejects.toThrow('16 KiB');
+		await expect(appendNote('carl', 'Newest note')).rejects.toThrow('16 KiB');
 		expect(await readFile(notesPath('carl'), 'utf8')).toBe(original);
-		expect(readNotes('carl')).rejects.toThrow('16 KiB');
+		await expect(readNotes('carl')).rejects.toThrow('16 KiB');
 	});
 
 	test('serializes concurrent note appends without losing either entry', async () => {

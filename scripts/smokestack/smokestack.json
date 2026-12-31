@@ -1,6 +1,6 @@
 {
 	"fast": {
-		"steps": ["format:check", "typecheck", "lint"]
+		"steps": ["format:check", "typecheck", "lint", "check:team-build"]
 	},
 	"qc": {
 		"steps": [
@@ -18,6 +18,11 @@
 				"description": "ESLint reports no error and no warning.",
 				"name": "lint",
 				"run": ["bun", "run", "lint"]
+			},
+			{
+				"description": "The Team Window's code bundles, without replacing a build.",
+				"name": "check:team-build",
+				"run": ["bun", "run", "check:team-build"]
 			},
 			{
 				"description": "No file, export or dependency is unused.",

@@ -29,7 +29,7 @@ test('unready startup requires attached idle and a clear draft before ordinary d
 				completed,
 			});
 		expect(await claudeNoticeAllowed('alpha', nonce)).toBe(false);
-		expect(reserveClaudeNotice('alpha', nonce)).rejects.toThrow('verified turn');
+		await expect(reserveClaudeNotice('alpha', nonce)).rejects.toThrow('verified turn');
 		await event('attach', null);
 		await event('start', 'startup', true);
 		expect(await claudeNoticeAllowed('alpha', nonce)).toBe(false);
@@ -64,10 +64,12 @@ test('old launch state is refused unchanged while a fresh nonce initializes inde
 			bootstrapUsed: false,
 		});
 		await Bun.write(oldPath, oldBytes);
-		expect(claudeNoticeAllowed('alpha', 'old-launch')).rejects.toThrow('Invalid Claude turn');
-		expect(initializeClaudeTurn('alpha', 'old-launch', 'thread', 'observer')).rejects.toThrow(
+		await expect(claudeNoticeAllowed('alpha', 'old-launch')).rejects.toThrow(
 			'Invalid Claude turn',
 		);
+		await expect(
+			initializeClaudeTurn('alpha', 'old-launch', 'thread', 'observer'),
+		).rejects.toThrow('Invalid Claude turn');
 		await initializeClaudeTurn('alpha', 'new-launch', 'thread', 'observer');
 		expect(await claudeNoticeAllowed('alpha', 'new-launch')).toBe(false);
 		expect((await claudeTurn('alpha', 'new-launch'))?.version).toBe(2);

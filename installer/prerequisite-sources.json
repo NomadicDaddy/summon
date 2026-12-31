@@ -4,9 +4,9 @@
 		"winget": "Oven-sh.Bun",
 		"wingetScope": "user",
 		"fallback": {
-			"version": "1.4.5",
-			"url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-windows-x64.zip",
-			"sha256": "815ab45ec7f549abf87e6869584b506eab088e24225683957b7e150b47d6de30",
+			"version": "1.5.0",
+			"url": "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-windows-x64.zip",
+			"sha256": "a0d14cdac6a3b97cb232fa0786fd371f2634241067e3e6b7f0ed73dcb3054511",
 			"executable": "bun-windows-x64/bun.exe"
 		}
 	},

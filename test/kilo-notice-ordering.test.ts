@@ -124,8 +124,8 @@ test('8. a missing record allows nothing; a version 1 record is refused, not rew
 		generation: 4,
 	});
 	await writeFile(path, v1);
-	expect(allowed()).rejects.toThrow('version 1, from before notice ordering');
-	expect(initializeKiloTurn('alpha', nonce, thread)).rejects.toThrow('version 1');
+	await expect(allowed()).rejects.toThrow('version 1, from before notice ordering');
+	await expect(initializeKiloTurn('alpha', nonce, thread)).rejects.toThrow('version 1');
 	await submitting().catch(() => {});
 	expect(await readFile(path, 'utf8')).toBe(v1);
 });

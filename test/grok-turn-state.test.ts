@@ -52,7 +52,9 @@ test('one bootstrap is reserved before input, with later work held until native 
 	expect(await grokNoticeAllowed('alpha', 'turn-launch')).toBe(true);
 	await reserveGrokNotice('alpha', 'turn-launch');
 	expect(await grokNoticeAllowed('alpha', 'turn-launch')).toBe(false);
-	expect(reserveGrokNotice('alpha', 'turn-launch')).rejects.toThrow('verified turn completion');
+	await expect(reserveGrokNotice('alpha', 'turn-launch')).rejects.toThrow(
+		'verified turn completion',
+	);
 	await event();
 	expect(await grokNoticeAllowed('alpha', 'turn-launch')).toBe(true);
 	await reserveGrokNotice('alpha', 'turn-launch');
@@ -121,7 +123,9 @@ test('receiver replacement retains the outstanding wake and rejects a different 
 	await reserveGrokNotice('alpha', 'turn-launch');
 	await initializeGrokTurn('alpha', 'turn-launch', 'native-thread');
 	expect(await grokNoticeAllowed('alpha', 'turn-launch')).toBe(false);
-	expect(initializeGrokTurn('alpha', 'turn-launch', 'another')).rejects.toThrow('another thread');
+	await expect(initializeGrokTurn('alpha', 'turn-launch', 'another')).rejects.toThrow(
+		'another thread',
+	);
 	await initializeGrokTurn('alpha', 'next-launch', 'native-thread');
 	expect(await grokNoticeAllowed('alpha', 'next-launch')).toBe(true);
 });
@@ -148,5 +152,5 @@ test('invalid persisted observation refuses rather than allowing another write',
 		join(fixture.records, 'runtime/alpha/turn-launch.grok-turn'),
 		'PRIVATE_CORRUPT',
 	);
-	expect(grokNoticeAllowed('alpha', 'turn-launch')).rejects.toThrow('Invalid Grok turn');
+	await expect(grokNoticeAllowed('alpha', 'turn-launch')).rejects.toThrow('Invalid Grok turn');
 });

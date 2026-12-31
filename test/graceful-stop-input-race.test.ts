@@ -77,7 +77,7 @@ test('a refused Claude Enter retains the draft until the idle observer can recov
 	const submission = inputToOwnedTerminal('alpha', '\r', true, () => session);
 	await entered.promise;
 	release.reject(new Error('turn lock refused'));
-	expect(submission).rejects.toThrow('turn lock refused');
+	await expect(submission).rejects.toThrow('turn lock refused');
 	expect(terminalDraft(pty).draft).toBe(true);
 	expect(terminalDraft(pty).submitting).toBeUndefined();
 	const observe = observeClaudeDraftHold(pty, 'alpha', 'fixture', () => true);
@@ -94,7 +94,7 @@ test('a failed Enter leaves newer human typing and its version intact', async ()
 	await inputToOwnedTerminal('alpha', 'newer text', true, () => session);
 	const newer = terminalDraft(pty);
 	release.reject(new Error('turn lock refused'));
-	expect(submission).rejects.toThrow('turn lock refused');
+	await expect(submission).rejects.toThrow('turn lock refused');
 	expect(terminalDraft(pty)).toBe(newer);
 	expect(writes).toEqual(['original text', 'newer text']);
 });

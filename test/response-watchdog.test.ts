@@ -122,7 +122,9 @@ test('invalid checkpoint inventory alerts without sending and dismissal retains 
 	const dismissed = await responseStatus('alpha', 'watchdog-fixture');
 	expect(dismissed?.phase).toBe('dismissed');
 	expect(dismissed?.expectations.length).toBeGreaterThan(0);
-	expect(dismissResponseEpisode('alpha', 'replacement', alert.id)).rejects.toThrow('changed');
+	await expect(dismissResponseEpisode('alpha', 'replacement', alert.id)).rejects.toThrow(
+		'changed',
+	);
 });
 
 test('corrupt state restarts with a visible diagnostic and a full observation window', async () => {

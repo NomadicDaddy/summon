@@ -87,7 +87,7 @@ test('a non-string name is refused before anything is stopped', async () => {
 	const h = stopHarness();
 	await h.team.start('alpha');
 	const ipc = registeredStop(h.team);
-	expect(ipc.stop(42, true)).rejects.toThrow('Invalid agent.');
+	await expect(ipc.stop(42, true)).rejects.toThrow('Invalid agent.');
 	expect(h.team.sessions.get('alpha')?.agent.status).toBe('running');
 	await h.team.shutdown();
 });

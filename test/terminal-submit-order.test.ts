@@ -71,7 +71,7 @@ for (const provider of ['grok', 'kilo'] as const) {
 			await h.entered.promise;
 			h.release.resolve(undefined);
 			if (behavior === 'fail') {
-				expect(input).rejects.toThrow('Uncertain');
+				await expect(input).rejects.toThrow('Uncertain');
 				await input.catch(() => {});
 			} else await input;
 			expect(terminalDraft(h.pty).draft).toBe(true);

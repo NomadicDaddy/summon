@@ -207,13 +207,13 @@ test('a card keeps the mail it names, shortened or retired, and the list keeps t
 
 test('nothing is deleted without a release, or without a required list', async () => {
 	await store.handled(id(1));
-	expect(store.pass()).rejects.toThrow('Alpha was not visited.');
+	await expect(store.pass()).rejects.toThrow('Alpha was not visited.');
 	await store.release('required');
-	expect(store.pass()).rejects.toThrow('protected mail list is missing');
+	await expect(store.pass()).rejects.toThrow('protected mail list is missing');
 	await store.put(store.at('settings', 'retention-protected.json'), '{"version":1,"ids":[]}');
-	expect(store.pass()).rejects.toThrow('protected mail list is unreadable');
+	await expect(store.pass()).rejects.toThrow('protected mail list is unreadable');
 	await store.put(store.at('settings', 'retention.json'), 'broken');
-	expect(store.pass()).rejects.toThrow('release is unreadable');
+	await expect(store.pass()).rejects.toThrow('release is unreadable');
 	expect(await archived()).toEqual([`${id(1)}.md`]);
 });
 
@@ -229,7 +229,7 @@ test('counting chooses the same mail and writes nothing', async () => {
 	expect(counted.mail).toEqual({ remove: 1, keep: { 'still referenced': 1 } });
 	process.env.SUMMON_AGENT = 'alpha';
 	try {
-		expect(store.pass('count')).rejects.toThrow('human operator only');
+		await expect(store.pass('count')).rejects.toThrow('human operator only');
 	} finally {
 		delete process.env.SUMMON_AGENT;
 	}
@@ -243,10 +243,10 @@ test('a redirected folder or an unreadable reference file stops the pass', async
 	const type = process.platform === 'win32' ? 'junction' : 'dir';
 	await symlink(outside, store.box('alpha', 'archive'), type);
 	// Its mail may answer anybody's, so no other mailbox is cleaned either.
-	expect(store.pass()).rejects.toThrow('redirected');
+	await expect(store.pass()).rejects.toThrow('redirected');
 	expect(await readFile(`${outside}/${id(1)}.md`, 'utf8')).toContain('Fixture text');
 	await mkdir(store.at('claims', 'alpha.md'), { recursive: true });
-	expect(store.pass()).rejects.toThrow('could not be checked');
+	await expect(store.pass()).rejects.toThrow('could not be checked');
 });
 
 test('a closing window stops before the next message', async () => {

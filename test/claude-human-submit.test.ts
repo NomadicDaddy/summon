@@ -82,7 +82,7 @@ test.each(['normal', 'typing', 'failure'] as const)(
 		release.resolve(undefined);
 		await hold;
 		if (behavior === 'failure') {
-			expect(input).rejects.toThrow('Unknown physical');
+			await expect(input).rejects.toThrow('Unknown physical');
 			await input.catch(() => {});
 			expect(terminalDraft(session.pty).submitting).toBeUndefined();
 		} else await input;

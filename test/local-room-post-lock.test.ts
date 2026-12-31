@@ -104,7 +104,7 @@ test('with 600 archives a post reads none of them under the lock, and looks at e
 test('an archive that is damaged while a post waits for the lock refuses that post', async () => {
 	const [first = ''] = await room(3);
 	const waiting = changedWhileWaiting(() => writeFile(first, JSON.stringify([event(2)])));
-	expect(waiting).rejects.toThrow('digest');
+	await expect(waiting).rejects.toThrow('digest');
 	await waiting.catch(() => undefined);
 	expect(JSON.parse(await fs.readFile(localRoomPath(), 'utf8'))).toHaveLength(1);
 });

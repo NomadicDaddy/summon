@@ -66,7 +66,7 @@ test('receiver attachment preserves the outstanding turn and native observer', a
 	const completed = await kiloTurn('alpha', nonce);
 	await initializeKiloTurn('alpha', nonce, 'ses_exact');
 	expect(await kiloTurn('alpha', nonce)).toEqual(completed);
-	expect(initializeKiloTurn('alpha', nonce, 'different')).rejects.toThrow('another thread');
+	await expect(initializeKiloTurn('alpha', nonce, 'different')).rejects.toThrow('another thread');
 });
 
 test('no notice before the startup turn completes, even with readiness unconfirmed', async () => {
@@ -74,7 +74,7 @@ test('no notice before the startup turn completes, even with readiness unconfirm
 	await initializeKiloTurn('alpha', 'early-launch', 'ses_early');
 	expect((await kiloTurn('alpha', 'early-launch'))?.observer).toBeNull();
 	expect(await kiloNoticeAllowed('alpha', 'early-launch')).toBe(false);
-	expect(reserveKiloNotice('alpha', 'early-launch')).rejects.toThrow('awaiting verified');
+	await expect(reserveKiloNotice('alpha', 'early-launch')).rejects.toThrow('awaiting verified');
 	await kiloStartupSubmitting('alpha', 'early-launch', 'ses_early');
 	await kiloStartupSettled('alpha', 'early-launch', 'ses_early', 'accepted');
 	expect(await kiloNoticeAllowed('alpha', 'early-launch')).toBe(false);
@@ -150,14 +150,14 @@ test('readiness alone, malformed events and corrupt persisted state never prove 
 		properties: [],
 	});
 	expect(await kiloNoticeAllowed('alpha', nonce)).toBe(false);
-	expect(initializeKiloTurn('alpha', nonce, 'different', 'connection-two')).rejects.toThrow(
+	await expect(initializeKiloTurn('alpha', nonce, 'different', 'connection-two')).rejects.toThrow(
 		'another thread',
 	);
 	await Bun.write(
 		join(fixture.records, 'runtime/alpha/native-kilo.kilo-turn'),
 		'PRIVATE_CORRUPT',
 	);
-	expect(kiloNoticeAllowed('alpha', nonce)).rejects.toThrow('Invalid Kilo turn');
+	await expect(kiloNoticeAllowed('alpha', nonce)).rejects.toThrow('Invalid Kilo turn');
 });
 
 test('an unknown current-session status withdraws older idle evidence', async () => {

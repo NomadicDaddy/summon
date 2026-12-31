@@ -98,7 +98,7 @@ test('before any draft report the box is assumed full until Claude reports it em
 	expect(await allowed()).toBe(false);
 	await event('draft', null, true);
 	expect(await allowed()).toBe(false);
-	expect(reserveClaudeNotice('alpha', nonce)).rejects.toThrow('clear draft');
+	await expect(reserveClaudeNotice('alpha', nonce)).rejects.toThrow('clear draft');
 	await event('draft', null, false);
 	expect(await allowed()).toBe(true);
 });

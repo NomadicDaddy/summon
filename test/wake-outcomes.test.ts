@@ -182,7 +182,7 @@ test('definitely unsent input retries with backoff and keeps source reading unco
 	const clock = spyOn(Date, 'now').mockImplementation(() => now);
 	let calls = 0;
 	try {
-		expect(
+		await expect(
 			send('outcome-fixture', () => {
 				calls++;
 				throw new NotificationNotSentError('draft');
@@ -366,5 +366,5 @@ test('foreign or corrupt outcome storage prevents input and never leaks its cont
 	expect(String(result)).not.toContain('PRIVATE_CORRUPT');
 	expect(calls).toBe(0);
 	process.env.SUMMON_AGENT = 'beta';
-	expect(wakeDeliveryStatus('alpha', 'outcome-fixture')).rejects.toThrow();
+	await expect(wakeDeliveryStatus('alpha', 'outcome-fixture')).rejects.toThrow();
 });

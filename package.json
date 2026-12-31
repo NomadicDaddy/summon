@@ -48,6 +48,7 @@
 		"check:release-version": "bun scripts/check-release-version.ts",
 		"seal:team": "bun scripts/prepare-team-seal.ts",
 		"prepack": "bun run build:team && bun run check:licenses",
+		"check:team-build": "bun scripts/check-team-build.ts",
 		"check:licenses": "bun scripts/generate-third-party-notices.ts --check",
 		"check:claude-mod": "bun scripts/check-claude-mod.ts",
 		"check:leak-guard": "bun ./scripts/smokestack/run-bash.ts scripts/smokestack/check-leak-guard.sh",
@@ -68,7 +69,7 @@
 	},
 	"devDependencies": {
 		"@eslint/js": "10.0.1",
-		"@types/bun": "1.4.5",
+		"@types/bun": "1.5.0",
 		"@types/mdast": "4.0.4",
 		"@types/node": "26.6.12",
 		"eslint": "10.17.0",
@@ -82,7 +83,7 @@
 	"engines": {
 		"bun": ">=1.4.5"
 	},
-	"packageManager": "bun@1.4.5",
+	"packageManager": "bun@1.5.0",
 	"dependencies": {
 		"@modelcontextprotocol/sdk": "1.32.3",
 		"@xterm/addon-fit": "0.11.0",
