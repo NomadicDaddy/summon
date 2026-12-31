@@ -1,5 +1,6 @@
 #!/bin/sh
-# commit-msg: refuses a commit unless the leak guard finished on exactly the tree being committed.
+# commit-msg: refuses a commit unless the leak guard finished on exactly the tree being committed,
+# and then refuses one whose message credits Claude as a co-author.
 #
 # Git for Windows reads a hook killed by a signal (TERM, KILL, HUP) as a pass, so a pre-commit
 # stopped mid-guard let its commit through, a staged secret included (#107007). The pre-commit hook
@@ -15,7 +16,9 @@
 # and a plain rebase run no guard, before this hook and after it. A reword in `rebase -i` runs
 # pre-commit first, so it is bound like any commit. A clean `git merge` runs pre-merge-commit, which
 # writes the same verdict, so it is bound too. A fast-forward creates no merge commit and runs
-# neither hook; it is covered only however its incoming commits were checked before.
+# neither hook; it is covered only however its incoming commits were checked before. Where git runs
+# no commit-msg, the message is not checked either, and no commit hook sees the text of a tag or a
+# pull request.
 #
 # smokestack owns this file and delivers it with `bun run shared-core:write`. Change it in
 # smokestack; every repository that takes it holds a byte-identical copy.
@@ -42,6 +45,97 @@ if [ "$found" != "leak-guard: finished on $tree" ]; then
 		echo "  The verdict found does not name this tree: the index changed after the guard read it." >&2
 	fi
 	echo "  Run the commit again so the guard can finish." >&2
+	exit 1
+fi
+
+# No commit credits Claude as a co-author (Phillip #121198, #121204; record
+# commit-message-refuses-the-claude-co-author-line). A co-author line is refused when its address is
+# at anthropic.com, or its name is Claude alone or Claude followed by a product or model name;
+# "Claude Monet" is a person and passes. Git hands this hook the message before cleaning it. A
+# comment starts with the comment mark, so it never reads as a co-author line. Reading stops at the
+# scissors line Git writes for an editor, known by the comment under it. Git sets GIT_EDITOR=: when
+# no editor is used, and then keeps what follows a scissors line typed by hand, so there only Git's
+# own words under the line stop the reading (a user's own GIT_EDITOR=: gets Git's line as well).
+# Two contrived forms pass: a scissors line and a comment typed by hand in an editor above the
+# co-author line, and a co-author line folded onto a second line.
+#
+# read_message lines prints the refused lines; read_message rest prints the message without them.
+read_message() {
+	LC_ALL=C awk -v want="$1" '
+		function is_claude(line, name) {
+			line = tolower(line)
+			if (line !~ /^[ \t]*co-authored-by[ \t]*:/) return 0
+			if (line ~ /@([a-z0-9-]+\.)*anthropic\.com([^a-z0-9.-]|$)/) return 1
+			name = line
+			sub(/^[^:]*:[ \t"\047]*/, "", name)
+			sub(/[ \t"\047\r]*(<.*)?$/, "", name)
+			if (name == "claude") return 1
+			return name ~ /^claude[ \t_.,\/(\[-]*(v?[0-9]|bot\]|(agent|ai|anthropic|assistant|cli|code|cowork|desktop|fable|haiku|instant|mythos|opus|sonnet)([^a-z\200-\377]|$))/
+		}
+		BEGIN { scissors = " ------------------------ >8 ------------------------" }
+		held != "" {
+			under = mark " " (ENVIRON["GIT_EDITOR"] == ":" ? "Do not modify or remove the line above." : "")
+			if (index($0, under) == 1) { held = ""; exit }
+			if (want == "rest") print held
+			held = ""
+		}
+		{
+			at = length($0) - length(scissors)
+			mark = substr($0, 1, at)
+			if (at > 0 && mark !~ /[ \t]/ && substr($0, at + 1) == scissors) {
+				held = $0
+				next
+			}
+			if (is_claude($0) == (want == "lines")) print
+		}
+		END { if (held != "" && want == "rest") print held }
+	' <"$message_file"
+}
+message_file="$1"
+
+# Whether Git removes the comment lines from this message, so that the saved copy goes without them
+# too. An editor's message loses them unless commit.cleanup keeps them. GIT_EDITOR=: usually means
+# that no editor was used and they stay, with two exceptions: Git's own hint in the message says
+# they are ignored (the user set GIT_EDITOR=: themselves), or the message is the one Git prepared
+# for a cherry-pick or revert, whose --continue strips it. The hint is matched in English, as Git
+# for Windows always writes it; in another language the comments stay in the saved copy.
+comments_go() {
+	if grep -q "^\([^ ]*\) \(Lines starting \)\{0,1\}with '\1' will be ignored, and an empty message aborts" "$message_file"; then
+		return 0
+	fi
+	if git rev-parse -q --verify CHERRY_PICK_HEAD >/dev/null || git rev-parse -q --verify REVERT_HEAD >/dev/null; then
+		prepared="$(git rev-parse --git-path MERGE_MSG)"
+		if [ -f "$prepared" ] && [ "$(git stripspace <"$message_file")" = "$(git stripspace <"$prepared")" ]; then
+			return 0
+		fi
+	fi
+	case "${GIT_EDITOR:-}/$(git config --get commit.cleanup || :)" in
+	:/* | */scissors | */verbatim | */whitespace) return 1 ;;
+	esac
+}
+
+claude_lines="$(read_message lines)" || { echo "x commit-msg: the commit message could not be read, so the commit was stopped." >&2; exit 1; }
+if [ -n "$claude_lines" ]; then
+	echo "x commit-msg: the message credits Claude as a co-author, so the commit was stopped:" >&2
+	printf '%s\n' "$claude_lines" | LC_ALL=C tr '\001-\011\013-\037\177' '?' | sed 's/^/    /' >&2
+	echo "  No commit here has a co-author line for Claude: that line has to go." >&2
+	# The message is saved without the line, since Git can write its own file over: a merge puts back
+	# the text from before the editor.
+	kept="$(git rev-parse --path-format=absolute --git-path commit-msg-without-claude)"
+	rest="$(read_message rest)"
+	if comments_go; then
+		printf '%s\n' "$rest" | git stripspace --strip-comments >"$kept"
+	else
+		printf '%s\n' "$rest" >"$kept"
+	fi
+	# This hook cannot see the command's files and options, and a bare git commit -F in its place
+	# would commit whatever else is staged. Only a commit another git command was making has none.
+	echo "  Your message without it is saved. If you ran git commit, run it again with the same files and" >&2
+	echo "  options (-a, --amend, --author, paths), and with this in place of the message:" >&2
+	echo "    -F \"$kept\"" >&2
+	echo "  If git merge, cherry-pick or revert was making the commit, finish it with:" >&2
+	echo "    git commit -F \"$kept\"" >&2
+	echo "  For a reword in git rebase, add --amend to that, and then run git rebase --continue." >&2
 	exit 1
 fi
 

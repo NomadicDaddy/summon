@@ -130,7 +130,7 @@ export function writeStore(root: string, entries: ReadonlyMap<string, Entry>): v
  * through.
  */
 export function cacheIgnoreRefusal(root: string): null | string {
-	let code: number;
+	let code: null | number;
 	let reason: string;
 	try {
 		const run = Bun.spawnSync(['git', '-C', root, 'check-ignore', '-q', CACHE_FILE], {

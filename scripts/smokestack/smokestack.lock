@@ -1,11 +1,11 @@
 {
-	"commit": "86ca204737f6b0d0db556ad6a93798096ee12394",
+	"commit": "5aaba100de1c36d1ce1f57c3c8b8062c6325b4d1",
 	"groups": {
 		"leak-guard-hooks": {
 			"files": {
 				"scripts/smokestack/hooks/commit-msg": {
 					"mode": "100755",
-					"sha256": "80d33658960f972aacc04bb145672349c556356561601d9b931d9a3b61444f3c"
+					"sha256": "afdead637b3e3c93f14d1e673e959bceff78d5dea0c816b49edfeccc990990dc"
 				},
 				"scripts/smokestack/hooks/hooks-outside-copy.ts": {
 					"mode": "100644",
@@ -121,7 +121,7 @@
 				},
 				"scripts/smokestack/lib/smokestack/cache-store.ts": {
 					"mode": "100644",
-					"sha256": "0141ac60de0832eee176f7b674d2440ef9ad3993ef2a4520f13a721031f0057c"
+					"sha256": "88f6f7606aeedc6ca535ac9a25f670b0af2d49bfab234dbdbed00a5e597f008d"
 				},
 				"scripts/smokestack/lib/smokestack/cache.ts": {
 					"mode": "100644",
@@ -189,7 +189,7 @@
 				},
 				"scripts/smokestack/lib/smokestack/result-file.ts": {
 					"mode": "100644",
-					"sha256": "ccf18cfc0f3d35267263fb5eb206374cfe91795ab8b3a468e7d2d1cf56d0b2dc"
+					"sha256": "08f08f0c3063cb359756217c58f3b45f05dcfb60280fd4be5a92bd0087413e71"
 				},
 				"scripts/smokestack/lib/smokestack/result-identity.ts": {
 					"mode": "100644",
@@ -205,7 +205,7 @@
 				},
 				"scripts/smokestack/lib/smokestack/result-tree.ts": {
 					"mode": "100644",
-					"sha256": "dbb713fdaf3d01675c5485b193b087163ca002f1cae53ab57609f0d0e127a248"
+					"sha256": "915ed824d5418fb1b09d7dfae03dc0c493f9c8e1cadc7a09ed40fb7f2f25394b"
 				},
 				"scripts/smokestack/lib/smokestack/skip-report.ts": {
 					"mode": "100644",
@@ -217,7 +217,7 @@
 				},
 				"scripts/smokestack/lib/smokestack/step-log.ts": {
 					"mode": "100644",
-					"sha256": "3fd20e64dd8d7ec19d8d42524b3f0cf393b7769c6297fa18eccc77aabe86d3e1"
+					"sha256": "ed2b9afd6d5903e057c1c25b66d173092ad7ab926d533b4e3c2391542efba4f5"
 				},
 				"scripts/smokestack/lib/smokestack/step-output.ts": {
 					"mode": "100644",
@@ -321,7 +321,7 @@
 				},
 				"scripts/smokestack/lib/shared-core/ignores-git.ts": {
 					"mode": "100644",
-					"sha256": "d7ae6ac892eab944092c20767716efb4b88ef8c2ce20c94157cc86102c25ad42"
+					"sha256": "0d57c1af0ed73a19bc9d1450abc184c73f9bd4b884c5ab3bb33466ef915ae2c2"
 				},
 				"scripts/smokestack/lib/shared-core/ignores.ts": {
 					"mode": "100644",
@@ -532,5 +532,5 @@
 	},
 	"owner": "smokestack",
 	"self": "summon",
-	"version": "1.6.2"
+	"version": "1.7.0"
 }

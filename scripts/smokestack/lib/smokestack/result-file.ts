@@ -268,7 +268,7 @@ const RESULT_IGNORE_LINES = [`/${RESULT_FILE}`, `/${RESULT_FILE}.*`];
 /** Why the runner will not start here, or null: the file, its lock or its temp files are not ignored. */
 export function resultIgnoreRefusal(root: string): null | string {
 	for (const name of RESULT_PATHS) {
-		let run: { exitCode: number; stderr: Buffer };
+		let run: { exitCode: null | number; stderr: Buffer };
 		try {
 			run = Bun.spawnSync(['git', '-C', root, 'check-ignore', '-q', name], {
 				stderr: 'pipe',

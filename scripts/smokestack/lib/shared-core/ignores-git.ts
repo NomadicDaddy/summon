@@ -31,7 +31,7 @@ export function gitIn(
 	root: string,
 	args: string[],
 	input?: string,
-): { code: number; err: string; out: string } {
+): { code: null | number; err: string; out: string } {
 	const env = targetEnv();
 	if (env === null) {
 		const err = 'git could not name the variables that tie it to one repository';

@@ -42,7 +42,7 @@ export interface TreeRead {
 	tree: TreeState;
 }
 
-function git(root: string, args: string[]): { code: number; out: Buffer } {
+function git(root: string, args: string[]): { code: null | number; out: Buffer } {
 	const run = Bun.spawnSync(['git', '-C', root, ...args], {
 		stderr: 'ignore',
 		stdout: 'pipe',

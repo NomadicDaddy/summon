@@ -109,7 +109,7 @@ function nearestOnDisk(dir: string): string {
  * write through. As cacheIgnoreRefusal (cache-store.ts) does.
  */
 function ignoreRefusal(root: string, path: string): null | string {
-	let code: number;
+	let code: null | number;
 	let reason: string;
 	try {
 		const run = Bun.spawnSync(['git', '-C', root, 'check-ignore', '-q', '--', path], {
