@@ -31,8 +31,8 @@ memory:
 - **Codex:** about 1.4 to 2.4 GiB for each of the two teammates, both of them working.
 - **All 13 and the Team Window:** about 21 GiB.
 - **Physical memory still available on the computer:** about 18 to 20 GiB at that time. In one look later that
-  day, 103 seconds after the Team Window was started again with Summon 1.6.0, it was about 36 GiB, again with
-  11 Claude and 2 Codex teammates running.
+  day, 103 seconds after the Team Window was started again with Summon 1.6.0, it was about 36 GiB. That
+  look counted 11 process trees with Claude in them and 2 with Codex.
 
 Other programs were running during all of this. The peak while starting, smaller teams and smaller
 computers weren't measured, and neither were Grok and Kilo.
