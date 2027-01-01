@@ -70,9 +70,10 @@ Every run uses a new fabricated team, never a real one:
     churns its profile throughout a take, so in those live folders, and nowhere else, an entry
     removed between its folder's listing and its own read is left out of the walk instead of failing
     it. That includes the guard's own link walk when the write child or a stand-in runs it,
-    which reads the roster only after proving the store is `storageRoot()`. Anywhere else a vanishing
-    entry still fails, and a walk given no roster at all forgives nothing; an empty roster still
-    makes the window's folder live.
+    which reads the roster only after proving the store is `storageRoot()`. When an entry
+    vanishes anywhere else, such as another session's lock file, nothing is left out: the whole walk
+    starts over, at most five times, and then fails. A walk given no roster at all fails at once; an
+    empty roster still makes the window's folder live.
 
 - When the take ends, and also after a failed step, the player reads the store back before the temp
   folder goes. The fixture Room events must be unchanged, byte for byte. Every later event must

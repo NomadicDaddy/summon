@@ -1,7 +1,8 @@
 // guardStore's own link walk on a store with live seats (Roger #92524): store-write and the stand-in
 // run it before their snapshots, so a seat's lock file can vanish there too. Through the normal
 // entry point, on a run root the player makes: with liveSeats the roster's runtime folders forgive
-// it; without, and outside them, it still stops the guard. fs is stopped at the real call.
+// it, and outside them the walk starts over (Phillip #130263); without, it still stops the guard. fs
+// is stopped at the real call.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import * as fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -94,14 +95,28 @@ test(
 );
 
 test(
-	'without liveSeats, or outside a seat folder, a vanishing entry still stops the guard',
+	'without liveSeats a vanishing entry still stops the guard',
 	async () => {
 		const { run, seatLock, roomLock } = await liveRun();
 		vanishOnRead(seatLock);
 		expect(await guardError(run, false)).toContain('ENOENT');
 		mock.restore();
 		vanishOnRead(roomLock);
-		expect(await guardError(run, true)).toContain('ENOENT');
+		expect(await guardError(run, false)).toContain('ENOENT');
+	},
+	SLOW,
+);
+
+test(
+	'with liveSeats the guard looks again after a lock outside the seat folders vanished',
+	async () => {
+		const { run, roomLock } = await liveRun();
+		vanishOnRead(roomLock);
+		expect(await guardError(run, true)).toBe('resolved');
+		mock.restore();
+		// Looking again doesn't make up for a file the store needs.
+		vanishOnRead(join(run.store, 'room', 'events.json'));
+		expect(await guardError(run, true)).toContain('the store has no');
 	},
 	SLOW,
 );

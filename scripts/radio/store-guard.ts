@@ -35,10 +35,14 @@ async function info(path: string) {
 	return lstat(path).catch(() => undefined);
 }
 
+function isGone(error: unknown): boolean {
+	return error instanceof Error && 'code' in error && error.code === 'ENOENT';
+}
+
 /** The read's result, or undefined when its path no longer exists; any other error is thrown. */
 async function unlessGone<T>(read: Promise<T>): Promise<T | undefined> {
 	return read.catch((error: unknown) => {
-		if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined;
+		if (isGone(error)) return undefined;
 		throw error;
 	});
 }
@@ -62,6 +66,9 @@ function inLiveFolder(path: string, roster: readonly string[] | undefined): bool
 	return liveFolders(roster).some((folder) => `${path}${sep}`.startsWith(`${folder}${sep}`));
 }
 
+/** How often a walk of a live store starts over (Phillip's Yes #130263). */
+const WALK_RESTARTS = 5;
+
 /**
  * Every entry under the store, relative and sorted: a folder ends in the separator, and a file
  * carries its size and modification time, so a changed file shows. Any link or junction at any
@@ -69,9 +76,25 @@ function inLiveFolder(path: string, roster: readonly string[] | undefined): bool
  * between its folder's listing and its own read is left out, and a folder removed before its own
  * listing reads as empty: seats drop lock files and Chromium churns its profile throughout a take,
  * and changes there are already exempt. Anywhere else, and in the default walk with no roster,
- * every error is thrown (Roger #92518, #92608).
+ * nothing is left out, and every error ends that walk (Roger #92518, #92608).
+ *
+ * Any session of a live store also makes short-lived lock files beside the files it changes, the
+ * store's own folder included, and one that was gone before its read ended a stand-in at its start
+ * (take of 2027-01-01). So with a roster the whole walk starts over when an entry is gone, at most
+ * `WALK_RESTARTS` times, and then throws. No entry is passed over: what it returns is always one
+ * complete walk.
  */
 export async function walkStore(store: string, seats?: readonly string[]): Promise<string[]> {
+	for (let restarts = seats ? WALK_RESTARTS : 0; ; restarts--) {
+		try {
+			return await walkOnce(store, seats);
+		} catch (error: unknown) {
+			if (restarts === 0 || !isGone(error)) throw error;
+		}
+	}
+}
+
+async function walkOnce(store: string, seats?: readonly string[]): Promise<string[]> {
 	const paths: string[] = [];
 	async function walk(folder: string): Promise<void> {
 		const names = inLiveFolder(relative(store, folder), seats)
