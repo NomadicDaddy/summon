@@ -124,7 +124,6 @@ export async function removeAgent(name: string, archive = false): Promise<void> 
 		[icon, `${slug}.png`],
 		[claims, 'claims.md'],
 		[claimsReport, 'claims.report.json'],
-		[mailbox, 'mailbox'],
 	] as const;
 	let takeAway: (path: string, archived: string) => Promise<void> = (path) =>
 		rm(path, { recursive: true, force: true, maxRetries: 3 });
@@ -144,6 +143,7 @@ export async function removeAgent(name: string, archive = false): Promise<void> 
 					await archiveBeforeRemoval(slug, destination, [
 						[record, `${slug}.json`],
 						...files,
+						[mailbox, 'mailbox'],
 					]);
 					takeAway = (path, archived) =>
 						moveOntoArchive(path, resolve(destination, archived));
@@ -169,7 +169,7 @@ export async function removeAgent(name: string, archive = false): Promise<void> 
 							await rm(target, { recursive: true, force: true, maxRetries: 3 });
 						}
 						await withDeliveryLock(slug, async () => {
-							// Mail that arrived since the mailbox was taken above.
+							// Together and last, so that no mail can arrive in between.
 							await takeAway(mailbox, 'mailbox');
 							await rm(record);
 						});

@@ -160,6 +160,11 @@ async function withTeam(
 	}
 }
 
+/** How many are at alpha's delivery lock: the test, which holds it, and everyone after. */
+async function waiting(records: string): Promise<number> {
+	return (await readdir(records)).filter((file) => /delivery-lock\..*pending$/.test(file)).length;
+}
+
 async function until(reached: () => Promise<boolean>): Promise<void> {
 	while (!(await reached())) await Bun.sleep(5);
 }
@@ -200,13 +205,7 @@ test.each([
 			let sending = Promise.resolve('not started');
 			await withDeliveryLock('alpha', async () => {
 				sending = sendMessage('beta', 'alpha', 'Too late', options).catch(String);
-				// Two wait at the lock: this test, which holds it, and the sender.
-				await until(
-					async () =>
-						(await readdir(records)).filter((file) =>
-							/delivery-lock\..*pending$/.test(file),
-						).length === 2,
-				);
+				await until(async () => (await waiting(records)) === 2);
 				const text = await readFile(record, 'utf8');
 				await rm(record);
 				if (recipient === 'somebody else')
@@ -246,15 +245,15 @@ test('a failed copy waits for the others before the unfinished archive goes', as
 test.each(['left-behind.md', 'left-behind.tmp'])(
 	'a file whose sender stopped right after writing it goes into the archive: %s',
 	(left) =>
-		withTeam(async ({ inbox, live, archived }) => {
+		withTeam(async ({ records, inbox, live, archived }) => {
 			await sendMessage('beta', 'alpha', 'Before');
 			let removing = Promise.resolve();
 			await withDeliveryLock('alpha', async () => {
 				removing = removeAgent('alpha', true);
-				// The mailbox has been taken once, and the removal waits for this delivery.
-				await until(
-					async () => (await live()).length === 0 && (await archived()).length === 1,
-				);
+				// The copy is made, and the removal waits for this delivery before it takes the mailbox.
+				await until(async () => (await waiting(records)) === 2);
+				expect(await live()).toHaveLength(1);
+				expect(await archived()).toHaveLength(1);
 				await mkdir(inbox, { recursive: true });
 				await writeFile(join(inbox, left), 'Written, and then the sender stopped');
 			});
