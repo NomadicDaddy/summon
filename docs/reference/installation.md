@@ -3,33 +3,36 @@
 ### Hardware
 
 Each teammate is a provider CLI of its own, with a Summon process beside it, so memory is the first
-thing to plan for. These are starting points for a Windows 11 machine. They are estimates,
-not tested minimums:
+thing to plan for. These are starting points for a Windows 11 machine. They are provisional
+estimates, not tested minimums:
 
-| Teammates running at once                                       | Memory | Processor        |
-| --------------------------------------------------------------- | ------ | ---------------- |
-| 1 or 2, for conversation and light edits                        | 16 GB  | 4 modern cores   |
-| 3 to 6, for ordinary coding with a test run now and then        | 32 GB  | 8 cores          |
-| 8 to 15, or several builds, browser tests or containers at once | 64 GB  | 12 cores or more |
+| Teammates running at once                                 | Memory | Processor        |
+| --------------------------------------------------------- | ------ | ---------------- |
+| 1 or 2, for conversation and light edits                  | 16 GB  | 4 modern cores   |
+| 3 to 6, for ordinary coding with a test run now and then  | 32 GB  | 8 cores          |
+| 7 to 15, for ordinary coding with a test run now and then | 64 GB  | 12 cores or more |
 
-Use an SSD. The models run at the provider, so those teammates need no graphics card. A model that
-you run on your own computer, such as with LM Studio, needs memory and perhaps a graphics card of
-its own.
+Several builds, browser tests or containers at once call for the last row with a smaller team, too.
+Use an SSD. Models that run at the provider need no graphics card in your computer. A model that runs on
+your own computer needs memory, and any graphics card or video memory that the model and its
+software require.
 
-To plan, count about 2 GB for each teammate and 1.5 GB for the Team Window. Add what your builds, tests and
-containers need; they can take more than the teammates do. Stop teammates you aren't using, and
-run only a few heavy jobs at a time.
+To plan, count about 2 GiB for each teammate and 1.5 GiB for the Team Window, and leave room for your
+builds, tests and containers, which can take more than the teammates do. Run only a few heavy jobs
+at a time, and stop teammates once they are [ready to rest](rest.md).
 
-The estimates come from one Windows 11 computer with 64 GB of memory, in everyday use on January 1, 2027,
-with 11 Claude and 2 Codex teammates:
+The estimates come from one Windows 11 computer with 64 GB of memory and 24 processor cores, in everyday
+use on January 1, 2027, with 11 Claude and 2 Codex teammates. The first three figures are private
+commit, which is memory that Windows has set aside for the programs, whether or not it is in physical
+memory:
 
-- A Claude teammate that wasn't running other programs had reserved about 1.0 to 1.3 GiB. Two that were
-  running tools had reserved about 1.9 and 4.2 GiB.
-- The two Codex teammates were both working and had reserved about 1.4 to 2.4 GiB each.
-- All 13 and the Team Window together had reserved about 21 GiB. About 18 to 20 GiB of the
-  computer's memory was still available.
-- In one look 103 seconds after the Team Window was started again with Summon 1.6.0, with the same 13 running,
-  about 36 GiB was available.
+- **Claude:** about 1.0 to 1.3 GiB for a teammate that wasn't running other programs. Two that were
+  running tools had about 1.9 and 4.2 GiB.
+- **Codex:** about 1.4 to 2.4 GiB for each of the two teammates, both of them working.
+- **All 13 and the Team Window:** about 21 GiB.
+- **Physical memory still available on the computer:** about 18 to 20 GiB at that time, and about 36 GiB
+  in one look later that day, 103 seconds after the Team Window was started again with Summon 1.6.0 and
+  the same 13 teammates.
 
 Other programs were running during all of this. The peak while starting, smaller teams and smaller
 computers weren't measured, and neither were Grok and Kilo.

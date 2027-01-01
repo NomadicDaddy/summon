@@ -13,8 +13,9 @@ On Windows x64, install the
 [Microsoft Visual C++ v14 Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe)
 before running Setup or `bun install`. Setup does not check for this runtime.
 
-As a starting point, plan 16 GB of memory for one or two teammates at once, 32 GB for up to six and
-64 GB for up to 15. These are estimates; see [hardware](docs/reference/installation.md#hardware).
+As a starting point for ordinary coding, plan 16 GB of memory for 1 or 2 teammates at once, 32 GB for
+3 to 6 and 64 GB for 7 to 15, and more room for heavy builds and tests. These are provisional estimates;
+see [hardware](docs/reference/installation.md#hardware).
 
 From a source checkout:
 
