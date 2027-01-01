@@ -4,6 +4,11 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ## [Unreleased]
 
+### Added
+
+- `summon --new-conversation <name>` has a stopped teammate begin a new conversation at its next start. Its
+  registration, notes and mail stay, and so do the old conversations in the provider's own files.
+
 ### Changed
 
 - The release check refuses a version lower than the one before it, or lower than any version with a
@@ -13,6 +18,12 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   which receipt is missing, and what to do. It also says "Notice handed to the provider, not confirmed as
   read" instead of "Provider submission recorded, awaiting read confirmation". For every provider, an alarm
   that is settled just before it goes out is no longer sent; until now that was so for Claude and Codex only.
+
+### Fixed
+
+- Archiving a teammate moves its notes, icon, mailbox and claims into the archive instead of copying and then
+  deleting them. Before, a power cut right after it could leave empty files in the archive, and a message
+  that arrived in between was deleted unread. If a step fails, everything goes back.
 
 ## [1.5.0] - 2026-12-31
 

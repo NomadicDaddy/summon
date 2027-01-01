@@ -31,6 +31,7 @@ import { attentionCommand } from './mail-attention.ts';
 import { operatorOnly } from './mail-identity.ts';
 import { bindSession } from './mail-session-hook.ts';
 import { mailCommand } from './mailbox-commands.ts';
+import { newConversation } from './new-conversation.ts';
 import { notesCommand } from './notes-command.ts';
 import { preparePm } from './pm-command.ts';
 import { registrationCommand, routedTextEdit } from './registration-text.ts';
@@ -211,6 +212,12 @@ async function main(args: string[]): Promise<void> {
 	if (args[0] === '--remove') {
 		if (args.length !== 2 || !args[1]) throw new Error('Usage: summon --remove <name>');
 		await removeAgent(args[1]);
+		return;
+	}
+	if (args[0] === '--new-conversation') {
+		if (args.length !== 2 || !args[1])
+			throw new Error('Usage: summon --new-conversation <name>');
+		await newConversation(args[1]);
 		return;
 	}
 	if (args[0]?.toLowerCase() === 'clone') {

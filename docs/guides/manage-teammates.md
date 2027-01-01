@@ -66,11 +66,29 @@ supplies them. Estimates are labeled; unavailable is not zero or unlimited. Clau
 telemetry is not connected, and Kilo usage is unavailable. Use each provider's own displays.
 CLI setup checks versions separately from sign-in and model access.
 
+## Begin a new conversation
+
+A start resumes the teammate's latest conversation. To have a stopped teammate begin a new one, run this
+in your own terminal:
+
+```sh
+summon --new-conversation carl
+```
+
+Its registration, notes, mail and schedules stay; only the list of saved conversations is emptied, and
+the next start begins a new one. Write down first what the teammate should still know, for example in its
+notes: the new conversation knows only those and its mail. The old conversations stay in the provider's own
+files, and their IDs are kept in `audit/cleared-sessions.jsonl` in the team's store.
+That file gets one line before the registration changes and one after. If there's only a `clearing` line,
+the command was cut off: the IDs are safe, and `sessions` in the registration shows whether they were cleared. The command refuses a
+running teammate and the project manager, and a teammate can't run it.
+
 ## Archive or remove a teammate
 
 Maintenance requires the stopped state and typing the name. Archive is the default: it retains
 the registration, notes, icon and own mailbox under that team's `archives/`, leaving scratch
-folders in place. Restoration is manual. Permanent removal also removes its scratch folders.
+folders in place. Everything but the registration is moved there as it is, so no message that arrives meanwhile is lost; if
+that fails, it all goes back and the error names the file. Restoration is manual. Permanent removal also removes its scratch folders.
 Provider conversations, project files and messages already sent to other teammates remain.
 
 If removal partly fails, retain the reported paths and error; do not assume nothing changed.
