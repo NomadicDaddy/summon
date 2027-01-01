@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { removeHeadDownDelegate } from './head-down-access.ts';
 import { locked, missing } from './mail-files.ts';
 import { operatorOnly } from './mail-identity.ts';
+import { withDeliveryLock } from './mailbox.ts';
 import { removeRegistrationTextDelegate } from './registration-text-access.ts';
 import { archiveBeforeRemoval, moveOntoArchive } from './removal-archive.ts';
 import { removeScheduleOwner } from './schedules.ts';
@@ -167,7 +168,11 @@ export async function removeAgent(name: string, archive = false): Promise<void> 
 							const target = await checkedPath(root, 'runtime', slug, entry);
 							await rm(target, { recursive: true, force: true, maxRetries: 3 });
 						}
-						await rm(record);
+						await withDeliveryLock(slug, async () => {
+							// Mail that arrived since the mailbox was taken above.
+							await takeAway(mailbox, 'mailbox');
+							await rm(record);
+						});
 					}),
 				);
 			}),
@@ -179,13 +184,6 @@ export async function removeAgent(name: string, archive = false): Promise<void> 
 		// Deliberately not gated on the coverer's own session lock: a dangling coverer name is worse
 		// than editing a record while its session runs, and records are read fresh at each launch.
 		await clearCoverReferences(slug, removedName);
-		// Mail that was accepted while the registration still stood. From now on a sender is refused.
-		await takeAway(mailbox, 'mailbox').catch((error: unknown) => {
-			throw new Error(
-				`${name} is removed, but mail that arrived meanwhile is still in ${mailbox}: ${error instanceof Error ? error.message : String(error)}`,
-				{ cause: error },
-			);
-		});
 	} finally {
 		await lock.release();
 	}

@@ -386,9 +386,10 @@ They check the session lock and redirected paths, retain the registration until 
 pause that owner's schedules while retaining run history, and clear cover/delegation references.
 Archiving copies everything first, compares each copy with its original, waits until the disk has it, and
 writes `archive.json` last: that file says the archive is complete. Then each original is moved over its copy,
-never deleted, so a late change comes along. Mail accepted until the registration goes ends up in the archive;
-after that its sender gets an error. What a drive still holds in its own cache at a power cut is outside that
-promise.
+never deleted, so a late change comes along. Delivery and removal take turns through
+`<name>.json.delivery-lock`, so mail accepted until the registration goes ends up in the archive; after
+that its sender gets an error, also when somebody new has the same name by then. What a drive still holds in
+its own cache at a power cut is outside that promise.
 An archive saves selected durable artifacts before removal; it is not a complete backup of every
 room, Board, Diary or provider conversation. The audit does not invoke either operation.
 

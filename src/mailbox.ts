@@ -22,7 +22,7 @@ import { markSentPublished, prepareSentStatus } from './mail-sent-status.ts';
 import { readOperatorAway } from './operator-away.ts';
 import { startupOperatorDisplay } from './operator-identity.ts';
 import { findRetiredMail } from './retired-mail.ts';
-import { loadAgent, slugFor, storageRoot } from './store.ts';
+import { type AgentRecord, loadAgent, recordPath, slugFor, storageRoot } from './store.ts';
 import { parseSystemMail } from './system-mail.ts';
 
 export function mailboxPath(name: string): string {
@@ -45,10 +45,24 @@ export async function pendingMessages(
 	}
 }
 
+async function requireRecord(slug: string): Promise<AgentRecord> {
+	const record = await loadAgent(slug);
+	if (!record) throw new Error(`No stored agent named ${slug}.`);
+	return record;
+}
+
 async function requireAgent(name: string): Promise<string> {
 	const slug = slugFor(name);
-	if (!(await loadAgent(slug))) throw new Error(`No stored agent named ${slug}.`);
+	await requireRecord(slug);
 	return slug;
+}
+
+/**
+ * Delivery and removal take turns: a message appears only while its recipient is registered, and
+ * the removal takes the last ones and the registration away together. Nothing else is locked inside.
+ */
+export function withDeliveryLock<T>(recipient: string, operation: () => Promise<T>): Promise<T> {
+	return locked(`${recordPath(recipient)}.delivery-lock`, operation);
 }
 
 export interface MessageOptions {
@@ -125,7 +139,8 @@ async function deliverMessage(
 	options: MessageOptions,
 ): Promise<string> {
 	const sender = await requireAgent(from);
-	const recipient = await requireAgent(to);
+	const recipient = slugFor(to);
+	const { createdAt } = await requireRecord(recipient);
 	if (!text.trim()) throw new Error('A message must not be empty.');
 	if (options.system && (sender !== recipient || options.kind || options.replyTo))
 		throw new Error('Generated notices must be self-mail without a request or reply kind.');
@@ -158,7 +173,14 @@ async function deliverMessage(
 			try {
 				await withActiveSeatWrite(async () => {
 					await assertCommunicationsOpen();
-					await link(temporary, join(inbox, `${id}.md`));
+					await withDeliveryLock(recipient, async () => {
+						// A later teammate of the same name is somebody else.
+						if ((await loadAgent(recipient))?.createdAt !== createdAt)
+							throw new Error(
+								`${recipient} was removed meanwhile. The message was not delivered.`,
+							);
+						await link(temporary, join(inbox, `${id}.md`));
+					});
 				});
 			} catch (error: unknown) {
 				if (!(explicit && errorCode(error) === 'EEXIST')) throw error;
@@ -177,15 +199,6 @@ async function deliverMessage(
 	const published = explicit
 		? await locked(join(root, 'acks', `${id}.lock`), publish)
 		: await publish();
-	// A removal takes the mailbox once more after the registration is gone, so mail that finds the
-	// registration here is kept, and any other is refused.
-	if (!(await loadAgent(recipient))) {
-		await unlink(join(inbox, `${id}.md`)).catch((error: unknown) => {
-			// Gone already: the removal took it along.
-			if (!missing(error)) throw error;
-		});
-		throw new Error(`${recipient} was removed meanwhile. The message was not delivered.`);
-	}
 	if (tracksRead)
 		await markSentPublished(sender, id).catch(() => {
 			console.error('Sender read status could not be finalized; mail remains delivered.');
