@@ -41,7 +41,12 @@ test('only the operator can register, clone, or remove teammates', async () => {
 		return { code: await child.exited, error: await new Response(child.stderr).text() };
 	};
 	for (const agent of ['engineer', 'pm']) {
-		for (const args of [['new-person'], ['clone', 'source', 'copy'], ['--remove', 'source']]) {
+		for (const args of [
+			['new-person'],
+			['clone', 'source', 'copy'],
+			['--remove', 'source'],
+			['--new-conversation', 'source'],
+		]) {
 			const result = await invoke(args, agent);
 			expect(result.code).not.toBe(0);
 			expect(result.error).toContain('human operator only');

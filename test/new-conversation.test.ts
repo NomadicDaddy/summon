@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { newConversation } from '../src/new-conversation.ts';
 import { acquireSessionLock } from '../src/session-lock.ts';
@@ -56,7 +56,11 @@ test('a teammate without a saved conversation is left as it is', async () => {
 	expect(result.code).toBe(0);
 	expect(result.stdout).toContain('no saved conversation');
 	expect(await readFile(record(), 'utf8')).toBe(before);
-	expect(await steps()).toHaveLength(2);
+	expect((await steps()).map(({ step }) => step)).toEqual([
+		'clearing',
+		'cleared',
+		'nothing to clear',
+	]);
 });
 
 test('a wrong name, a named session and the PM are refused', async () => {
@@ -114,6 +118,18 @@ test('an edit that is being saved at the same moment is kept', async () => {
 		sessions: [],
 	});
 });
+test('a history line that was cut off does not spoil the next one', async () => {
+	await fixture.seed('claude');
+	await mkdir(dirname(history()), { recursive: true });
+	await writeFile(history(), '{"id":"cut o');
+	expect((await fixture.invoke(['--new-conversation', 'member'])).code).toBe(0);
+	const [, ...lines] = (await readFile(history(), 'utf8')).trim().split('\n');
+	expect(lines.map((line) => (JSON.parse(line) as { step: string }).step)).toEqual([
+		'clearing',
+		'cleared',
+	]);
+});
+
 test('a history that cannot be written stops the reset before the registration changes', async () => {
 	await fixture.seed('claude');
 	const before = await readFile(record(), 'utf8');
