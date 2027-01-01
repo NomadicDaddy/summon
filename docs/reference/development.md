@@ -27,10 +27,8 @@ version-bearing first-parent main commit. Runtime, UI, bundled startup instructi
 changes need a changed semantic version and newly updated, categorized, dated release notes.
 The version change must accompany or follow the behavior it covers; an earlier change in the same
 integration cannot cover later behavior. A later documentation-only commit may repair the
-current version's release notes. Numeric ordering is temporarily unenforced by operator decision
-#29235 for the normalization to public 1.0.0. A lower documented version currently
-establishes a new baseline too. Restoring numeric downgrade protection is tracked separately for
-after this normalization; until then, source review must check version ordering explicitly.
+current version's release notes. A version lower than the one before it refuses, and a release
+candidate also refuses below any version that has a release tag.
 Missing history, stale ancestry or malformed identities refuse rather than guess a baseline.
 The release check needs complete Git history and a main baseline. Full `smoke:qc` is a
 pre-release quality gate; it does not validate the release version or changelog. A source
@@ -39,8 +37,7 @@ The offline updater can rebuild a clean historical commit reachable from main wi
 main backwards. That rebuild checks the historical commit against its own version-bearing
 baseline and reports the historical rebuild reason. Dirty historical checkouts and unversioned
 historical runtime changes still refuse. Unpublished candidates retain the normal integration checks.
-Installed-source comparisons use the same temporary numeric-ordering policy when sealing a new
-candidate.
+Installed-source comparisons refuse a lower version in the same way when sealing a new candidate.
 
 Test and documentation changes may retain the version, including root `PRIVACY.md`,
 `SECURITY.md` and `SUPPORT.md` prose. Formatting-only changes qualify when

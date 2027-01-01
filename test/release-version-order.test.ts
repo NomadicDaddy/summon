@@ -65,11 +65,47 @@ test('build metadata after late runtime cannot replace a semantic version change
 	await rejects(checkReleaseVersion(f.root, f.base, f.commit()), /without a version bump/u);
 });
 
-test('a documented lower version covers earlier runtime while numeric ordering is removed', async () => {
+test('a version lower than the one before it refuses, also with its own notes', async () => {
 	const f = await fixture();
-	await earlyBump(f);
-	await f.version('0.1.9');
-	expect((await checkReleaseVersion(f.root, f.base, f.commit())).version).toBe('0.1.9');
+	await f.version('0.0.9');
+	const lower = /0\.0\.9 is lower than 0\.1\.0/u;
+	await rejects(checkWorkingReleaseVersion(f.root), lower);
+	const candidate = f.commit();
+	await rejects(checkReleaseVersion(f.root, f.base, candidate), lower);
+	const installed = JSON.stringify({ version: '0.1.0', revision: f.base });
+	await rejects(checkInstalledRelease(f.root, candidate, installed), lower);
+	await rejects(checkReleaseCandidateVersion(f.root, f.base, candidate), lower);
+});
+
+test('a prerelease comes before its own release and not after it', async () => {
+	const f = await fixture();
+	await f.version('0.2.0-rc.1');
+	const first = f.commit();
+	expect((await checkReleaseVersion(f.root, f.base, first)).version).toBe('0.2.0-rc.1');
+	await f.version('0.2.0');
+	const final = f.commit();
+	expect((await checkReleaseVersion(f.root, first, final)).version).toBe('0.2.0');
+	await f.version('0.2.0-rc.2');
+	await rejects(checkReleaseVersion(f.root, final, f.commit()), /is lower than 0\.2\.0/u);
+});
+
+test('a small bump after a lower version still refuses below a release tag', async () => {
+	const f = await fixture();
+	f.git('tag', 'v0.1.0');
+	// Neither is a version, so neither counts as a release.
+	f.git('tag', 'vnext');
+	f.git('tag', 'v1.9.0_backup');
+	await f.version('0.0.8');
+	f.commit();
+	await f.version('0.0.9');
+	const candidate = f.commit();
+	await rejects(
+		checkReleaseCandidateVersion(f.root, candidate, candidate),
+		/0\.0\.9 is lower than 0\.1\.0, which has a release tag/u,
+	);
+	await f.version('0.1.1');
+	const next = f.commit();
+	expect((await checkReleaseCandidateVersion(f.root, next, next)).version).toBe('0.1.1');
 });
 
 test('the release CLI rejects an early bump and accepts the final clean candidate', async () => {

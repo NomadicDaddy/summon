@@ -20,18 +20,21 @@ export interface ReleaseVersionResult {
 	paths: string[];
 }
 
+export function isSemanticVersion(value: string): boolean {
+	const number = '(?:0|[1-9]\\d*)';
+	const identifier = '(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)';
+	return new RegExp(
+		`^${number}\\.${number}\\.${number}(?:-${identifier}(?:\\.${identifier})*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$`,
+	).test(value);
+}
+
 export function sourceVersion(text: string): string {
 	const manifest: unknown = JSON.parse(text);
 	const value =
 		manifest && typeof manifest === 'object' && 'version' in manifest
 			? manifest.version
 			: undefined;
-	const number = '(?:0|[1-9]\\d*)';
-	const identifier = '(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)';
-	const semantic = new RegExp(
-		`^${number}\\.${number}\\.${number}(?:-${identifier}(?:\\.${identifier})*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$`,
-	);
-	if (typeof value !== 'string' || !semantic.test(value))
+	if (typeof value !== 'string' || !isSemanticVersion(value))
 		throw new Error('A valid semantic package version is required.');
 	return value;
 }
@@ -223,9 +226,11 @@ async function verify(
 			.filter(Boolean))
 			paths.add(path);
 	}
-	// Operator #29235: suspend numeric ordering for the public 1.0.0 normalization.
+	const order = Bun.semver.order(version, previousVersion);
+	if (order < 0)
+		throw new Error(`Version ${version} is lower than ${previousVersion}, the one before it.`);
 	let reason = 'version changed with dated release notes';
-	if (Bun.semver.order(version, previousVersion) !== 0) {
+	if (order !== 0) {
 		const release = section(changelog, version);
 		const prior = historicalReleaseNotes(root, base);
 		if (prior.includes(release))

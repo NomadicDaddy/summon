@@ -1,7 +1,7 @@
 import { afterEach, expect, setDefaultTimeout, test } from 'bun:test';
 import { rejects } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { releaseGit } from '../src/release-version-git.ts';
@@ -220,26 +220,6 @@ test('the pull-request checkout establishes main before checking a detached cand
 	await rejects(checkWorkingReleaseVersion(f.root));
 	f.git('branch', 'main', 'origin/main');
 	expect((await checkWorkingReleaseVersion(f.root)).reason).toBe('test/documentation-only');
-});
-
-test('a documented lower version establishes the working and installed baseline', async () => {
-	const f = await fixture();
-	await f.version('1.0.2');
-	const internal = f.commit();
-	f.git('update-ref', 'refs/heads/main', internal, f.base);
-	await f.version('1.0.0');
-	expect((await checkWorkingReleaseVersion(f.root)).version).toBe('1.0.0');
-	const normalized = f.commit();
-	expect((await checkReleaseVersion(f.root, internal, normalized)).version).toBe('1.0.0');
-	f.git('config', 'core.hooksPath', resolve(import.meta.dir, '../.githooks'));
-	f.git('update-ref', 'refs/heads/main', normalized, internal);
-	expect((await checkWorkingReleaseVersion(f.root)).baseline).toBe(normalized);
-	const installed = JSON.stringify({ version: '1.0.2', revision: internal });
-	expect((await checkInstalledRelease(f.root, normalized, installed)).version).toBe('1.0.0');
-	await f.write('README.md', 'Public release documentation.\n');
-	expect((await checkWorkingReleaseVersion(f.root)).reason).toBe('test/documentation-only');
-	await f.write('src/app.ts', 'export const value=2;\n');
-	await rejects(checkWorkingReleaseVersion(f.root), /without a version bump/u);
 });
 
 test('installed same-version runtime changes refuse, while a test-only revision can qualify', async () => {

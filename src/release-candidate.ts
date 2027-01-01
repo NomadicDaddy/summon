@@ -4,7 +4,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 
 import { historicalReleaseNotes } from './release-changelog.ts';
 import { releaseGit } from './release-version-git.ts';
-import { checkReleaseVersion, versionBaseline } from './release-version.ts';
+import { checkReleaseVersion, isSemanticVersion, versionBaseline } from './release-version.ts';
 
 function checkReleaseNoteMentions(notes: string): void {
 	const pending: Nodes[] = [fromMarkdown(notes)];
@@ -38,6 +38,17 @@ function checkReleaseNoteMentions(notes: string): void {
 	}
 }
 
+/** A lower version can hide behind a later small bump, so the published tags are asked as well. */
+function checkPublishedVersions(root: string, version: string): void {
+	const published = releaseGit(root, ['tag', '--list', 'v*'])
+		.split('\n')
+		.map((tag) => tag.trim().slice(1))
+		.filter(isSemanticVersion);
+	const higher = published.find((tag) => Bun.semver.order(version, tag) < 0);
+	if (higher !== undefined)
+		throw new Error(`Version ${version} is lower than ${higher}, which has a release tag.`);
+}
+
 /** Compare an integrated main candidate with the commit before its latest version advance. */
 export async function checkReleaseCandidateVersion(root: string, main: string, candidate: string) {
 	let base = main;
@@ -50,6 +61,7 @@ export async function checkReleaseCandidateVersion(root: string, main: string, c
 		base = parent ?? candidate;
 	}
 	const result = await checkReleaseVersion(root, base, candidate);
+	checkPublishedVersions(root, result.version);
 	checkReleaseNoteMentions(historicalReleaseNotes(root, result.candidate));
 	return result;
 }

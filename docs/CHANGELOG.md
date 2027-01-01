@@ -4,6 +4,11 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ## [Unreleased]
 
+### Changed
+
+- The release check refuses a version lower than the one before it, or lower than any version with a
+  release tag. The check had been off since public 1.0.0.
+
 ## [1.5.0] - 2026-12-31
 
 ### Added
