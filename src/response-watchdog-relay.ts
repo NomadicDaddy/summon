@@ -104,7 +104,7 @@ async function codexRoomAlert(
 	return { text: base.replace(ordinaryDiagnosis, diagnosis) };
 }
 
-/** The notice has arrived when its batch is open: then it isn't a deaf session, but a missing receipt. */
+/** A teammate that has fetched the work isn't deaf: then only a receipt is missing. */
 async function openBatchAlert(name: string, current: CurrentEpisode, base: string) {
 	const oldest = oldestExpectation(current);
 	const target = current.targets[oldest.id];

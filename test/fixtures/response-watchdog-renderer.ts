@@ -100,7 +100,7 @@ assert(
 	details.hasAttribute('open') && document.activeElement === dismiss,
 	'Update lost disclosure or keyboard focus',
 );
-assert(details.textContent.includes('Notice perhaps delivered'), 'Uncertainty missing');
+assert(details.textContent.includes('Notice may have been handed'), 'Uncertainty missing');
 assert(details.textContent.includes('bounds 42 to 42'), 'Source bounds missing');
 assert(details.textContent.includes('11 min'), 'Elapsed age missing');
 assert(details.textContent.includes('Current launch: launch'), 'Launch identity missing');

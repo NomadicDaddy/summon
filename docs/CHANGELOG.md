@@ -8,10 +8,11 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 - The release check refuses a version lower than the one before it, or lower than any version with a
   release tag. The check had been off since public 1.0.0.
-- The alarm about unread posts and mail tells a silent teammate from one who has only forgotten a receipt.
-  When the teammate has opened the batch with that work, the alarm says when, which page's receipt is
-  missing, and what to do. It also says "Notice delivered, not confirmed as read" instead of "Provider
-  submission recorded, awaiting read confirmation".
+- The alarm about unread posts and mail tells a silent teammate from one who has only left out a receipt. When
+  the teammate has fetched that work with `summon --checkpoint`, the alarm says when, on which page it is,
+  which receipt is missing, and what to do. It also says "Notice handed to the provider, not confirmed as
+  read" instead of "Provider submission recorded, awaiting read confirmation". For every provider, an alarm
+  that is settled just before it goes out is no longer sent; until now that was so for Claude and Codex only.
 
 ## [1.5.0] - 2026-12-31
 

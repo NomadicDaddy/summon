@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { readdir, readFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import type { WakeTarget } from '../src/wake-part.ts';
+
 import { initializeActivity } from '../src/agent-activity.ts';
 import {
 	claudeInputSubmitted,
@@ -11,6 +13,7 @@ import {
 import { atomicWrite } from '../src/mail-files.ts';
 import { readOwnChunk } from '../src/mail-read.ts';
 import { sendMessage } from '../src/mailbox.ts';
+import { openCheckpointWith } from '../src/open-checkpoint.ts';
 import { relayResponseWatchdog } from '../src/response-watchdog-relay.ts';
 import {
 	dismissResponseEpisode,
@@ -21,6 +24,11 @@ import { evaluateResponseWatchdog } from '../src/response-watchdog.ts';
 import { newRecord } from '../src/store.ts';
 import { createWakeCoordinator } from '../src/wake-coordinator.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
+
+interface Batch {
+	receipt: string;
+	package: { phase: string };
+}
 
 let fixture: Awaited<ReturnType<typeof mailHarness>>;
 const previous = {
@@ -300,7 +308,7 @@ for (const provider of ['claude', 'codex', 'grok', 'kilo'] as const) {
 		]);
 		const alert = await messages();
 		expect(alert).toHaveLength(1);
-		expect(alert[0]).toContain('Notice delivered, not confirmed as read 10 min');
+		expect(alert[0]).toContain('Notice handed to the provider, not confirmed as read 10 min');
 		expect(alert[0]).not.toContain('PRIVATE monitored body');
 		now += 3600000;
 		await cycle();
@@ -314,9 +322,18 @@ for (const provider of ['claude', 'codex', 'grok', 'kilo'] as const) {
 	});
 }
 
-test.each(['mail', 'room'] as const)(
-	'an alert names the open batch when only the receipt for a %s item is missing',
-	async (source) => {
+test.each([
+	['mail', 'claude'],
+	['room', 'codex'],
+	['mail', 'grok'],
+	['room', 'kilo'],
+] as const)(
+	'an alert names the open batch when only the receipt for a %s item is missing, for %s',
+	async (source, provider) => {
+		await atomicWrite(
+			join(fixture.records, 'alpha.json'),
+			JSON.stringify(newRecord('alpha', fixture.root, provider)),
+		);
 		const cycle = createWakeCoordinator(
 			'alpha',
 			nonce,
@@ -337,14 +354,55 @@ test.each(['mail', 'room'] as const)(
 		now += 600000;
 		await cycle();
 		const [alert] = await messages();
-		expect(alert).toContain('Notice delivered, not confirmed as read 10 min');
-		expect(alert).toContain('alpha opened the batch with this work at');
-		expect(alert).toContain("hasn't passed back the receipt of page 1 of 1");
+		expect(alert).toContain('Notice handed to the provider, not confirmed as read 10 min');
+		expect(alert).toContain('alpha fetched this work with summon --checkpoint at');
+		expect(alert).toContain('on page 1 of 1. Still missing is the receipt of page 1, so');
 		expect(alert).not.toContain('The cause is unverified');
 		expect(alert).not.toContain('PRIVATE');
 		expect(await fixture.read('runtime/alpha/checkpoint.json')).toBe(state);
 	},
 );
+
+test('an alert tells the page with the work from the receipt that is missing', async () => {
+	const cycle = createWakeCoordinator(
+		'alpha',
+		nonce,
+		() => Promise.resolve(),
+		() => true,
+		() => Promise.resolve(true),
+		{},
+	);
+	// Six long posts make more than one page, and the last of them is for alpha.
+	for (let index = 0; index < 6; index++)
+		await fixture.run(
+			['--room', 'send', `${index === 5 ? '@alpha ' : ''}${index} ${'x'.repeat(3900)}`],
+			'beta',
+		);
+	await cycle();
+	const opened = await fixture.run(['--checkpoint'], 'alpha', { SUMMON_NONCE: nonce });
+	let batch = JSON.parse(opened.out) as Batch;
+	const target: WakeTarget = { source: 'room', key: 'local', through: 6, ids: [] };
+	expect(await openCheckpointWith('alpha', target)).toContain(
+		'on page 2 of 2. Still missing is the receipt of page 1,',
+	);
+	// The batch reaches past post 7, but doesn't hold it.
+	expect(await openCheckpointWith('alpha', { ...target, through: 7 })).toBeUndefined();
+	while (batch.package.phase === 'page')
+		batch = JSON.parse(
+			(
+				await fixture.run(['--checkpoint', batch.receipt], 'alpha', {
+					SUMMON_NONCE: nonce,
+				})
+			).out,
+		) as Batch;
+	// The confirmed page is progress, and the ten minutes begin anew with it.
+	await cycle();
+	now += 600000;
+	await cycle();
+	expect((await messages())[0]).toContain(
+		'on page 2 of 2. Still missing is the final receipt, after all pages, so',
+	);
+});
 
 test('an open batch without the waiting work is no explanation', async () => {
 	const cycle = createWakeCoordinator(
@@ -363,7 +421,7 @@ test('an open batch without the waiting work is no explanation', async () => {
 	await cycle();
 	const [alert] = await messages();
 	expect(alert).toContain('The cause is unverified');
-	expect(alert).not.toContain('opened the batch');
+	expect(alert).not.toContain('fetched this work');
 });
 
 test('archived publication survives a crash before journal acknowledgement and still resolves once', async () => {

@@ -705,7 +705,7 @@ restart. The native window background can briefly flash dark before the page loa
 programs can supply their own colors, so the supplied palette is not a guarantee for every
 provider's rendered output.
 Under Display, three checkboxes choose what the sidebar shows: domain coverage, the amber
-"Furthest behind" line, and the amber delivery alerts ("Notice delivered, not confirmed as read").
+"Furthest behind" line, and the amber delivery alerts ("Notice handed to the provider, not confirmed as read").
 All are on by default and kept per window profile. Turning one off only hides it: room progress
 is still read and delivery alerts still exist, and the delivery details stay out of the sidebar
 until the switch is on again.
