@@ -185,8 +185,8 @@ Two source-defined folders were not present in the default store's top-level sna
   It holds what was last saved before an interruption. Two counts at once share it, and either can
   replace or remove it; each finished result is complete. Deleting either file loses only that result.
 
-Two more source-defined folders postdate that snapshot. `audit/` holds the append-only
-`registration-text.jsonl` journal of expertise/domain edit intents and outcomes, read by
+Two more source-defined folders postdate that snapshot. `audit/` holds `cleared-sessions.jsonl`, the saved
+conversations that `summon --new-conversation` cleared, and the append-only `registration-text.jsonl` journal of expertise/domain edit intents and outcomes, read by
 `summon --registration audit`. `registration-proposals/` holds write-once, content-addressed
 copies of long field texts a PM's approval request quotes by hash and excerpt; the file's name is
 the sha256 of its bytes, and the decision check requires the posted question byte for byte.
@@ -384,6 +384,10 @@ without authorizing cleanup or implying that no member is launching.
 **Archive teammate** and **Delete teammate** are explicit, guarded operations in `remove.ts`.
 They check the session lock and redirected paths, retain the registration until cleanup succeeds,
 pause that owner's schedules while retaining run history, and clear cover/delegation references.
+Archiving copies the registration, compares the copy and waits until the disk has it. The notes, icon,
+mailbox and claims are moved, not copied. A message that arrives meanwhile is in the moved mailbox, or its
+sender gets an error. `archive.json` is written last, so that file says the archive is complete. If a step
+fails, everything goes back. What a drive still holds in its own cache at a power cut is outside that promise.
 An archive saves selected durable artifacts before removal; it is not a complete backup of every
 room, Board, Diary or provider conversation. The audit does not invoke either operation.
 

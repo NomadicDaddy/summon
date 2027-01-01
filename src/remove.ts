@@ -1,21 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import {
-	cp,
-	lstat,
-	mkdir,
-	readdir,
-	readFile,
-	realpath,
-	rm,
-	rmdir,
-	writeFile,
-} from 'node:fs/promises';
+import { lstat, readdir, readFile, realpath, rm, rmdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
 import { removeHeadDownDelegate } from './head-down-access.ts';
 import { locked, missing } from './mail-files.ts';
 import { operatorOnly } from './mail-identity.ts';
 import { removeRegistrationTextDelegate } from './registration-text-access.ts';
+import { archiveBeforeRemoval } from './removal-archive.ts';
 import { removeScheduleOwner } from './schedules.ts';
 import { acquireSessionLock } from './session-lock.ts';
 import { listAgentSlugs, loadAgent, slugFor, storageRoot, updateAgentRecord } from './store.ts';
@@ -138,41 +129,22 @@ export async function removeAgent(name: string, archive = false): Promise<void> 
 				if (archive) {
 					const archiveRoot = await checkedPath(root, 'archives');
 					const destination = resolve(archiveRoot, `${slug}-${randomUUID()}`);
-					await mkdir(destination, { recursive: true, mode: 0o700 });
 					// Preserve durable identity and mail before removal. Runtime locks are not restorable state.
-					for (const [source, target] of [
-						[record, `${slug}.json`],
+					await archiveBeforeRemoval(slug, destination, record, [
 						[notes, `${slug}.md`],
 						[icon, `${slug}.png`],
 						[mailbox, 'mailbox'],
 						[claims, 'claims.md'],
 						[claimsReport, 'claims.report.json'],
-					] as const) {
-						try {
-							await cp(source, resolve(destination, target), {
-								recursive: true,
-								errorOnExist: true,
-								force: false,
-							});
-						} catch (error: unknown) {
-							if (!missing(error)) throw error;
-						}
-					}
-					await writeFile(
-						resolve(destination, 'archive.json'),
-						JSON.stringify({
-							name: slug,
-							archivedAt: new Date().toISOString(),
-							status: 'saved',
-						}),
-					);
+					]);
+				} else {
+					// AGENTS.md is shared instructions, including on case-insensitive filesystems.
+					await rm(notes, { force: true });
+					await rm(icon, { force: true });
+					await rm(claims, { force: true });
+					await rm(claimsReport, { force: true });
+					await rm(mailbox, { recursive: true, force: true, maxRetries: 3 });
 				}
-				// AGENTS.md is shared instructions, including on case-insensitive filesystems.
-				await rm(notes, { force: true });
-				await rm(icon, { force: true });
-				await rm(claims, { force: true });
-				await rm(claimsReport, { force: true });
-				await rm(mailbox, { recursive: true, force: true, maxRetries: 3 });
 				const refs = await readdir(attention).catch((error: unknown) => {
 					if (missing(error)) return [];
 					throw error;
