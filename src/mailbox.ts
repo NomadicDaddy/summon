@@ -15,7 +15,7 @@ import {
 import { communicationSend } from './communication-gate.ts';
 import { assertCommunicationsOpen } from './communication-state.ts';
 import { archiveMessage } from './mail-archive.ts';
-import { errorCode, locked, missing, writeFlushed } from './mail-files.ts';
+import { locked, missing, writeFlushed } from './mail-files.ts';
 import { coveringInbox, messageId, ownMailbox } from './mail-identity.ts';
 import { publishedMailMatches } from './mail-replay.ts';
 import { markSentPublished, prepareSentStatus } from './mail-sent-status.ts';
@@ -59,7 +59,8 @@ async function requireAgent(name: string): Promise<string> {
 
 /**
  * Delivery and removal take turns: an inbox is written to only while its owner is registered, and
- * the removal takes the last files and the registration away together. Nothing else is locked inside.
+ * the removal takes the last files and the registration away together. Inside it come only the lock
+ * of that message and, for the last step, the sender's own launch lock.
  */
 export function withDeliveryLock<T>(recipient: string, operation: () => Promise<T>): Promise<T> {
 	return locked(`${recordPath(recipient)}.delivery-lock`, operation);
@@ -138,7 +139,10 @@ async function writeMessage(inbox: string, id: string, body: string): Promise<vo
 	const temporary = join(inbox, `${id}.${randomUUID()}.tmp`);
 	try {
 		await writeFlushed(temporary, body);
-		await link(temporary, join(inbox, `${id}.md`));
+		await withActiveSeatWrite(async () => {
+			await assertCommunicationsOpen();
+			await link(temporary, join(inbox, `${id}.md`));
+		});
 	} finally {
 		await unlink(temporary).catch(() => undefined);
 	}
@@ -176,39 +180,32 @@ async function deliverMessage(
 	)
 		return id;
 	if (tracksRead) await prepareSentStatus(sender, recipient, id);
-	const publish = async (): Promise<string> => {
-		if (explicit && (await publishedMailMatches(root, id, body))) return id;
-		try {
-			await withActiveSeatWrite(async () => {
-				await assertCommunicationsOpen();
-				await withDeliveryLock(recipient, async () => {
-					// A later teammate of the same name is somebody else.
-					if ((await loadAgent(recipient))?.createdAt !== createdAt)
-						throw new Error(
-							`${recipient} was removed meanwhile. The message was not delivered.`,
-						);
-					await writeMessage(inbox, id, body);
-				});
-			});
-		} catch (error: unknown) {
-			if (!(explicit && errorCode(error) === 'EEXIST')) throw error;
-			if (!(await publishedMailMatches(root, id, body)))
-				throw new Error('Mail publication disappeared during identity verification.', {
-					cause: error,
-				});
-		}
-		return id;
-	};
+	const delivered = (): Promise<boolean> => publishedMailMatches(root, id, body);
 	// The check and the link hold the recipient's per-message lock, which acknowledgement also
 	// takes, so no other publication or acknowledgement of that ID can run between them.
-	const published = explicit
-		? await locked(join(root, 'acks', `${id}.lock`), publish)
-		: await publish();
+	const publish = explicit
+		? () =>
+				locked(join(root, 'acks', `${id}.lock`), async () => {
+					if (!(await delivered())) await writeMessage(inbox, id, body);
+				})
+		: () => writeMessage(inbox, id, body);
+	// A message that has arrived needs no second delivery, also while sending is stopped. Anything
+	// else, a conflict included, is decided under the lock.
+	const arrived = explicit && (await delivered().catch(() => false));
+	if (!arrived)
+		await withDeliveryLock(recipient, async () => {
+			// A later teammate of the same name is somebody else.
+			if ((await loadAgent(recipient))?.createdAt !== createdAt)
+				throw new Error(
+					`${recipient} was removed meanwhile. The message was not delivered.`,
+				);
+			await publish();
+		});
 	if (tracksRead)
 		await markSentPublished(sender, id).catch(() => {
 			console.error('Sender read status could not be finalized; mail remains delivered.');
 		});
-	return published;
+	return id;
 }
 
 export async function acknowledgeMessage(name: string, id: string): Promise<void> {

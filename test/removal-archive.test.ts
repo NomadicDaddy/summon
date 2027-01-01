@@ -188,14 +188,18 @@ test('every message sent while a teammate is archived is in the archive or refus
 		expect(await live()).toEqual([]);
 	}));
 
-test.each(['gone', 'somebody else'])(
-	'a message under way does not appear once its recipient is %s',
-	(recipient) =>
+test.each([
+	['gone', {}],
+	['somebody else', {}],
+	['gone', { id: '00000000-0000-4000-8000-000000000001' }],
+] as const)(
+	'a message under way leaves nothing once its recipient is %s, sent with %o',
+	(recipient, options) =>
 		withTeam(async ({ records, live }) => {
 			const record = join(records, 'alpha.json');
 			let sending = Promise.resolve('not started');
 			await withDeliveryLock('alpha', async () => {
-				sending = sendMessage('beta', 'alpha', 'Too late').catch(String);
+				sending = sendMessage('beta', 'alpha', 'Too late', options).catch(String);
 				// Two wait at the lock: this test, which holds it, and the sender.
 				await until(
 					async () =>
@@ -216,6 +220,9 @@ test.each(['gone', 'somebody else'])(
 			});
 			expect(await sending).toContain('alpha was removed meanwhile');
 			expect(await live()).toEqual([]);
+			expect(await readdir(join(records, 'mailboxes')).catch(() => [])).not.toContain(
+				'alpha',
+			);
 		}),
 );
 
