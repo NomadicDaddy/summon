@@ -6,7 +6,7 @@ import { removeHeadDownDelegate } from './head-down-access.ts';
 import { locked, missing } from './mail-files.ts';
 import { operatorOnly } from './mail-identity.ts';
 import { removeRegistrationTextDelegate } from './registration-text-access.ts';
-import { archiveBeforeRemoval } from './removal-archive.ts';
+import { archiveBeforeRemoval, moveOntoArchive } from './removal-archive.ts';
 import { removeScheduleOwner } from './schedules.ts';
 import { acquireSessionLock } from './session-lock.ts';
 import { listAgentSlugs, loadAgent, slugFor, storageRoot, updateAgentRecord } from './store.ts';
@@ -117,6 +117,16 @@ export async function removeAgent(name: string, archive = false): Promise<void> 
 	const claimsReport = await checkedPath(root, 'claims', `${slug}.report.json`);
 	// Delete only: Archive never reads scratch, so a redirected one cannot block it (Roger M1).
 	const scratch = archive ? [] : await scratchFolders(root, slug);
+	// AGENTS.md is shared instructions, including on case-insensitive filesystems.
+	const files = [
+		[notes, `${slug}.md`],
+		[icon, `${slug}.png`],
+		[claims, 'claims.md'],
+		[claimsReport, 'claims.report.json'],
+		[mailbox, 'mailbox'],
+	] as const;
+	let takeAway: (path: string, archived: string) => Promise<void> = (path) =>
+		rm(path, { recursive: true, force: true, maxRetries: 3 });
 	const lock = await acquireSessionLock(slug);
 	if (!lock) throw new Error(`${name} is running. Close its session before removing it.`);
 	try {
@@ -130,21 +140,14 @@ export async function removeAgent(name: string, archive = false): Promise<void> 
 					const archiveRoot = await checkedPath(root, 'archives');
 					const destination = resolve(archiveRoot, `${slug}-${randomUUID()}`);
 					// Preserve durable identity and mail before removal. Runtime locks are not restorable state.
-					await archiveBeforeRemoval(slug, destination, record, [
-						[notes, `${slug}.md`],
-						[icon, `${slug}.png`],
-						[mailbox, 'mailbox'],
-						[claims, 'claims.md'],
-						[claimsReport, 'claims.report.json'],
+					await archiveBeforeRemoval(slug, destination, [
+						[record, `${slug}.json`],
+						...files,
 					]);
-				} else {
-					// AGENTS.md is shared instructions, including on case-insensitive filesystems.
-					await rm(notes, { force: true });
-					await rm(icon, { force: true });
-					await rm(claims, { force: true });
-					await rm(claimsReport, { force: true });
-					await rm(mailbox, { recursive: true, force: true, maxRetries: 3 });
+					takeAway = (path, archived) =>
+						moveOntoArchive(path, resolve(destination, archived));
 				}
+				for (const [path, archived] of files) await takeAway(path, archived);
 				const refs = await readdir(attention).catch((error: unknown) => {
 					if (missing(error)) return [];
 					throw error;
@@ -176,6 +179,13 @@ export async function removeAgent(name: string, archive = false): Promise<void> 
 		// Deliberately not gated on the coverer's own session lock: a dangling coverer name is worse
 		// than editing a record while its session runs, and records are read fresh at each launch.
 		await clearCoverReferences(slug, removedName);
+		// Mail that was accepted while the registration still stood. From now on a sender is refused.
+		await takeAway(mailbox, 'mailbox').catch((error: unknown) => {
+			throw new Error(
+				`${name} is removed, but mail that arrived meanwhile is still in ${mailbox}: ${error instanceof Error ? error.message : String(error)}`,
+				{ cause: error },
+			);
+		});
 	} finally {
 		await lock.release();
 	}

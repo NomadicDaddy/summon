@@ -21,9 +21,9 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Fixed
 
-- Archiving a teammate moves its notes, icon, mailbox and claims into the archive instead of copying and then
-  deleting them. Before, a power cut right after it could leave empty files in the archive, and a message
-  that arrived in between was deleted unread. If a step fails, everything goes back.
+- Archiving a teammate removes nothing before the archive is complete, checked and on the disk, and a message
+  that arrives meanwhile goes into the archive, too. Before, a power cut right after it could leave empty files
+  in the archive, and such a message was deleted unread.
 
 ## [1.5.0] - 2026-12-31
 

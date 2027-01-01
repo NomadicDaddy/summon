@@ -177,6 +177,15 @@ async function deliverMessage(
 	const published = explicit
 		? await locked(join(root, 'acks', `${id}.lock`), publish)
 		: await publish();
+	// A removal takes the mailbox once more after the registration is gone, so mail that finds the
+	// registration here is kept, and any other is refused.
+	if (!(await loadAgent(recipient))) {
+		await unlink(join(inbox, `${id}.md`)).catch((error: unknown) => {
+			// Gone already: the removal took it along.
+			if (!missing(error)) throw error;
+		});
+		throw new Error(`${recipient} was removed meanwhile. The message was not delivered.`);
+	}
 	if (tracksRead)
 		await markSentPublished(sender, id).catch(() => {
 			console.error('Sender read status could not be finalized; mail remains delivered.');

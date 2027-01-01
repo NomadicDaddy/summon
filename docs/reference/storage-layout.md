@@ -384,10 +384,11 @@ without authorizing cleanup or implying that no member is launching.
 **Archive teammate** and **Delete teammate** are explicit, guarded operations in `remove.ts`.
 They check the session lock and redirected paths, retain the registration until cleanup succeeds,
 pause that owner's schedules while retaining run history, and clear cover/delegation references.
-Archiving copies the registration, compares the copy and waits until the disk has it. The notes, icon,
-mailbox and claims are moved, not copied. A message that arrives meanwhile is in the moved mailbox, or its
-sender gets an error. `archive.json` is written last, so that file says the archive is complete. If a step
-fails, everything goes back. What a drive still holds in its own cache at a power cut is outside that promise.
+Archiving copies everything first, compares each copy with its original, waits until the disk has it, and
+writes `archive.json` last: that file says the archive is complete. Then each original is moved over its copy,
+never deleted, so a late change comes along. Mail accepted until the registration goes ends up in the archive;
+after that its sender gets an error. What a drive still holds in its own cache at a power cut is outside that
+promise.
 An archive saves selected durable artifacts before removal; it is not a complete backup of every
 room, Board, Diary or provider conversation. The audit does not invoke either operation.
 

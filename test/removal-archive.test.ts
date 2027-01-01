@@ -1,117 +1,185 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { mkdir, open, readdir, readFile, writeFile } from 'node:fs/promises';
+import {
+	chmod,
+	copyFile,
+	mkdir,
+	mkdtemp,
+	open,
+	readdir,
+	readFile,
+	rm,
+	symlink,
+	writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { missing } from '../src/mail-files.ts';
 import { sendMessage } from '../src/mailbox.ts';
-import { archiveBeforeRemoval } from '../src/removal-archive.ts';
+import { archiveBeforeRemoval, moveOntoArchive } from '../src/removal-archive.ts';
 import { removeAgent } from '../src/remove.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
-let fixture: Awaited<ReturnType<typeof mailHarness>>;
-const previous = process.env.SUMMON_HOME;
-const at = (...parts: string[]): string => join(fixture.records, ...parts);
-const exists = (...parts: string[]): Promise<boolean> => Bun.file(at(...parts)).exists();
-const failure = (work: Promise<unknown>): Promise<string> =>
+let root: string;
+let archive: string;
+const sources = (): [string, string][] => [
+	[join(root, 'ada.json'), 'ada.json'],
+	[join(root, 'ada.png'), 'ada.png'],
+	[join(root, 'mail'), 'mailbox'],
+];
+const copy = (from: string, to: string): Promise<void> => copyFile(from, to);
+const flush = (): Promise<void> => Promise.resolve();
+const failure = (work: Promise<void>): Promise<string> =>
 	work.then(
 		() => 'none',
 		(error: unknown) => String(error),
 	);
-const archive = (destination = at('archives', 'alpha-1')): Promise<void> =>
-	archiveBeforeRemoval('alpha', destination, at('alpha.json'), [
-		[at('alpha.md'), 'alpha.md'],
-		[at('alpha.png'), 'alpha.png'],
-		[at('mailboxes', 'alpha'), 'mailbox'],
-	]);
 
 beforeEach(async () => {
-	fixture = await mailHarness();
-	process.env.SUMMON_HOME = fixture.records;
-	await writeFile(at('alpha.md'), 'Durable notes');
+	root = await mkdtemp(join(tmpdir(), 'summon-removal-archive-'));
+	archive = join(root, 'archives', 'ada-1');
+	await mkdir(join(root, 'mail', 'inbox'), { recursive: true });
+	await mkdir(join(root, 'mail', 'empty'));
+	await writeFile(join(root, 'ada.json'), '{"name":"ada"}');
+	for (let number = 0; number < 40; number++)
+		await writeFile(join(root, 'mail', 'inbox', `${number}.md`), `Message ${number}`);
 });
 afterEach(async () => {
-	if (previous === undefined) delete process.env.SUMMON_HOME;
-	else process.env.SUMMON_HOME = previous;
-	await fixture.dispose();
+	await rm(root, { recursive: true, force: true, maxRetries: 3 });
 });
 
-test('the registration is copied, the rest is moved, and an absent file is left out', async () => {
-	const id = await sendMessage('beta', 'alpha', 'Keep me');
-	const registration = await readFile(at('alpha.json'), 'utf8');
-	await archive();
-	expect((await readdir(at('archives', 'alpha-1'))).sort()).toEqual([
-		'alpha.json',
-		'alpha.md',
-		'archive.json',
-		'mailbox',
-	]);
-	expect(await readFile(at('archives', 'alpha-1', 'alpha.json'), 'utf8')).toBe(registration);
-	expect(await exists('archives', 'alpha-1', 'mailbox', 'inbox', `${id}.md`)).toBe(true);
-	expect(await exists('alpha.json')).toBe(true);
-	expect(await exists('alpha.md')).toBe(false);
+test('every copy is on the disk before archive.json says that the archive is complete', async () => {
+	const flushed: string[] = [];
+	await archiveBeforeRemoval('ada', archive, sources(), {
+		copy,
+		flush: async (path) => {
+			expect(await Bun.file(join(archive, 'archive.json')).exists()).toBe(false);
+			flushed.push(path);
+		},
+	});
+	expect(flushed).toHaveLength(41);
+	expect(new Set(flushed).size).toBe(41);
+	expect(JSON.parse(await readFile(join(archive, 'archive.json'), 'utf8'))).toMatchObject({
+		name: 'ada',
+		status: 'saved',
+	});
+	// The icon that never existed is left out, and an empty folder is no failure.
+	expect((await readdir(archive)).sort()).toEqual(['ada.json', 'archive.json', 'mailbox']);
 });
 
-test('every message sent while a teammate is archived is kept or refused, never lost', async () => {
-	const sent: string[] = [];
-	let refused = 0;
-	const archiving = new AbortController();
-	const sender = (async () => {
-		while (!archiving.signal.aborted)
-			await sendMessage('beta', 'alpha', 'On its way').then(
-				(id) => sent.push(id),
-				() => refused++,
-			);
-	})();
-	while (sent.length < 5) await Bun.sleep(5);
-	await removeAgent('alpha', true);
-	while (refused === 0) await Bun.sleep(5);
-	archiving.abort();
-	await sender;
-	const [name = 'missing'] = await readdir(at('archives'));
-	const kept = new Set([
-		...(await readdir(at('archives', name, 'mailbox', 'inbox'))),
-		...(await readdir(at('mailboxes', 'alpha', 'inbox')).catch(() => [])),
-	]);
-	expect(sent.filter((id) => !kept.has(`${id}.md`))).toEqual([]);
+test('a write-protected original is archived like any other', async () => {
+	await chmod(join(root, 'ada.json'), 0o400);
+	await archiveBeforeRemoval('ada', archive, sources());
+	expect(await readFile(join(archive, 'ada.json'), 'utf8')).toBe('{"name":"ada"}');
+	await chmod(join(root, 'ada.json'), 0o600);
 });
 
-test('a mailbox that cannot be moved puts everything back and names it', async () => {
-	const id = await sendMessage('beta', 'alpha', 'Keep me');
-	await mkdir(at('archives', 'alpha-1', 'mailbox', 'in the way'), { recursive: true });
-	const said = await failure(archive());
-	expect(said).toContain('alpha was not archived. Nothing was removed.');
-	expect(said).toContain(at('mailboxes', 'alpha'));
-	expect(await readFile(at('alpha.md'), 'utf8')).toBe('Durable notes');
-	expect(await exists('mailboxes', 'alpha', 'inbox', `${id}.md`)).toBe(true);
-	expect(await readdir(at('archives'))).toEqual([]);
+test.each([
+	['a failed flush', { copy, flush: () => Promise.reject(new Error('the disk said no')) }, 'no'],
+	[
+		'a differing copy',
+		{
+			copy: async (from: string, to: string) => {
+				await copy(from, to);
+				if (to.endsWith('7.md')) await writeFile(to, 'Massage 7');
+			},
+			flush,
+		},
+		'7.md',
+	],
+	[
+		'an absent copy',
+		{
+			copy: async (from: string, to: string) => {
+				if (!to.endsWith('9.md')) await copy(from, to);
+			},
+			flush,
+		},
+		'9.md',
+	],
+])('%s says so, names the file and leaves no half archive', async (_name, disk, named) => {
+	const said = await failure(archiveBeforeRemoval('ada', archive, sources(), disk));
+	expect(said).toContain('Nothing was removed');
+	expect(said).toContain(named);
+	expect(await readdir(join(root, 'mail', 'inbox'))).toHaveLength(40);
+	expect(await readdir(archive).catch((error: unknown) => missing(error))).toBe(true);
 });
 
-test('without its last file the archive is not complete, and everything goes back', async () => {
-	await sendMessage('beta', 'alpha', 'Keep me');
-	await mkdir(at('archives', 'alpha-1', 'archive.json'), { recursive: true });
-	expect(await failure(archive())).toContain('Nothing was removed.');
-	expect((await readdir(at('mailboxes', 'alpha', 'inbox'))).length).toBe(1);
-	expect(await exists('alpha.md')).toBe(true);
+test('a teammate whose mail cannot be archived keeps everything', async () => {
+	const fixture = await mailHarness();
+	const previous = process.env.SUMMON_HOME;
+	process.env.SUMMON_HOME = fixture.records;
+	try {
+		const id = await sendMessage('beta', 'alpha', 'Keep me');
+		await writeFile(join(fixture.records, 'alpha.md'), 'Durable notes');
+		await symlink(root, join(fixture.records, 'mailboxes', 'alpha', 'elsewhere'), 'junction');
+		expect(await failure(removeAgent('alpha', true))).toContain('elsewhere');
+		for (const path of ['alpha.json', 'alpha.md', `mailboxes/alpha/inbox/${id}.md`])
+			expect(await Bun.file(join(fixture.records, path)).exists()).toBe(true);
+		expect(await readdir(join(fixture.records, 'archives'))).toEqual([]);
+	} finally {
+		if (previous === undefined) delete process.env.SUMMON_HOME;
+		else process.env.SUMMON_HOME = previous;
+		await fixture.dispose();
+	}
 });
 
-test('an original that cannot go back stays in the archive, and the error says where', async () => {
-	const archived = at('archives', 'alpha-1', 'alpha.md');
-	await sendMessage('beta', 'alpha', 'Keep me');
-	// The mailbox can't be moved, and the three seconds of trying leave time to take the old place.
-	await mkdir(at('archives', 'alpha-1', 'mailbox', 'in the way'), { recursive: true });
-	const work = failure(archive());
-	while (!(await Bun.file(archived).exists())) await Bun.sleep(1);
-	await mkdir(at('alpha.md', 'new'), { recursive: true });
-	const said = await work;
-	expect(said).toContain(`safe where they are now: ${archived}`);
-	expect(await readFile(archived, 'utf8')).toBe('Durable notes');
+test('every message sent while a teammate is archived is in the archive or refused', async () => {
+	const fixture = await mailHarness();
+	const previous = process.env.SUMMON_HOME;
+	process.env.SUMMON_HOME = fixture.records;
+	try {
+		const sent: string[] = [];
+		let refused = 0;
+		const archiving = new AbortController();
+		const senders = Array.from({ length: 4 }, async () => {
+			while (!archiving.signal.aborted)
+				await sendMessage('beta', 'alpha', 'On its way').then(
+					(id) => sent.push(id),
+					() => refused++,
+				);
+		});
+		while (sent.length < 20) await Bun.sleep(5);
+		await removeAgent('alpha', true);
+		while (refused < 20) await Bun.sleep(5);
+		archiving.abort();
+		await Promise.all(senders);
+		const [name = 'missing'] = await readdir(join(fixture.records, 'archives'));
+		const kept = new Set(
+			await readdir(join(fixture.records, 'archives', name, 'mailbox', 'inbox')),
+		);
+		expect(sent.filter((id) => !kept.has(`${id}.md`))).toEqual([]);
+		// A refused message leaves nothing behind for a later teammate of the same name.
+		const left = await readdir(join(fixture.records, 'mailboxes', 'alpha'), {
+			recursive: true,
+		}).catch(() => []);
+		expect(left.filter((file) => file.endsWith('.md') || file.endsWith('.tmp'))).toEqual([]);
+	} finally {
+		if (previous === undefined) delete process.env.SUMMON_HOME;
+		else process.env.SUMMON_HOME = previous;
+		await fixture.dispose();
+	}
 });
 
-test.if(process.platform === 'win32')('a file that is open for a moment only delays', async () => {
-	const id = await sendMessage('beta', 'alpha', 'Keep me');
-	const reader = await open(at('mailboxes', 'alpha', 'inbox', `${id}.md`), 'r');
-	const work = archive();
+test('a late change and a late message go along when the originals are moved', async () => {
+	await archiveBeforeRemoval('ada', archive, sources());
+	await writeFile(join(root, 'mail', 'inbox', '7.md'), 'Message 7, changed');
+	await writeFile(join(root, 'mail', 'inbox', 'late.md'), 'Late');
+	await moveOntoArchive(join(root, 'mail'), join(archive, 'mailbox'));
+	const inbox = join(archive, 'mailbox', 'inbox');
+	expect(await readdir(inbox)).toHaveLength(41);
+	expect(await readFile(join(inbox, '7.md'), 'utf8')).toBe('Message 7, changed');
+	expect(await readdir(root)).not.toContain('mail');
+	// Nothing there is no failure.
+	await moveOntoArchive(join(root, 'mail'), join(archive, 'mailbox'));
+});
+
+test('a file that is open for a moment only delays the move', async () => {
+	await archiveBeforeRemoval('ada', archive, sources());
+	const reader = await open(join(root, 'mail', 'inbox', '3.md'), 'r');
+	const work = moveOntoArchive(join(root, 'mail'), join(archive, 'mailbox'));
 	await Bun.sleep(300);
 	await reader.close();
 	await work;
-	expect(await exists('archives', 'alpha-1', 'mailbox', 'inbox', `${id}.md`)).toBe(true);
+	expect(await readdir(root)).not.toContain('mail');
 });

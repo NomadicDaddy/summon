@@ -87,8 +87,9 @@ running teammate and the project manager, and a teammate can't run it.
 
 Maintenance requires the stopped state and typing the name. Archive is the default: it retains
 the registration, notes, icon and own mailbox under that team's `archives/`, leaving scratch
-folders in place. Everything but the registration is moved there as it is, so no message that arrives meanwhile is lost; if
-that fails, it all goes back and the error names the file. Restoration is manual. Permanent removal also removes its scratch folders.
+folders in place. First everything is copied there and checked, then `archive.json` marks the archive as complete, and only
+then do the originals go. If that stops halfway, the teammate is still registered and the archive is complete;
+run it again, and what was left goes into a second archive. Restoration is manual. Permanent removal also removes its scratch folders.
 Provider conversations, project files and messages already sent to other teammates remain.
 
 If removal partly fails, retain the reported paths and error; do not assume nothing changed.
