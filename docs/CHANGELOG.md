@@ -8,6 +8,10 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 - The release check refuses a version lower than the one before it, or lower than any version with a
   release tag. The check had been off since public 1.0.0.
+- The alarm about unread posts and mail tells a silent teammate from one who has only forgotten a receipt.
+  When the teammate has opened the batch with that work, the alarm says when, which page's receipt is
+  missing, and what to do. It also says "Notice delivered, not confirmed as read" instead of "Provider
+  submission recorded, awaiting read confirmation".
 
 ## [1.5.0] - 2026-12-31
 

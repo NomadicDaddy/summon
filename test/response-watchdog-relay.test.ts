@@ -300,9 +300,7 @@ for (const provider of ['claude', 'codex', 'grok', 'kilo'] as const) {
 		]);
 		const alert = await messages();
 		expect(alert).toHaveLength(1);
-		expect(alert[0]).toContain(
-			'Provider submission recorded, awaiting read confirmation 10 min',
-		);
+		expect(alert[0]).toContain('Notice delivered, not confirmed as read 10 min');
 		expect(alert[0]).not.toContain('PRIVATE monitored body');
 		now += 3600000;
 		await cycle();
@@ -315,6 +313,58 @@ for (const provider of ['claude', 'codex', 'grok', 'kilo'] as const) {
 		expect((await messages()).some((text) => text.includes('episode has resolved'))).toBe(true);
 	});
 }
+
+test.each(['mail', 'room'] as const)(
+	'an alert names the open batch when only the receipt for a %s item is missing',
+	async (source) => {
+		const cycle = createWakeCoordinator(
+			'alpha',
+			nonce,
+			() => Promise.resolve(),
+			() => true,
+			() => Promise.resolve(true),
+			{},
+		);
+		const send = (text: string) =>
+			source === 'mail'
+				? sendMessage('alpha', 'alpha', text)
+				: fixture.run(['--room', 'send', `@alpha ${text}`], 'beta');
+		await send('PRIVATE read but not confirmed');
+		await cycle();
+		const opened = await fixture.run(['--checkpoint'], 'alpha', { SUMMON_NONCE: nonce });
+		expect(opened.code).toBe(0);
+		const state = await fixture.read('runtime/alpha/checkpoint.json');
+		now += 600000;
+		await cycle();
+		const [alert] = await messages();
+		expect(alert).toContain('Notice delivered, not confirmed as read 10 min');
+		expect(alert).toContain('alpha opened the batch with this work at');
+		expect(alert).toContain("hasn't passed back the receipt of page 1 of 1");
+		expect(alert).not.toContain('The cause is unverified');
+		expect(alert).not.toContain('PRIVATE');
+		expect(await fixture.read('runtime/alpha/checkpoint.json')).toBe(state);
+	},
+);
+
+test('an open batch without the waiting work is no explanation', async () => {
+	const cycle = createWakeCoordinator(
+		'alpha',
+		nonce,
+		() => Promise.resolve(),
+		() => true,
+		() => Promise.resolve(true),
+		{},
+	);
+	await fixture.run(['--room', 'send', 'not for alpha'], 'beta');
+	await fixture.run(['--checkpoint'], 'alpha', { SUMMON_NONCE: nonce });
+	await sendMessage('alpha', 'alpha', 'came later');
+	await cycle();
+	now += 600000;
+	await cycle();
+	const [alert] = await messages();
+	expect(alert).toContain('The cause is unverified');
+	expect(alert).not.toContain('opened the batch');
+});
 
 test('archived publication survives a crash before journal acknowledgement and still resolves once', async () => {
 	const id = await sendMessage('alpha', 'alpha', 'read later');

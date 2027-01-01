@@ -1,13 +1,8 @@
 import type { TeamAgent } from './types.ts';
 
+import { responseLabels } from '../response-watchdog-labels.ts';
+
 export type ResponseView = NonNullable<TeamAgent['responseWatchdog']>;
-const labels = {
-	waiting: 'Work waiting, no delivery attempt recorded',
-	blocked: 'Work waiting, delivery blocked',
-	'awaiting-read': 'Provider submission recorded, awaiting read confirmation',
-	uncertain: 'Input may have begun, awaiting read confirmation',
-	inventory: 'Delivery inventory unavailable',
-};
 const age = (at: number, now: number) => `${Math.floor(Math.max(0, now - at) / 60000)} min`;
 
 export function responseFact(state: TeamAgent['responseWatchdog'], now = Date.now()): string {
@@ -32,13 +27,13 @@ export function responseFact(state: TeamAgent['responseWatchdog'], now = Date.no
 	}
 	if (state.phase === 'dismissed') return 'Response alert dismissed';
 	const oldest = state.expectations.reduce((a, b) => (a.progressAt < b.progressAt ? a : b));
-	return `${labels[oldest.condition]} ${age(oldest.progressAt, now)}`;
+	return `${responseLabels[oldest.condition]} ${age(oldest.progressAt, now)}`;
 }
 
 export function responseFacts(state: ResponseView, now = Date.now()): string[] {
 	const lines: string[] = [`Current launch: ${state.nonce}.`];
 	if (state.phase === 'suspended') lines.push(responseFact(state, now));
-	for (const [condition, label] of Object.entries(labels)) {
+	for (const [condition, label] of Object.entries(responseLabels)) {
 		const items = state.expectations.filter((item) => item.condition === condition);
 		if (!items.length) continue;
 		const progress = Math.min(...items.map((item) => item.progressAt));

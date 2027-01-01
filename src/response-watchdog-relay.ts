@@ -9,9 +9,11 @@ import { atomicWrite, locked, lookUnlocked, optionalText } from './mail-files.ts
 import { ownMailbox } from './mail-identity.ts';
 import { runtimePath } from './mail-session.ts';
 import { messageWasPublished, sendMessage, WATCHDOG_MAIL } from './mailbox.ts';
+import { openCheckpointWith } from './open-checkpoint.ts';
 import { legacyWorkStillWaiting } from './response-watchdog-hold.ts';
+import { responseLabels } from './response-watchdog-labels.ts';
 import { responseStatus } from './response-watchdog-store.ts';
-import { listAgentSlugs, loadAgent, slugFor } from './store.ts';
+import { listAgentSlugs, loadAgent, type Provider, slugFor } from './store.ts';
 
 const publication = z.object({ text: z.string().min(1).max(2048) }).strict();
 // Each of up to 256 recipients can retain a distinct alert chosen just before publication.
@@ -102,13 +104,28 @@ async function codexRoomAlert(
 	return { text: base.replace(ordinaryDiagnosis, diagnosis) };
 }
 
-const labels = {
-	waiting: 'Work waiting, no delivery attempt recorded',
-	'awaiting-read': 'Provider submission recorded, awaiting read confirmation',
-	blocked: 'Work waiting, delivery blocked',
-	uncertain: 'Input may have begun, awaiting read confirmation',
-	inventory: 'Delivery inventory unavailable',
-};
+/** The notice has arrived when its batch is open: then it isn't a deaf session, but a missing receipt. */
+async function openBatchAlert(name: string, current: CurrentEpisode, base: string) {
+	const oldest = oldestExpectation(current);
+	const target = current.targets[oldest.id];
+	if (!target || !['awaiting-read', 'uncertain'].includes(oldest.condition)) return;
+	const diagnosis = await openCheckpointWith(name, target).catch(() => undefined);
+	return diagnosis ? { text: base.replace(ordinaryDiagnosis, diagnosis) } : undefined;
+}
+
+/** What is known about this provider's own input, in place of "the cause is unverified". */
+function providerAlert(
+	provider: Provider | undefined,
+	name: string,
+	nonce: string,
+	current: CurrentEpisode,
+	base: string,
+	receiverStartedAt: number | undefined,
+) {
+	if (provider === 'claude') return paneAlert(name, nonce, current, base);
+	if (provider === 'codex') return codexRoomAlert(name, nonce, current, base, receiverStartedAt);
+	return undefined;
+}
 
 function legacyConflict(current: CurrentEpisode): string | undefined {
 	const hold = current.suspension;
@@ -239,7 +256,7 @@ export async function relayResponseWatchdog(
 				const minutes = Math.floor(
 					Math.max(0, current.updatedAt - oldest.progressAt) / 60000,
 				);
-				detail = `${labels[oldest.condition]} ${minutes} min. Episode ${episode}. ${ordinaryDiagnosis}`;
+				detail = `${responseLabels[oldest.condition]} ${minutes} min. Episode ${episode}. ${ordinaryDiagnosis}`;
 			}
 			const followUp = conflict
 				? ''
@@ -276,10 +293,7 @@ export async function relayResponseWatchdog(
 					}
 					if (!(await legacyWorkStillWaiting(name, nonce, conflict))) return;
 				}
-				if (
-					!conflict &&
-					(owner?.provider === 'claude' || owner?.provider === 'codex' || recipient.alert)
-				) {
+				if (!conflict) {
 					// Recover a publish-then-crash before choosing any different text for this ID.
 					if (
 						await messageWasPublished(
@@ -298,17 +312,15 @@ export async function relayResponseWatchdog(
 					if (!fresh || fresh.id !== retained.episode || fresh.phase !== 'attention')
 						return;
 					recipient.alert =
-						owner?.provider === 'claude'
-							? await paneAlert(name, nonce, fresh, retained.alert.text)
-							: owner?.provider === 'codex'
-								? await codexRoomAlert(
-										name,
-										nonce,
-										fresh,
-										retained.alert.text,
-										receiverStartedAt,
-									)
-								: undefined;
+						(await openBatchAlert(name, fresh, retained.alert.text)) ??
+						(await providerAlert(
+							owner?.provider,
+							name,
+							nonce,
+							fresh,
+							retained.alert.text,
+							receiverStartedAt,
+						));
 					await save();
 				}
 				if (
