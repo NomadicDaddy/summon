@@ -4,6 +4,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-31
+
 ### Added
 
 - Pulse shows mail between teammates: an envelope travels along a dashed line from the sender to the
