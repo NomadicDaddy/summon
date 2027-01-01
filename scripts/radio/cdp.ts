@@ -24,6 +24,18 @@ export interface Point {
 	x: number;
 	y: number;
 }
+/** The edges of an element's content, in page coordinates. */
+export interface Box {
+	left: number;
+	top: number;
+	right: number;
+	bottom: number;
+}
+
+export function centreOf(box: Box): Point {
+	return { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 };
+}
+
 interface Message {
 	id?: number;
 	method?: string;
@@ -163,12 +175,12 @@ export class Cdp {
 	}
 
 	/**
-	 * The centre of the first element matching a fixed selector, or null when none is shown: no
+	 * The box of the first element matching a fixed selector, or null when none is shown: no
 	 * match, Chromium's no-box answer, or a missing or zero-size box. Any other error, a node gone
 	 * mid-read included, is not "not shown" (Roger #92666).
 	 */
-	async centre(selector: string): Promise<Point | null> {
-		return this.withNode<Point | null>(selector, null, async (nodeId) => {
+	async box(selector: string): Promise<Box | null> {
+		return this.withNode<Box | null>(selector, null, async (nodeId) => {
 			const model = await this.send('DOM.getBoxModel', { nodeId }).catch((error: unknown) => {
 				if (isAnswer(error, NO_BOX)) return null;
 				throw error;
@@ -178,8 +190,14 @@ export class Cdp {
 			)?.model;
 			if (!quad || quad.width <= 0 || quad.height <= 0) return null;
 			const [x1 = 0, y1 = 0, , , x3 = 0, y3 = 0] = quad.content;
-			return { x: (x1 + x3) / 2, y: (y1 + y3) / 2 };
+			return { left: x1, top: y1, right: x3, bottom: y3 };
 		});
+	}
+
+	/** The centre of that box, or null when the element isn't shown. */
+	async centre(selector: string): Promise<Point | null> {
+		const box = await this.box(selector);
+		return box && centreOf(box);
 	}
 
 	async move(point: Point): Promise<void> {

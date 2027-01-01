@@ -1,9 +1,8 @@
 // The player's part in a stand-in take (stand-in plan r4, amended by r5). Everything reaches the
 // window through cdp.ts's allowlist: the window's own controls are clicked, and the window is read
 // as markup. Nothing runs code in the page (plan r4 constraint 2).
-import type { Cdp, Point } from './cdp.ts';
-
 import { resolveExecutable } from '../../src/executable.ts';
+import { type Box, type Cdp, centreOf, type Point } from './cdp.ts';
 import { waitFor } from './window.ts';
 
 const PREFERENCES = ['#maint-show-coverage', '#maint-show-progress', '#maint-show-delivery'];
@@ -18,9 +17,33 @@ async function clickShown(
 	await cdp.click(point, button);
 }
 
-/** True when a point lies inside the window's 1920x1080 page. */
-function onPage(point: Point): boolean {
-	return point.x > 0 && point.y > 0 && point.x < 1920 && point.y < 1080;
+/** True when a point lies inside a box. */
+function inside(point: Point, box: Box): boolean {
+	return point.x > box.left && point.x < box.right && point.y > box.top && point.y < box.bottom;
+}
+
+/**
+ * Scroll a control into the part of its scrolling box that shows, and return its centre once it
+ * has come to rest there. Being on the page isn't enough: Maintenance has a fixed footer, and a
+ * control scrolled behind it has a place on the page, but a click there hits the footer.
+ */
+export async function scrollIntoBox(
+	cdp: Pick<Cdp, 'box' | 'centre' | 'wheel'>,
+	scroller: string,
+	selector: string,
+	label: string,
+): Promise<Point> {
+	const box = await waitFor(`${label}: ${scroller}`, 5_000, () => cdp.box(scroller));
+	let last: Point | null = null;
+	for (let turns = 0; turns < 40; turns++) {
+		const point = await cdp.centre(selector);
+		const shown = point !== null && inside(point, box);
+		if (shown && last?.x === point.x && last.y === point.y) return point;
+		if (!shown) await cdp.wheel(centreOf(box), 400);
+		last = point;
+		await Bun.sleep(50);
+	}
+	throw new Error(`${label}: ${selector} never came into view.`);
 }
 
 /**
@@ -35,16 +58,7 @@ export async function hidePreferences(cdp: Cdp): Promise<Record<string, boolean>
 	for (const selector of PREFERENCES) {
 		if (!(await cdp.matches(`${selector}:checked`)))
 			throw new Error(`${label}: ${selector} is not ticked in a fresh profile.`);
-		const body = await waitFor(`${label}: .maint-body`, 5_000, () => cdp.centre('.maint-body'));
-		let point = await cdp.centre(selector);
-		for (let turns = 0; turns < 40 && (!point || !onPage(point)); turns++) {
-			await cdp.wheel(body, 400);
-			await Bun.sleep(50);
-			point = await cdp.centre(selector);
-		}
-		if (!point || !onPage(point))
-			throw new Error(`${label}: ${selector} never came into view.`);
-		await cdp.click(point);
+		await cdp.click(await scrollIntoBox(cdp, '.maint-body', selector, label));
 	}
 	await clickShown(cdp, '#maint-close', label);
 	let noneTicked = true;
