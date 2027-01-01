@@ -28,6 +28,12 @@ test('a control behind the footer is scrolled into the body before it is clicked
 	expect(shown.turns()).toBe(0);
 });
 
+test('a control scrolled past the top of the body is brought back', async () => {
+	const past = dialog(40);
+	expect(await scrollIntoBox(past, '.body', '#control', 'test')).toEqual({ x: 120, y: 240 });
+	expect(past.turns()).toBe(1);
+});
+
 test('a control that still moves is returned only where it comes to rest', async () => {
 	expect(await scrollIntoBox(dialog(400, [90, 40, 10]), '.body', '#control', 'test')).toEqual({
 		x: 120,

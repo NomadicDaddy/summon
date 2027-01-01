@@ -39,7 +39,9 @@ export async function scrollIntoBox(
 		const point = await cdp.centre(selector);
 		const shown = point !== null && inside(point, box);
 		if (shown && last?.x === point.x && last.y === point.y) return point;
-		if (!shown) await cdp.wheel(centreOf(box), 400);
+		// A wheel turn can glide past the control, so one above the box is scrolled back.
+		const turn = point !== null && point.y <= box.top ? -200 : 400;
+		if (!shown) await cdp.wheel(centreOf(box), turn);
 		last = point;
 		await Bun.sleep(50);
 	}
