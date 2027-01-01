@@ -4,6 +4,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-31
+
 ### Added
 
 - `summon --new-conversation <name>` has a stopped teammate begin a new conversation at its next start. Its
@@ -24,6 +26,32 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - Archiving a teammate removes nothing before the archive is complete, checked and on the disk. A message
   that arrives meanwhile goes into the archive, too, or its sender gets an error. Before, a power cut right
   after it could leave empty files in the archive, and such a message was deleted unread.
+
+### Known issues
+
+These are known at this release, which covers everything since 1.4.0:
+
+- In rare cases a Claude teammate gets no more notices although it says it is ready, because Summon waits for
+  the end of a turn and never sees it. Posts and mail stay saved. Type a short message in its pane, such as "check
+  your messages". It was seen in October and again on December 31. The cause isn't known yet.
+- Finished scheduled runs are deleted only once the clean-up is turned on with `summon --retention release`.
+  Until then their file grows with every run, and Summon warns when it passes 32 MiB.
+- Kilo and Grok weren't used for real since 1.4.0. Claude and Codex were. Changing the effort of a Codex
+  teammate wasn't tried. Summon's automatic tests cover all four.
+- None of the audits that apply to Summon was rerun for this release.
+- Codex 0.178.0 can refuse to continue a saved conversation started by Summon. Stay on 0.177.4 for now.
+  1.4.0 had this too.
+- An uninstall on Windows can leave an empty folder behind if another program is using it at that moment.
+  The uninstaller says so. 1.4.0 had this too.
+- The thinking level you set for a Kilo teammate applies only to the first turn after each start. Later
+  turns use the level last saved in Kilo itself, which all Kilo teammates on the computer share. 1.4.0 had
+  this too.
+- In a Grok terminal, text you cleared with Ctrl+U can end up in front of Summon's next notice. 1.4.0 had
+  this too.
+- Summon's error log removes more passwords and keys than before, but not every one. `passphrase=` and `pwd=`
+  with their values stay in it, for example. Read it before you pass it on.
+- Setup was never tried on a computer without Bun and PowerShell, or without internet. It is meant to
+  offer both programs, and to install Summon also when that fails.
 
 ## [1.5.0] - 2026-12-31
 
