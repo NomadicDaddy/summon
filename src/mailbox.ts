@@ -58,8 +58,8 @@ async function requireAgent(name: string): Promise<string> {
 }
 
 /**
- * Delivery and removal take turns: a message appears only while its recipient is registered, and
- * the removal takes the last ones and the registration away together. Nothing else is locked inside.
+ * Delivery and removal take turns: an inbox is written to only while its owner is registered, and
+ * the removal takes the last files and the registration away together. Nothing else is locked inside.
  */
 export function withDeliveryLock<T>(recipient: string, operation: () => Promise<T>): Promise<T> {
 	return locked(`${recordPath(recipient)}.delivery-lock`, operation);
@@ -132,6 +132,18 @@ export async function sendMessage(
 	);
 }
 
+/** The whole message appears at once under its ID. An existing one is never replaced. */
+async function writeMessage(inbox: string, id: string, body: string): Promise<void> {
+	await mkdir(inbox, { recursive: true, mode: 0o700 });
+	const temporary = join(inbox, `${id}.${randomUUID()}.tmp`);
+	try {
+		await writeFlushed(temporary, body);
+		await link(temporary, join(inbox, `${id}.md`));
+	} finally {
+		await unlink(temporary).catch(() => undefined);
+	}
+}
+
 async function deliverMessage(
 	from: string,
 	to: string,
@@ -149,7 +161,6 @@ async function deliverMessage(
 		throw new Error('Replay-safe mail requires a stable ID.');
 	const root = mailboxPath(recipient);
 	const inbox = join(root, 'inbox');
-	await mkdir(inbox, { recursive: true, mode: 0o700 });
 	// A caller-chosen ID is checked against retained mail before publishing and on a collision:
 	// identical content is already delivered, and differing content is refused, never dropped.
 	const explicit = options.id !== undefined;
@@ -167,30 +178,24 @@ async function deliverMessage(
 	if (tracksRead) await prepareSentStatus(sender, recipient, id);
 	const publish = async (): Promise<string> => {
 		if (explicit && (await publishedMailMatches(root, id, body))) return id;
-		const temporary = join(inbox, `${id}${explicit ? `.${randomUUID()}` : ''}.tmp`);
 		try {
-			await writeFlushed(temporary, body);
-			try {
-				await withActiveSeatWrite(async () => {
-					await assertCommunicationsOpen();
-					await withDeliveryLock(recipient, async () => {
-						// A later teammate of the same name is somebody else.
-						if ((await loadAgent(recipient))?.createdAt !== createdAt)
-							throw new Error(
-								`${recipient} was removed meanwhile. The message was not delivered.`,
-							);
-						await link(temporary, join(inbox, `${id}.md`));
-					});
+			await withActiveSeatWrite(async () => {
+				await assertCommunicationsOpen();
+				await withDeliveryLock(recipient, async () => {
+					// A later teammate of the same name is somebody else.
+					if ((await loadAgent(recipient))?.createdAt !== createdAt)
+						throw new Error(
+							`${recipient} was removed meanwhile. The message was not delivered.`,
+						);
+					await writeMessage(inbox, id, body);
 				});
-			} catch (error: unknown) {
-				if (!(explicit && errorCode(error) === 'EEXIST')) throw error;
-				if (!(await publishedMailMatches(root, id, body)))
-					throw new Error('Mail publication disappeared during identity verification.', {
-						cause: error,
-					});
-			}
-		} finally {
-			await unlink(temporary).catch(() => undefined);
+			});
+		} catch (error: unknown) {
+			if (!(explicit && errorCode(error) === 'EEXIST')) throw error;
+			if (!(await publishedMailMatches(root, id, body)))
+				throw new Error('Mail publication disappeared during identity verification.', {
+					cause: error,
+				});
 		}
 		return id;
 	};

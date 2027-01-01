@@ -88,12 +88,14 @@ async function archiveFile(original: string, copy: string, disk: typeof DISK): P
 async function archiveOne(original: string, copy: string, disk: typeof DISK): Promise<void> {
 	if (await absent(original)) return;
 	const files = await filesBelow(original);
-	for (let start = 0; start < files.length; start += CHECKS_AT_ONCE)
-		await Promise.all(
-			files
-				.slice(start, start + CHECKS_AT_ONCE)
-				.map((file) => archiveFile(join(original, file), join(copy, file), disk)),
-		);
+	for (let start = 0; start < files.length; start += CHECKS_AT_ONCE) {
+		const copies = files
+			.slice(start, start + CHECKS_AT_ONCE)
+			.map((file) => archiveFile(join(original, file), join(copy, file), disk));
+		// After a failure the archive is deleted, so no copy may still be writing into it.
+		await Promise.allSettled(copies);
+		await Promise.all(copies);
+	}
 }
 
 /**

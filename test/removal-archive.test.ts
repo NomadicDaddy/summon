@@ -1,3 +1,5 @@
+import type { Dirent } from 'node:fs';
+
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import {
 	chmod,
@@ -12,7 +14,7 @@ import {
 	writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { missing } from '../src/mail-files.ts';
 import { sendMessage, withDeliveryLock } from '../src/mailbox.ts';
@@ -124,7 +126,7 @@ test('a teammate whose mail cannot be archived keeps everything', async () => {
 	}
 });
 
-/** A team with alpha and beta, and what of alpha's mail is where. */
+/** A team with alpha and beta, and every file, finished or not, in alpha's two mailboxes. */
 async function withTeam(
 	work: (team: {
 		records: string;
@@ -137,16 +139,18 @@ async function withTeam(
 	const previous = process.env.SUMMON_HOME;
 	process.env.SUMMON_HOME = fixture.records;
 	const mail = async (folder: string): Promise<string[]> =>
-		(await readdir(folder).catch(() => [])).filter((file) => file.endsWith('.md'));
+		(await readdir(folder, { recursive: true, withFileTypes: true }).catch((): Dirent[] => []))
+			.filter((entry) => entry.isFile())
+			.map((entry) => entry.name);
 	const inbox = join(fixture.records, 'mailboxes', 'alpha', 'inbox');
 	try {
 		await work({
 			records: fixture.records,
 			inbox,
-			live: () => mail(inbox),
+			live: () => mail(dirname(inbox)),
 			archived: async () => {
 				const [name = 'missing'] = await readdir(join(fixture.records, 'archives'));
-				return mail(join(fixture.records, 'archives', name, 'mailbox', 'inbox'));
+				return mail(join(fixture.records, 'archives', name, 'mailbox'));
 			},
 		});
 	} finally {
@@ -187,13 +191,17 @@ test('every message sent while a teammate is archived is in the archive or refus
 test.each(['gone', 'somebody else'])(
 	'a message under way does not appear once its recipient is %s',
 	(recipient) =>
-		withTeam(async ({ records, inbox, live }) => {
+		withTeam(async ({ records, live }) => {
 			const record = join(records, 'alpha.json');
 			let sending = Promise.resolve('not started');
 			await withDeliveryLock('alpha', async () => {
 				sending = sendMessage('beta', 'alpha', 'Too late').catch(String);
-				await until(async () =>
-					(await readdir(inbox).catch(() => [])).some((file) => file.endsWith('.tmp')),
+				// Two wait at the lock: this test, which holds it, and the sender.
+				await until(
+					async () =>
+						(await readdir(records)).filter((file) =>
+							/delivery-lock\..*pending$/.test(file),
+						).length === 2,
 				);
 				const text = await readFile(record, 'utf8');
 				await rm(record);
@@ -211,21 +219,43 @@ test.each(['gone', 'somebody else'])(
 		}),
 );
 
-test('a message whose sender stopped right after writing it goes into the archive', () =>
-	withTeam(async ({ inbox, live, archived }) => {
-		await sendMessage('beta', 'alpha', 'Before');
-		let removing = Promise.resolve();
-		await withDeliveryLock('alpha', async () => {
-			removing = removeAgent('alpha', true);
-			// The mailbox has been taken once, and the removal waits for this delivery.
-			await until(async () => (await live()).length === 0 && (await archived()).length === 1);
-			await mkdir(inbox, { recursive: true });
-			await writeFile(join(inbox, 'left-behind.md'), 'Written, and then the sender stopped');
-		});
-		await removing;
-		expect(await live()).toEqual([]);
-		expect(await archived()).toContain('left-behind.md');
-	}));
+test('a failed copy waits for the others before the unfinished archive goes', async () => {
+	const report = await failure(
+		archiveBeforeRemoval('ada', archive, sources(), {
+			copy: async (from, to) => {
+				if (from.endsWith('9.md')) throw new Error('disk full');
+				if (from.endsWith('.md')) await Bun.sleep(50);
+				await mkdir(dirname(to), { recursive: true });
+				await copy(from, to);
+			},
+			flush,
+		}),
+	);
+	expect(report).toContain('disk full');
+	await Bun.sleep(100);
+	expect(await readdir(archive).catch((error: unknown) => missing(error))).toBe(true);
+});
+
+test.each(['left-behind.md', 'left-behind.tmp'])(
+	'a file whose sender stopped right after writing it goes into the archive: %s',
+	(left) =>
+		withTeam(async ({ inbox, live, archived }) => {
+			await sendMessage('beta', 'alpha', 'Before');
+			let removing = Promise.resolve();
+			await withDeliveryLock('alpha', async () => {
+				removing = removeAgent('alpha', true);
+				// The mailbox has been taken once, and the removal waits for this delivery.
+				await until(
+					async () => (await live()).length === 0 && (await archived()).length === 1,
+				);
+				await mkdir(inbox, { recursive: true });
+				await writeFile(join(inbox, left), 'Written, and then the sender stopped');
+			});
+			await removing;
+			expect(await live()).toEqual([]);
+			expect(await archived()).toContain(left);
+		}),
+);
 
 test('a late change and a late message go along when the originals are moved', async () => {
 	await archiveBeforeRemoval('ada', archive, sources());
