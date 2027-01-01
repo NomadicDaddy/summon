@@ -1,5 +1,39 @@
 # Requirements and installation
 
+### Hardware
+
+Each teammate is a provider CLI of its own, with a Summon process beside it, so memory is the first
+thing to plan for. These are starting points for a Windows 11 machine. They are estimates,
+not tested minimums:
+
+| Teammates running at once                                       | Memory | Processor        |
+| --------------------------------------------------------------- | ------ | ---------------- |
+| 1 or 2, for conversation and light edits                        | 16 GB  | 4 modern cores   |
+| 3 to 6, for ordinary coding with a test run now and then        | 32 GB  | 8 cores          |
+| 8 to 15, or several builds, browser tests or containers at once | 64 GB  | 12 cores or more |
+
+Use an SSD. The models run at the provider, so those teammates need no graphics card. A model that
+you run on your own computer, such as with LM Studio, needs memory and perhaps a graphics card of
+its own.
+
+To plan, count about 2 GB for each teammate and 1.5 GB for the Team Window. Add what your builds, tests and
+containers need; they can take more than the teammates do. Stop teammates you aren't using, and
+run only a few heavy jobs at a time.
+
+The estimates come from one Windows 11 computer with 64 GB of memory, in everyday use on January 1, 2027,
+with 11 Claude and 2 Codex teammates:
+
+- A Claude teammate that wasn't running other programs had reserved about 1.0 to 1.3 GiB. Two that were
+  running tools had reserved about 1.9 and 4.2 GiB.
+- The two Codex teammates were both working and had reserved about 1.4 to 2.4 GiB each.
+- All 13 and the Team Window together had reserved about 21 GiB. About 18 to 20 GiB of the
+  computer's memory was still available.
+- In one look 103 seconds after the Team Window was started again with Summon 1.6.0, with the same 13 running,
+  about 36 GiB was available.
+
+Other programs were running during all of this. The peak while starting, smaller teams and smaller
+computers weren't measured, and neither were Grok and Kilo.
+
 ### Windows installer
 
 The Windows 11 x64 installer installs for the current user without requesting administrator rights.
