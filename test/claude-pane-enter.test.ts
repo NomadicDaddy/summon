@@ -7,6 +7,7 @@ import {
 	claudeTurnEventSchema,
 	initializeClaudeTurn,
 	observeClaudeTurn,
+	reserveClaudeNotice,
 } from '../src/claude-turn-state.ts';
 import { markReady, saveDelivery } from '../src/mail-session.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
@@ -113,6 +114,15 @@ test('an idle report with text in the prompt releases nothing; a later empty one
 	await event('draft');
 	await event('idle');
 	expect(await allowed()).toBe(true);
+});
+
+test('a release is spent: a late idle report lets no second notice follow the first', async () => {
+	await secondEnter();
+	await event('complete', 'running', false, true);
+	await event('idle');
+	await reserveClaudeNotice('alpha', nonce);
+	await event('idle');
+	expect(await allowed()).toBe(false);
 });
 
 test('the end of another turn is not the end of the cleared one', async () => {

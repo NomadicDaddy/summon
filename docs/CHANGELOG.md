@@ -28,9 +28,10 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 These are known at this release. Except for the first, they are those of 1.6.0:
 
 - In rare cases a Claude teammate still gets no more notices although it says it is ready. The cause repaired
-  above is gone, but two others were seen: a notice that Summon typed never arrived in the prompt (December
-  31), and a turn broke off right after its start (January 1), probably at the usage limit. Posts and mail
-  stay saved. Type a short message in its pane, such as "check your messages".
+  above is gone. Two others were seen: a notice that Summon typed never arrived in the prompt (December 31),
+  and a turn broke off right after its start (January 1), probably at the usage limit. A third was found in a
+  test: you interrupt a turn with Esc and press Enter in the empty prompt before Claude reports that it is
+  idle. Posts and mail stay saved. Type a short message in its pane, such as "check your messages".
 - Finished scheduled runs are deleted only once the clean-up is turned on with `summon --retention release`.
   Until then their file grows with every run, and Summon warns when it passes 32 MiB.
 - Kilo and Grok weren't used for real since 1.4.0. Claude and Codex were. Changing the effort of a Codex
