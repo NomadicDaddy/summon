@@ -18,6 +18,10 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   that turn and held every notice back, for hours if nobody typed there. The reason shown was often "Claude's
   prompt holds a draft", without one. Unsent text still holds notices, and so does a message that Claude hasn't
   started on yet.
+- Summon Radio clicks an option in Display only where the dialog shows it, and scrolls back when it went past
+  the option. Before, a click could land on the fixed bar at the bottom instead.
+- A Summon Radio stand-in no longer ends at its start because another session's lock file disappears while
+  the saved files are being listed. Summon Radio then lists them again, up to five times.
 
 ### Known issues
 
