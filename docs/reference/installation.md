@@ -233,6 +233,11 @@ URL; it is saved with the model. Team Maintenance exposes the same fields. Leave
 blank to use Kilo's own configured default. Credentials remain with Kilo, never in these fields.
 summon does not download/load models, start LM Studio, or enable Kilo's automatic approvals.
 
+`--variant high`, or **Reasoning variant** in Team Maintenance, sets how hard a Kilo teammate's model
+thinks. It needs a model saved for that teammate. Summon asks Kilo when you save: a variant the model
+doesn't list is refused, and if Kilo can't answer, it's saved with a note that it wasn't checked. It applies
+only to the first turn after each start. Later turns use the variant last picked in Kilo itself.
+
 The LM Studio URL accepts arbitrary HTTP or HTTPS hosts, including remote servers; it is not
 restricted to loopback. Use only a server you trust to receive model prompts and context.
 Plain HTTP does not encrypt that traffic. Host restrictions and an explicit remote-server

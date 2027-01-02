@@ -91,8 +91,8 @@ When addressing both the human and teammates, agents send the human's part alone
 `--to-user` message. The teammates' part goes in a separate ordinary message, which may address
 multiple teammates together.
 
-Active receivers poll the shared room, sharing a two-second polling cadence, and notify their own
-sessions when eligible unread conversation arrives. Codex resumes use the exact saved
+Each active receiver polls Telegram every three to five seconds and notifies its own session when
+eligible unread conversation arrives. Codex resumes use the exact saved
 thread; fresh Codex sessions bind their supplied identity with `summon --mail bind`. When the team's
 Claude delivery setting is live, summon requests Claude's channel for configured Telegram or local-room
 history. Claude requires its development-channel confirmation at every start. Checkpoint delivery
@@ -102,8 +102,9 @@ at startup and checkpoints without pushed notices. Ordinary MCP tools remain ava
 claiming the channel receiver. Delivery selection applies at the next launch. Its `room` tool supports reading and
 acknowledging pages in either mode.
 Restart existing sessions to load the updated receiver. Provider scheduling still determines when a
-notice can be handled, so this is not a guaranteed interruption of an active tool. Grok and unavailable
-adapters retain checkpoint reads. With the default-on Team Maintenance setting, an explicit `@name` or
+notice can be handled, so this is not a guaranteed interruption of an active tool. Grok and Kilo
+teammates in the Team Window get notices through the terminal it owns; in an external terminal they
+read at startup and at checkpoints. With the default-on Team Maintenance setting, an explicit `@name` or
 `@all` can start stopped teammates; ordinary room activity does not start agents. `@all` starts
 anyone only from a human or CLI post: an agent's `@all` still notifies every running teammate and
 counts as addressed, but starts or resumes nobody, while an agent's explicit `@name` still starts
@@ -181,8 +182,10 @@ with no draft. Typing, clearing a draft, or starting a turn by hand cannot reatt
 The normal notice holds still apply.
 
 Reattachment does not replay a notice that may already have reached Claude. An uncertain
-submission stays pending while Summon checks what the seat has read. A physical Enter during a
-turn can also leave a pending-input hold after that turn finishes. The watchdog reports the hold
+submission stays pending while Summon checks what the seat has read. After a second Enter
+in the pane of a working teammate, notices resume once that turn has ended and Claude reports that it is
+idle with an empty prompt. A hold can still stay, for example when you interrupt a turn with Esc and
+press Enter in the empty prompt before Claude reports that it is idle. The watchdog reports the hold
 and how long addressed work has been waiting. The operator still decides whether to intervene
 when the hold persists.
 

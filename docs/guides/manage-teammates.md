@@ -27,10 +27,12 @@ between providers.
 ## Use the menu and the keyboard
 
 Right-click a teammate in the sidebar for the actions you need most: **Summon** or **Resume**,
-**Hibernate**, **Hold Interruptions**, **Can Approve Heads-down** and **Stop Session**. The menu shows
+**Hibernate**, **Hold Interruptions**, **Can Approve Heads-down**, **Model and Effort** and
+**Stop Session**. The menu shows
 only what fits that teammate now. **Hold Interruptions** works only for the selected teammate.
 
-Press **?** anywhere except while typing to see every keyboard shortcut of the Team Window.
+Press **?** anywhere except while typing to see the keyboard shortcuts of the Team Window. The
+Notepad names its own editing keys at its top.
 
 ## Resume the intended conversation
 

@@ -629,6 +629,11 @@ If saving cannot be confirmed, the original visible failure remains and a separa
 This starts with the updated window; the older five retained launch logs cannot reconstruct all
 past banners. Restart the Team Window after activation; no separate provider-session restart is needed.
 
+When a Codex teammate's last turn ended at the usage limit, its row and the session header say
+**Usage limit**, and the tooltip gives the time. This goes away when a later turn finishes without an error
+or the teammate is started again, not by itself at the time of the reset. For Kilo, **Provider limit
+observed** appears when its provider reported a limit. Claude and Grok teammates have no such label.
+
 Hover a teammate's CLI pill for its last-observed model, reasoning effort (Kilo variant),
 context capacity in tokens when recorded, Claude account and working directory: the same values
 as the session header. Capacity is not token usage or remaining space.
@@ -709,6 +714,16 @@ Under Display, three checkboxes choose what the sidebar shows: domain coverage, 
 All are on by default and kept per window profile. Turning one off only hides it: room progress
 is still read and delivery alerts still exist, and the delivery details stay out of the sidebar
 until the switch is on again.
+
+The domain coverage lines above the roster count only teammates with a domain:
+
+- **Cover recorded** says how many of them have somebody under **Covered by**. It counts what is
+  recorded, not whether that teammate can step in now.
+- **Uncovered** names those who have nobody.
+- **Covering several** names those who cover more than one domain.
+- **Worst case** names the provider whose outage would leave the most domains with nobody, and whose
+  they are. It appears from two domains on.
+
 The desktop is an operator control surface; launch it from your own shell, not inside a named agent.
 The optional built-in PM can join through Add teammate or `summon --pm [name] [--using codex|claude|grok|kilo]`
 at startup or later. The default name is Steward. Summon supplies its expertise and domain;

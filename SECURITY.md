@@ -70,8 +70,9 @@ that disables implicit current-directory executable lookup.
 
 ## About this document
 
-Reviewed 2026-10-30 against the 1.0.0 source candidate `b94061e`. This describes source behavior;
-it does not establish fresh provider or clean-host acceptance, or verify historical ACL retirement.
+Reviewed 2026-10-30 against the 1.0.0 source candidate, before the published history begins. This
+describes source behavior; it does not establish fresh provider or clean-host acceptance, or verify
+historical ACL retirement.
 
 For anything that is not a vulnerability - a question, a bug, a setup problem - use the routes in
 [SUPPORT.md](SUPPORT.md) rather than this document.
