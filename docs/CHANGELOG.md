@@ -11,11 +11,11 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Fixed
 
-- A Claude teammate gets notices again after Enter was pressed a second time in its pane while it was
-  working. Before, Summon missed the end of that turn and held every notice back, for hours if nobody typed
-  there, although Claude itself reported that it was idle with an empty prompt. The reason shown was often
-  "Claude's prompt holds a draft", without one. Unsent text still holds notices, and so does a message that
-  Claude hasn't started on yet.
+- After a second Enter in the pane of a working Claude teammate, notices resume when the turn that was
+  running has ended and Claude reports that it is idle with an empty prompt. Before, Summon missed the end of
+  that turn and held every notice back, for hours if nobody typed there. The reason shown was often "Claude's
+  prompt holds a draft", without one. Unsent text still holds notices, and so does a message that Claude hasn't
+  started on yet.
 
 ## [1.6.0] - 2026-12-31
 
