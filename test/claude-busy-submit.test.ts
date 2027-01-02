@@ -29,7 +29,15 @@ type Handler = (
 ) => Promise<unknown>;
 type Module = { register: (on: (kind: string, handler: Handler) => void) => void };
 
-test.each(['same', 'newer', 'draft', 'aborted', 'early-completion', 'missing-submit'] as const)(
+test.each([
+	'same',
+	'newer',
+	'draft',
+	'aborted',
+	'early-completion',
+	'missing-submit',
+	'second-enter',
+] as const)(
 	'busy native submission preserves completion while guarding %s turn',
 	async (behavior) => {
 		const fixture = await mailHarness();
@@ -116,14 +124,8 @@ test.each(['same', 'newer', 'draft', 'aborted', 'early-completion', 'missing-sub
 				});
 				const settled = await claudeTurn('alpha', nonce);
 				expect(settled?.compactions).toBe(0);
-				expect(settled?.pendingPaneInput?.predecessor).toBeNull();
-				expect(await claudeNoticeAllowed('alpha', nonce)).toBe(false);
-				await inputToOwnedTerminal('alpha', 'fixture paste\r', true, () => session);
-				await emit('classic.Notification', {
-					notification_type: 'idle_prompt',
-					session_id: 'exact',
-				});
-				expect(await claudeNoticeAllowed('alpha', nonce)).toBe(false);
+				expect(settled?.pendingPaneInput).toBeUndefined();
+				expect(await claudeNoticeAllowed('alpha', nonce)).toBe(true);
 				await initializeClaudeTurn(
 					'alpha',
 					'fresh-launch',
@@ -141,10 +143,30 @@ test.each(['same', 'newer', 'draft', 'aborted', 'early-completion', 'missing-sub
 						completed: false,
 					});
 				expect(await claudeNoticeAllowed('alpha', 'fresh-launch')).toBe(true);
-				expect(await claudeNoticeAllowed('alpha', nonce)).toBe(false);
 				return;
 			}
 			await inputToOwnedTerminal('alpha', '\r', true, () => session);
+			if (behavior === 'second-enter') {
+				// Measured on January 1, 2027: the second Enter found an empty box.
+				await emit('prompt.submit', { text: 'private fixture message' });
+				await inputToOwnedTerminal('alpha', '\r', true, () => session);
+				await emit('turn.complete', {
+					turnId: 'running',
+					reason: 'answer',
+					isAborted: false,
+				});
+				expect(await claudeNoticeAllowed('alpha', nonce)).toBe(false);
+				await emit('classic.Notification', {
+					notification_type: 'idle_prompt',
+					session_id: 'exact',
+				});
+				expect(await claudeTurn('alpha', nonce)).toMatchObject({
+					phase: 'idle',
+					draft: false,
+				});
+				expect(await claudeNoticeAllowed('alpha', nonce)).toBe(true);
+				return;
+			}
 			expect((await claudeTurn('alpha', nonce))?.pendingPaneInput?.predecessor).toBe(
 				'running',
 			);

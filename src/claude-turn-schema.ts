@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { paneEnterSchema } from './claude-pane-enter.ts';
 import { releaseTokenSchema } from './claude-release-token.ts';
 
 export const claudeTurnRecordSchema = z
@@ -19,6 +20,7 @@ export const claudeTurnRecordSchema = z
 		compactions: z.number().int().nonnegative(),
 		release: releaseTokenSchema.optional(),
 		emptyEnter: z.literal(true).optional(),
+		paneEnter: paneEnterSchema.optional(),
 		pendingPaneInput: z
 			.object({
 				since: z.iso.datetime(),

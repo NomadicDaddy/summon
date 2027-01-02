@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 
+import { paneEnterAfter, paneEnterEnded } from './claude-pane-enter.ts';
 import { observedRelease, releaseFor, withoutRelease } from './claude-release-token.ts';
 import { claudeTurnEventSchema, claudeTurnRecordSchema } from './claude-turn-schema.ts';
 import { traceEvent, traceSwap } from './claude-turn-trace.ts';
@@ -102,6 +103,7 @@ export async function attachClaudeObserver(
 		const next = {
 			...withoutRelease(state),
 			emptyEnter: undefined,
+			paneEnter: undefined,
 			epoch,
 			sequence: 0,
 			generation: state.generation + 1,
@@ -206,6 +208,7 @@ export async function claudeInputSubmitted(
 		const submitted = {
 			...withoutRelease(state),
 			emptyEnter: undefined,
+			paneEnter: paneEnterAfter(state),
 			phase: 'busy' as const,
 			turn: null,
 			generation: state.generation + 1,
@@ -250,6 +253,9 @@ export async function claudeInputSubmitted(
 			state.compactions === 0
 		)
 			await atomicWrite(path, JSON.stringify({ ...submitted, emptyEnter: true }));
+		// An Enter on a pane tracked as empty begins nothing, so the ended turn stays ended.
+		if (input && state.paneEnter?.ended)
+			await atomicWrite(path, JSON.stringify({ ...submitted, paneEnter: state.paneEnter }));
 	});
 }
 
@@ -265,6 +271,7 @@ export async function invalidateClaudeTurn(
 		const next = {
 			...withoutRelease(state),
 			emptyEnter: undefined,
+			paneEnter: undefined,
 			pendingPaneInput: undefined,
 			phase: phaseAfterDetachment(state),
 			turn: null,
@@ -325,6 +332,7 @@ export async function observeClaudeTurn(
 				: {
 						...withoutRelease(state),
 						emptyEnter: undefined,
+						paneEnter: paneEnterEnded(state, event.turn),
 						sequence: event.sequence,
 						generation: state.generation + 1,
 					};
@@ -345,6 +353,10 @@ export async function observeClaudeTurn(
 			emptyEnter:
 				ordered && event.kind === 'draft' && !event.draft && event.turn === null
 					? state.emptyEnter
+					: undefined,
+			paneEnter:
+				ordered && ['draft', 'idle', 'compact-start', 'compact-end'].includes(event.kind)
+					? state.paneEnter
 					: undefined,
 			sequence: event.sequence,
 			draft: event.kind === 'idle' ? state.draft : event.draft,
@@ -379,7 +391,9 @@ export async function observeClaudeTurn(
 			state.attached &&
 			event.kind === 'idle' &&
 			(state.phase === 'unknown' ||
-				(state.phase === 'busy' && state.emptyEnter && !state.draft && !state.release)) &&
+				(state.phase === 'busy' &&
+					!state.release &&
+					((state.emptyEnter && !state.draft) || state.paneEnter?.ended))) &&
 			state.turn === null &&
 			event.turn === null &&
 			state.compactions === 0 &&
@@ -387,6 +401,7 @@ export async function observeClaudeTurn(
 		) {
 			next.phase = 'idle';
 			next.draft = false;
+			next.paneEnter = undefined;
 			next.pendingPaneInput = undefined;
 		} else if (event.kind === 'submit') {
 			next.phase = 'busy';

@@ -100,25 +100,21 @@ test('every observation and every Summon-made write leaves one metadata-only lin
 	expect(await Bun.file(tracePath()).text()).not.toContain('exact-thread');
 });
 
-// Hypothesis for #27661, not proof: Carl's 18:30Z sequence. A human Enter while turn-1 runs marks
-// the seat busy with no turn; if Claude folds that text into turn-1 with no new start, turn-1's
-// completion no longer matches the record, and Claude's idle prompt cannot release a busy seat.
-test('a human Enter during a running turn strands the gate, and the trace shows where', async () => {
+// A human Enter while turn-1 runs marks the seat busy with no turn. With no new start, turn-1's own
+// completion no longer matches the record; it is noted, and Claude's idle prompt releases the seat.
+test('a human Enter during a running turn releases at idle, and the trace shows each step', async () => {
 	await event('attach');
 	await event('start', 'turn-1');
 	await claudeInputSubmitted('alpha', nonce);
 	await event('complete', 'turn-1', true);
-	await event('idle');
 	expect(await claudeNoticeAllowed('alpha', nonce)).toBe(false);
+	await event('idle');
+	expect(await claudeNoticeAllowed('alpha', nonce)).toBe(true);
 	const trace = await lines();
 	expect(trace.slice(-3).map((line) => [line.source, line.kind ?? null, line.verdict])).toEqual([
 		['human-submit', null, 'busy until native start'],
-		['observe', 'complete', 'ignored: completion for a turn the record does not hold'],
-		[
-			'observe',
-			'idle',
-			'ignored: idle needs phase unknown, no turn, no draft and no compaction',
-		],
+		['observe', 'complete', 'noted: the turn that an Enter cleared has ended'],
+		['observe', 'idle', 'applied'],
 	]);
 	expect(trace.at(-2)?.before).toMatchObject({ phase: 'busy', turn: null, attached: true });
 });

@@ -9,6 +9,14 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 - The README and the installation page say how much memory and processor to plan for a team of a given
   size. The figures are estimates from one computer.
 
+### Fixed
+
+- A Claude teammate gets notices again after Enter was pressed a second time in its pane while it was
+  working. Before, Summon missed the end of that turn and held every notice back, for hours if nobody typed
+  there, although Claude itself reported that it was idle with an empty prompt. The reason shown was often
+  "Claude's prompt holds a draft", without one. Unsent text still holds notices, and so does a message that
+  Claude hasn't started on yet.
+
 ## [1.6.0] - 2026-12-31
 
 ### Added

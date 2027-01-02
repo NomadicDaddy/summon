@@ -1,3 +1,4 @@
+import { withoutEndedTurn } from './claude-pane-enter.ts';
 import { withoutRelease } from './claude-release-token.ts';
 import { claudeTurn, pathFor } from './claude-turn-state.ts';
 import { traceSwap } from './claude-turn-trace.ts';
@@ -57,10 +58,11 @@ export async function spendClaudeRelease(name: string, nonce: string): Promise<v
 	const path = pathFor(name, nonce);
 	await locked(`${path}.lock`, async () => {
 		const state = await claudeTurn(name, nonce);
-		if (!state || (!state.release && !state.emptyEnter)) return;
+		if (!state || (!state.release && !state.emptyEnter && !state.paneEnter?.ended)) return;
 		const next = {
 			...withoutRelease(state),
 			emptyEnter: undefined,
+			paneEnter: withoutEndedTurn(state),
 			generation: state.generation + 1,
 		};
 		await atomicWrite(path, JSON.stringify(next));

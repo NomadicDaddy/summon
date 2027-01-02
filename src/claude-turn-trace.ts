@@ -10,6 +10,7 @@ interface Snapshot {
 	epoch: number;
 	draft: boolean;
 	compactions: number;
+	paneEnter?: { ended: boolean } | undefined;
 }
 type Source =
 	| 'observe'
@@ -109,6 +110,8 @@ function verdictFor(kind: string, turn: string | null, before: Snapshot, after: 
 		after.compactions !== before.compactions
 	)
 		return 'applied';
+	if (after.paneEnter?.ended && !before.paneEnter?.ended)
+		return 'noted: the turn that an Enter cleared has ended';
 	if (kind === 'complete' && turn !== before.turn)
 		return 'ignored: completion for a turn the record does not hold';
 	if (kind === 'idle')
