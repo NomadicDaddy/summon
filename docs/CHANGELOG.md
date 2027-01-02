@@ -25,8 +25,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Known issues
 
-These are known at this release. Except for changes in the first one, 1.6.0 had them too, although its
-notes didn't name them all:
+These are known at this release. Since 1.6.0 Summon's own code has changed only behind the first one; the notes
+of 1.6.0 didn't name them all:
 
 - In rare cases a Claude teammate still gets no more notices although it says it is ready. The cause repaired
   above is gone. Two others were seen: a notice that Summon typed never arrived in the prompt (December 31),
@@ -65,23 +65,23 @@ notes didn't name them all:
   program for the owner of a lock, and changes to teammates, schedules, the Board or other saved
   files are refused as busy until it ends. In the same way, a resting teammate that was being woken at that
   moment can stay resting without a message.
-- When a Codex teammate exits and Summon can't tell why, mentions don't start it again. The window reports the
-  exit. Start the teammate there.
+- When a Codex teammate exits and Summon can't tell why, it stays off, and mentions and mail don't start it
+  again. The window reports the exit. Start the teammate there.
 - If Windows can't start the `codex` program for a notice, Summon counts the notice as possibly delivered
   and doesn't send it again. The post or mail stays saved.
-- While Summon fails to tell a teammate about hibernation or an answered heads-down request, that teammate's
+- While Summon fails to tell a teammate about hibernation or an answered head-down request, that teammate's
   other notices wait too.
-- In rare cases a notice can come late, twice or not at all, or be reported as uncertain although it was never
-  sent. They were found by reading the code, and none was seen in use.
+- Nine open records describe rare cases in which a notice can come late, twice or not at all, or be reported as
+  uncertain although it was never sent. They come from reading the code; none was reproduced in use.
 - When you hold interruptions for a teammate, the list of teammates doesn't show it.
 - **Teammates aren't shielded from each other.** A Codex teammate can write to every file that Summon saves,
   including other teammates' mail. Claude teammates that work in the same folder share Claude's own memory,
   so one can change what another has saved there.
 - An LM Studio address for Kilo may be any computer, and with `http` your text travels there unencrypted. Use
   only a server you trust.
-- `PRIVACY.md` doesn't say that the clean-up, once it's turned on, also deletes scheduled runs that finished more
-  than 30 days ago. A few other pages lag behind in small points, such as how often Telegram is asked.
-- About 20 smaller points are open too, in memory use, disk space, speed, wording and code structure. The
+- `PRIVACY.md` doesn't say that the clean-up, once it's turned on, also deletes the records of
+  scheduled runs that finished more than 30 days ago. A few other pages lag behind in small points, such as how often Telegram is asked.
+- 20 smaller findings are open too, in memory use, disk space, speed, wording and code structure. The
   highest rating among them is medium; some have no rating, and each was read before it was counted here.
 
 ## [1.6.0] - 2026-12-31
