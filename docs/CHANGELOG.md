@@ -25,7 +25,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Known issues
 
-These are known at this release. Except for the first, they are those of 1.6.0:
+These are known at this release. Except for changes in the first one, 1.6.0 had them too, although its
+notes didn't name them all:
 
 - In rare cases a Claude teammate still gets no more notices although it says it is ready. The cause repaired
   above is gone. Two others were seen: a notice that Summon typed never arrived in the prompt (December 31),
@@ -44,12 +45,44 @@ These are known at this release. Except for the first, they are those of 1.6.0:
 - The thinking level you set for a Kilo teammate applies only to the first turn after each start. Later
   turns use the level last saved in Kilo itself, which all Kilo teammates on the computer share. 1.4.0 had
   this too.
+- For a Kilo teammate the window can go on showing the earlier thinking level after you switch it in
+  Kilo's own screen.
 - In a Grok terminal, text you cleared with Ctrl+U can end up in front of Summon's next notice. 1.4.0 had
   this too.
 - Summon's error log removes more passwords and keys than before, but not every one. `passphrase=` and `pwd=`
   with their values stay in it, for example. Read it before you pass it on.
 - Setup was never tried on a computer without Bun and PowerShell, or without internet. It is meant to
   offer both programs, and to install Summon also when that fails.
+- **Notes that can't be read count as empty.** If a teammate's notes file exists but Windows refuses to open
+  it, the teammate starts without its notes, and a clone is made without them. Neither says so. The file itself
+  isn't changed.
+- **A mention of a very large group can stop the Room.** When `@online` or `@offline` stands for some 450
+  teammates with long names, the post is too big for one page, and neither the window nor
+  `summon --room read` gets past it.
+- A scheduled run can be sent to a teammate that has just been started again and isn't ready yet, because its
+  last report before the restart said idle. The run stays in its mail.
+- After a crash, Windows can give the crashed program's number to another program. Summon then takes that
+  program for the owner of a lock, and changes to teammates, schedules, the Board or other saved
+  files are refused as busy until it ends. In the same way, a resting teammate that was being woken at that
+  moment can stay resting without a message.
+- When a Codex teammate exits and Summon can't tell why, mentions don't start it again. The window reports the
+  exit. Start the teammate there.
+- If Windows can't start the `codex` program for a notice, Summon counts the notice as possibly delivered
+  and doesn't send it again. The post or mail stays saved.
+- While Summon fails to tell a teammate about hibernation or an answered heads-down request, that teammate's
+  other notices wait too.
+- In rare cases a notice can come late, twice or not at all, or be reported as uncertain although it was never
+  sent. They were found by reading the code, and none was seen in use.
+- When you hold interruptions for a teammate, the list of teammates doesn't show it.
+- **Teammates aren't shielded from each other.** A Codex teammate can write to every file that Summon saves,
+  including other teammates' mail. Claude teammates that work in the same folder share Claude's own memory,
+  so one can change what another has saved there.
+- An LM Studio address for Kilo may be any computer, and with `http` your text travels there unencrypted. Use
+  only a server you trust.
+- `PRIVACY.md` doesn't say that the clean-up, once it's turned on, also deletes scheduled runs that finished more
+  than 30 days ago. A few other pages lag behind in small points, such as how often Telegram is asked.
+- About 20 smaller points are open too, in memory use, disk space, speed, wording and code structure. The
+  highest rating among them is medium; some have no rating, and each was read before it was counted here.
 
 ## [1.6.0] - 2026-12-31
 
