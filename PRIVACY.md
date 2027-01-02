@@ -37,9 +37,10 @@ messages: old cursors, replies and question answers continue to use the archived
 those archives with `room/events.json` when backing up or restoring a team.
 
 Handled mail, finished wake records and finished scheduled runs stay until you allow the clean-up.
-After `summon --retention release`, Summon deletes mail and wake records older than seven days, and
-scheduled runs that finished more than 30 days ago, with their prompt copies; the
-[mail reference](docs/reference/mail-and-delivery.md) says what always stays.
+After `summon --retention release`, Summon deletes handled mail and finished wake records older than
+seven days that nothing still needs, and scheduled runs that finished more than 30 days ago. The
+newest run of each schedule that still exists stays, and a run's prompt copy goes only when no other
+run uses it. The [mail reference](docs/reference/mail-and-delivery.md) lists what always stays.
 
 ## What removing a teammate does and does not delete
 
