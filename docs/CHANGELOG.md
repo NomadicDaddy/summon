@@ -22,17 +22,22 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
   the option. Before, a click could land on the fixed bar at the bottom instead.
 - A Summon Radio stand-in no longer ends at its start because another session's lock file disappears while
   the saved files are being listed. Summon Radio then lists them again, up to five times.
+- `PRIVACY.md` says that the clean-up, once it's turned on, also deletes scheduled runs that finished more
+  than 30 days ago. The pages about installation, sessions, storage and the Team Window match the program
+  again, among other things on how often Telegram is asked, how Grok and Kilo teammates get notices, and the
+  labels for usage limits and covered domains.
 
 ### Known issues
 
 These are known at this release. Of these, only the first has changed since 1.6.0, whose notes didn't name them
 all:
 
-- In rare cases a Claude teammate still gets no more notices although it says it is ready. The cause repaired
-  above is gone. Two others were seen: a notice that Summon typed never arrived in the prompt (December 31),
-  and a turn broke off right after its start (January 1), probably at the usage limit. A third was found in a
-  test: you interrupt a turn with Esc and press Enter in the empty prompt before Claude reports that it is
-  idle. Posts and mail stay saved. Type a short message in its pane, such as "check your messages".
+- In rare cases a Claude teammate still gets no more notices although it says it is ready. The cause above
+  is repaired, tested with the recorded sequence but not in a live Claude session. Two others were seen: a
+  notice that Summon typed never arrived in the prompt (December 31), and a turn broke off right after its
+  start (January 1), probably at the usage limit. A third was found in a test: you interrupt a turn with Esc
+  and press Enter in the empty prompt before Claude reports that it is idle. Posts and mail stay saved.
+  Type a short message in its pane, such as "check your messages".
 - Finished scheduled runs are deleted only once the clean-up is turned on with `summon --retention release`.
   Until then their file grows with every run, and Summon warns when it passes 32 MiB.
 - Kilo and Grok weren't used for real since 1.4.0. Claude and Codex were. Changing the effort of a Codex
@@ -51,8 +56,8 @@ all:
   this too.
 - Summon's error log removes more passwords and keys than before, but not every one. `passphrase=` and `pwd=`
   with their values stay in it, for example. Read it before you pass it on.
-- Setup was never tried on a computer without Bun and PowerShell, or without internet. It is meant to
-  offer both programs, and to install Summon also when that fails.
+- Setup was never tried on a computer that doesn't have Bun and PowerShell yet, with or without internet. It is
+  meant to offer both programs, and to install Summon also when that fails.
 - **Notes that can't be read count as empty.** If a teammate's notes file exists but Windows refuses to open
   it, the teammate starts without its notes, and a clone is made without them. Neither says so. The file itself
   isn't changed.
@@ -79,9 +84,8 @@ all:
   so one can change what another has saved there.
 - An LM Studio address for Kilo may be any computer, and with `http` your text travels there unencrypted. Use
   only a server you trust.
-- `PRIVACY.md` doesn't say that the clean-up, once it's turned on, also deletes the records of
-  scheduled runs that finished more than 30 days ago. A few other pages lag behind in small points, such as how
-  often Telegram is asked.
+- Summon takes any `.json` file directly in the team's folder for a teammate if its name could be one. It then
+  tries to wake that teammate and shows an error. Move the file out of the folder.
 - 20 smaller findings are open too, in memory use, disk space, speed, wording and code structure. The
   highest rating among them is medium; some have no rating, and each was read before it was counted here.
 
