@@ -25,8 +25,8 @@ Notable changes to summon are recorded here using Keep a Changelog categories an
 
 ### Known issues
 
-These are known at this release. Since 1.6.0 Summon's own code has changed only behind the first one; the notes
-of 1.6.0 didn't name them all:
+These are known at this release. Of these, only the first has changed since 1.6.0, whose notes didn't name them
+all:
 
 - In rare cases a Claude teammate still gets no more notices although it says it is ready. The cause repaired
   above is gone. Two others were seen: a notice that Summon typed never arrived in the prompt (December 31),
@@ -80,7 +80,8 @@ of 1.6.0 didn't name them all:
 - An LM Studio address for Kilo may be any computer, and with `http` your text travels there unencrypted. Use
   only a server you trust.
 - `PRIVACY.md` doesn't say that the clean-up, once it's turned on, also deletes the records of
-  scheduled runs that finished more than 30 days ago. A few other pages lag behind in small points, such as how often Telegram is asked.
+  scheduled runs that finished more than 30 days ago. A few other pages lag behind in small points, such as how
+  often Telegram is asked.
 - 20 smaller findings are open too, in memory use, disk space, speed, wording and code structure. The
   highest rating among them is medium; some have no rating, and each was read before it was counted here.
 
