@@ -5,13 +5,17 @@ import { setClaudeDelivery } from '../src/claude-delivery.ts';
 import { claudeInputHold } from '../src/claude-notice-hold.ts';
 import { claudeNoticeAllowed } from '../src/claude-turn-state.ts';
 import { terminalDraft } from '../src/desktop/terminal-draft.ts';
-import { deliveryView, noticesHeldPrefix } from '../src/mail-session.ts';
+import { deliveryView, markReady, noticesHeldPrefix } from '../src/mail-session.ts';
 import { sendMessage } from '../src/mailbox.ts';
 import { RECEIVER_FALLBACK_MS } from '../src/receiver-cadence.ts';
 import { newRecord } from '../src/store.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 import { terminalHarness } from './fixtures/owned-terminal.ts';
-import { attachFixtureReceiver, waitForNotice } from './fixtures/wake-team.ts';
+import {
+	attachFixtureReceiver,
+	observeFixtureClaudeIdle,
+	waitForNotice,
+} from './fixtures/wake-team.ts';
 
 // Run-3 of wake attempt 3 (Carl, 2026-10-30) sat 95 s behind a human paste in its pane while its
 // status kept an older "prompt holds a draft" line. A Claude seat held by human input in its pane
@@ -87,8 +91,13 @@ test('human input in the pane holds notices and says so; backspace keeps it, Ctr
 }, 30000);
 
 test('with no input in the pane, the input hold is never written', async () => {
+	// The readiness notice and its turn first: otherwise it may or may not carry this mail's notice.
+	await waitForNotice(h.inputs, '--mail ready');
+	await waitForNotice(h.inputs, '\r');
+	await markReady('alpha', nonce);
+	await observeFixtureClaudeIdle('alpha', nonce);
 	await sendMessage('beta', 'alpha', 'PRIVATE_DELIVERED');
-	await waitForNotice(h.inputs, 'mailbox event');
+	await waitForNotice(h.inputs, '1 new mailbox event');
 	await oneFallback();
 	expect((await deliveryView('alpha')).reason).not.toBe(claudeInputHold('alpha', nonce));
 }, 30000);

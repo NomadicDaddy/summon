@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs/promises';
-import { mkdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
@@ -11,6 +11,7 @@ import {
 	localPage,
 	localRoomPath,
 } from '../src/local-room.ts';
+import { atomicWrite } from '../src/mail-files.ts';
 import { fileSymlinkTest } from './fixtures/file-symlink.ts';
 import { mailHarness } from './fixtures/mail-harness.ts';
 
@@ -39,9 +40,9 @@ const event = (id: number, text = `Message ${id}`) => ({
 });
 const range = (first: number, last: number, text?: string) =>
 	Array.from({ length: last - first + 1 }, (_, index) => event(first + index, text));
+/** Replaces the live file as a post does, so a read still running never meets half of it. */
 async function live(first: number, last: number, text?: string): Promise<void> {
-	await mkdir(join(fixture.records, 'room'), { recursive: true });
-	await writeFile(localRoomPath(), JSON.stringify(range(first, last, text)));
+	await atomicWrite(localRoomPath(), JSON.stringify(range(first, last, text)));
 }
 const archiveRoot = () => join(fixture.records, 'room', 'archive');
 
@@ -192,6 +193,9 @@ test('an archive overwritten in place is refused after 30 seconds, and never sho
 
 test('an archive replaced by a rename under the same name is refused at once', async () => {
 	const path = await archive(1, 50);
+	// An older folder: changes within one tick of Windows' clock would carry the same time.
+	const hourAgo = new Date(Date.now() - 3_600_000);
+	await utimes(archiveRoot(), hourAgo, hourAgo);
 	await live(51, 60);
 	await matchesFreshRead();
 	const other = join(fixture.records, 'other.json');

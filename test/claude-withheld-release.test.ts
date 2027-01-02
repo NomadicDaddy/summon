@@ -131,8 +131,8 @@ test('a human chunk carrying a line break spends the token before it is written'
 }, 10000);
 
 test('a native start after the paste keeps the seat busy for that turn, as before', async () => {
-	await sendMessage('beta', 'alpha', 'PRIVATE_STARTED');
-	await waitForNotice(h.inputs, 'mailbox event');
+	// No mail here: it would join this notice, or now and then wait for the end of its turn.
+	await waitForNotice(h.inputs, '--mail ready');
 	await native('start', false, 'notice-turn');
 	expect(await claudeTurn('alpha', nonce)).toMatchObject({ phase: 'busy', turn: 'notice-turn' });
 	expect((await claudeTurn('alpha', nonce))?.release).toBeUndefined();
